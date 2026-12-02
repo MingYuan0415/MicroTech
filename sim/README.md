@@ -72,10 +72,12 @@ It builds the canonical products under `build/sim-gate/`: `s3_reference` with
 fake and real music, `p4_reference` and `minimal` with fake music; any
 configuration failure fails the command. A successful gate writes
 `build/sim-gate/build-context.json` with each configuration's product, panel,
-and binary SHA-256. `sim/ci/run_ci.sh` writes the same manifest under its log
-directory for the exact binary that ran the scenarios and copies it beside the
-artifact as `build/sim/build-context.json`; `mt.py ui` copies it into the
-snapshot directory.
+and binary SHA-256. `mt.py sim` and `mt.py ui` build only their selected
+product. Its manifest is written beside the artifact under the build lock.
+Each run copies that manifest into its evidence directory. `--no-build`
+validates the product, binary and config hash without rewriting provenance.
+With a legacy manifest, run the same command once without `--no-build` to
+record a schema-2 simulator manifest at build time.
 
 ## Daily Development (Recommended Entry)
 
@@ -112,7 +114,7 @@ build gate. Page review can use
 page review is still required before acceptance.
 Development sessions allocate distinct ports and per-instance state; CI runs
 allocate per-invocation ports and private NVS/SD/data/screenshot directories.
-Concurrent CI invocations serialize only their shared CMake/Ninja build. Page
+Runs hold a build-directory lock to prevent product switches during capture. Page
 reviews also allocate a private port and run directory by default; pass
 `--port` explicitly only when intentionally attaching with `--no-launch` or
 when a stable endpoint is needed. A networked session uses the host's real
@@ -609,7 +611,7 @@ with `--no-launch` a single session is kept and this isolation is not applied.
 That mode must also identify the reviewed binary: pass `--build-context PATH`
 (it may describe a build other than the selected `--build` directory), keep the
 matching `build-context.json` in the selected `--build` directory, or let the
-harness derive the manifest from `--build`. The live process is checked against
+harness observe runtime identity from `--build` without recording Git build provenance. The live process is checked against
 the manifest artifact hash through the `sim.ping` pid when the platform exposes
 `/proc/<pid>/exe`; otherwise the check falls back to the live
 product/target/panel identity. The external simulator must be started with

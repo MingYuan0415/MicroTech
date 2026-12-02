@@ -43,6 +43,10 @@ from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from sim.tools import build_context
+from tools import format_sources
+
 BUILD_ROOT = Path(os.environ.get("MT_BUILD_ROOT", ROOT / "build" / "agent"))
 LOG_ROOT = Path(os.environ.get("MT_LOG_ROOT", ROOT / ".cache" / "agent" / "logs"))
 STATS_PATH = Path(os.environ.get("MT_STATS_PATH", ROOT / ".cache" / "agent" / "stats.jsonl"))
@@ -62,7 +66,7 @@ FAILURE_GROUP_LIMIT = 20
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 ERROR_RE = re.compile(
     r"(?:^|\s)(?:fatal error|error):|^FAILED:|undefined reference to|"
-    r"CMake Error|ninja: error|collect2: error|ld: cannot find",
+    r"CMake Error|ninja: error|collect2: error|ld: cannot find|^(?:ModuleNotFoundError|ImportError):",
     re.IGNORECASE,
 )
 WARNING_RE = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
@@ -309,15 +313,16 @@ def _load_stats(limit: int = 0) -> list[dict[str, object]]:
 
 
 @contextlib.contextmanager
-def _exclusive_lock(path: Path):
+def _exclusive_lock(path: Path, shared: bool = False):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            fcntl.flock(fd, mode | fcntl.LOCK_NB)
         except BlockingIOError:
             print(f"[WAIT] waiting for {_rel(path)}", flush=True)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fcntl.flock(fd, mode)
         yield
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
@@ -677,7 +682,10 @@ def _device_product() -> str:
                     return line[len(prefix):].split('"', 1)[0]
     except OSError:
         pass
-    return ""
+    config = ROOT / "build/config/sdkconfig.h"
+    if config.is_file() and '#define CONFIG_IDF_TARGET "esp32p4"' in config.read_text().splitlines():
+        return "p4_reference"
+    return "s3_reference"
 
 
 def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
@@ -706,6 +714,10 @@ def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
             timeout,
             append=True,
         )
+        if rc == 0 and _build_context_entry(build, build / "microtech_sim", "sim") is None:
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write("error: failed to record simulator build context\n")
+            rc = 1
     return rc, seconds + build_seconds
 
 
@@ -715,34 +727,7 @@ def _build_sim(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
     rc, seconds = _build_sim_configuration(
         None, clean, timeout, log, append=False
     )
-    if rc == 0:
-        build = ROOT / "build/sim"
-        if _build_context_entry(build, build / "microtech_sim", "sim") is None:
-            return 1, [
-                "[FAIL] build sim context missing",
-                "  the simulator built but build-context.json could not be written",
-                f"  log: {_rel(log)}",
-            ], log, seconds
     return rc, _build_summary("sim", rc, seconds, log), log, seconds
-
-
-def _context_matches_artifact(context_path: Path, artifact: Path) -> bool:
-    try:
-        context = json.loads(context_path.read_text(encoding="utf-8"))
-        if not isinstance(context, dict):
-            return False
-        recorded = Path(str(context.get("artifact", "")))
-        if not recorded.is_absolute():
-            recorded = ROOT / recorded
-        if recorded.resolve() != artifact.resolve():
-            return False
-        digest = hashlib.sha256()
-        with artifact.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(chunk)
-        return context.get("artifact_sha256") == digest.hexdigest()
-    except (OSError, ValueError, TypeError):
-        return False
 
 
 def _build_context_entry(build: Path, artifact: Path, kind: str) -> dict[str, object] | None:
@@ -772,28 +757,31 @@ def _build_context_entry(build: Path, artifact: Path, kind: str) -> dict[str, ob
 
 def _build_sim_gate(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
     _require_sim_env()
+    with _exclusive_lock(ROOT / "build" / ".sim-gate.lock"):
+        return _build_sim_gate_locked(clean, timeout)
+
+
+def _build_sim_gate_locked(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
     log = _new_log("build-sim-gate")
     started = time.monotonic()
     failed: SimBuild | None = None
     gate_root = ROOT / "build" / "sim-gate"
-    with _exclusive_lock(ROOT / "build" / ".sim-gate.lock"):
-        if clean:
-            shutil.rmtree(gate_root, ignore_errors=True)
-        for index, spec in enumerate(SIM_BUILDS):
-            rc, _ = _build_sim_configuration(
-                spec, False, timeout, log, append=index != 0
-            )
-            if rc != 0:
-                failed = spec
-                break
+    if clean:
+        shutil.rmtree(gate_root, ignore_errors=True)
+    for index, spec in enumerate(SIM_BUILDS):
+        rc, _ = _build_sim_configuration(spec, False, timeout, log, append=index != 0)
+        if rc != 0:
+            failed = spec
+            break
     seconds = time.monotonic() - started
     if failed is None:
         configs = []
         context_error = None
         for spec in SIM_BUILDS:
             build = ROOT / spec.directory
-            entry = _build_context_entry(build, build / "microtech_sim", "sim")
-            if entry is None:
+            try:
+                entry = json.loads((build / "build-context.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
                 context_error = spec.name
                 break
             configs.append(entry)
@@ -1001,11 +989,11 @@ def _test_host(suite: Suite, profile: str, clean: bool, timeout: int,
 def _py_summary(groups: list[str], rc: int, seconds: float,
                 log: Path) -> list[str]:
     text = _read_body(log)
-    group_lines = [
-        line for line in text.splitlines()
-        if line.startswith("[PASS] ") or line.startswith("[FAIL] ")
-    ]
+    group_lines = [line for line in text.splitlines() if re.fullmatch(
+        r"\[(?:PASS|FAIL|SKIP)\] [\w-]+ (?:tests=\d+ skipped=\d+ )?duration=[\d.]+s", line)]
     if rc == 0:
+        if group_lines and all(line.startswith("[SKIP]") for line in group_lines):
+            return group_lines
         return group_lines + [
             f"[PASS] py {' '.join(groups) if groups else 'all'} ({seconds:.1f}s)"
         ]
@@ -1017,7 +1005,13 @@ def _py_summary(groups: list[str], rc: int, seconds: float,
         if line.startswith("FAIL:") or line.startswith("ERROR:"):
             start = index
             break
-    lines.extend(text.splitlines()[start:] if start is not None else _tail(text))
+    if start is None:
+        lines.extend(_tail(text))
+    else:
+        trace = text.splitlines()[start:]
+        end = next((index for index, line in enumerate(trace[2:], 2)
+                    if line and set(line) in ({'-'}, {'='})), len(trace))
+        lines.extend(trace[:end])
     return lines
 
 
@@ -1043,112 +1037,42 @@ def _fmt_repos() -> list[Path]:
     return repos
 
 
-def _excluded(path: str) -> bool:
-    return (
-        "managed_components/" in path
-        or "XPowersLib/" in path
-        or "sim/third_party/" in path
-        or Path(path).name.startswith("mmap_generate_")
-    )
-
-
 def _changed_sources(repo: Path, use_all: bool) -> list[str]:
-    if use_all:
-        output = subprocess.check_output(
-            ["git", "-C", str(repo), "ls-files", "*.c", "*.h"],
-            text=True,
-            timeout=10,
-        )
-        files = [line for line in output.splitlines() if line]
-    else:
-        output = subprocess.check_output(
-            ["git", "-C", str(repo), "status", "--porcelain",
-             "--untracked-files=all"],
-            text=True,
-            timeout=10,
-        )
-        files = []
-        for line in output.splitlines():
-            if len(line) < 4:
-                continue
-            path = line[3:]
-            if " -> " in path:
-                path = path.split(" -> ", 1)[1]
-            files.append(path.strip('"'))
-    return [
-        path for path in files
-        if path.endswith((".c", ".h")) and not _excluded(path)
-        and (repo / path).is_file()
+    commands = [["ls-files"]] if use_all else [
+        ["diff", "--name-only"], ["diff", "--cached", "--name-only"],
+        ["ls-files", "--others", "--exclude-standard"],
     ]
+    files = set()
+    for command in commands:
+        output = subprocess.check_output(["git", "-C", str(repo), *command,
+                                          "-z", "--", "*.c", "*.h"], timeout=10)
+        files.update(repo / os.fsdecode(name) for name in output.split(b"\0") if name)
+    return [str(path) for path in sorted(files) if path.is_file() and not path.is_symlink()
+            and not format_sources.excluded(path.relative_to(ROOT))]
 
 
-def _astyle_cmd(files: list[str], check: bool) -> list[str]:
-    cmd = [
-        "astyle", "--style=allman", "--indent=spaces=4",
-        "--indent-preproc-block", "--pad-oper", "--pad-header",
-        "--unpad-paren", "--suffix=none", "--align-pointer=name",
-        "--lineend=linux", "--convert-tabs",
-    ]
-    if check:
-        cmd.extend(["--dry-run", "--error-on-changes"])
-    return cmd + files
-
-
-def _run_fmt(use_all: bool, check: bool, timeout: int) -> tuple[int, list[str], Path, float]:
-    if not shutil.which("astyle"):
-        raise UsageError("astyle is not installed; build AStyle 3.6.19 from source")
-    version = _tool_version("astyle")
-    if "3.6.19" not in version:
-        raise UsageError(f"AStyle 3.6.19 is required, found: {version}")
-
+def _run_fmt(names: list[str], use_all: bool, check: bool, timeout: int) -> tuple[int, list[str], Path, float]:
+    if (not check and not names) or (use_all and (not check or names)):
+        raise UsageError("use fmt <paths> to write, or fmt --check [--all | <paths>]")
     log = _new_log("fmt")
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.touch(exist_ok=True)
     started = time.monotonic()
-    rc = 0
-    checked = 0
-    changed: list[str] = []
-    whitespace: list[str] = []
-    for repo in _fmt_repos():
-        files = _changed_sources(repo, use_all)
+    try:
+        paths = names or [path for repo in _fmt_repos() for path in _changed_sources(repo, use_all)]
+        files = format_sources.select_sources(ROOT, paths, git_selected=not names)
         if not files:
-            continue
-        checked += len(files)
-        run_rc, _, _ = _run(
-            _astyle_cmd(files, check), log, timeout, cwd=repo, append=True
-        )
-        rc = rc or run_rc
-        for line in _read_body(log).splitlines():
-            if line.startswith("Formatted "):
-                name = line.split(None, 1)[1].strip()
-                if name not in changed:
-                    changed.append(name)
-        diff_rc, _, diff_log = _run(
-            ["git", "-C", str(repo), "diff", "--check"],
-            log.with_name(log.stem + "-diff.log"),
-            timeout,
-            append=False,
-        )
-        if diff_rc != 0:
-            rc = diff_rc
-            whitespace.extend(_tail(_read_body(diff_log), 10))
-
-    elapsed = time.monotonic() - started
-    if rc == 0:
-        if check:
-            lines = [f"[PASS] fmt clean ({checked} files)"]
-        elif changed:
-            lines = [f"[PASS] fmt formatted {len(changed)} files"]
-            lines.extend(f"  {name}" for name in changed)
-        else:
-            lines = [f"[PASS] fmt clean ({checked} files)"]
-    else:
-        lines = [f"[FAIL] fmt {'check' if check else 'format'} ({checked} files)"]
-        lines.extend(f"  {name}" for name in changed[:20])
-        if len(changed) > 20:
-            lines.append(f"  ... {len(changed) - 20} more files in log")
-        lines.extend(whitespace)
-    return rc, lines, log, elapsed
+            log.touch(mode=0o600)
+            return 0, ["[PASS] fmt (0 files)"], log, 0.0
+        cmd = format_sources.format_command(files, check)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise UsageError(str(error)) from error
+    rc, _, _ = _run(cmd, log, timeout)
+    lines = [f"[{'FAIL' if rc else 'PASS'}] fmt {'check' if check else 'format'} ({len(files)} files)"]
+    if rc:
+        output = _read_body(log).splitlines()
+        formatted = [line for line in output if line.startswith("Formatted ")]
+        errors = [line for line in output if line.strip() and not line.startswith(("Unchanged ", "Formatted "))]
+        lines.extend((errors + formatted)[:20] or output[-20:])
+    return rc, lines, log, time.monotonic() - started
 
 
 def _git_run(repo: Path, args: list[str], log: Path,
@@ -1162,10 +1086,12 @@ def _git_run(repo: Path, args: list[str], log: Path,
     return rc, _read_body(log)
 
 
-def _git_status(repo: Path, full: bool) -> tuple[int, list[str], Path, float]:
+def _git_status(repo: Path, submodules: bool) -> tuple[int, list[str], Path, float]:
     started = time.monotonic()
     log = _new_log("git-status")
-    rc, text = _git_run(repo, ["status", "--porcelain=v2", "-b"], log)
+    rc, text = _git_run(repo, ["status", "--short", "--branch"], log)
+    if not submodules:
+        return rc, text.splitlines(), log, time.monotonic() - started
     lines = [line for line in text.splitlines() if not line.startswith("# command:")]
     if not lines:
         lines = ["[PASS] git status clean"]
@@ -1311,25 +1237,35 @@ def _ui_summary(rc: int, seconds: float, report: Path,
     if report.is_file():
         try:
             data = json.loads(report.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        checked = int(data.get("checked", 0))
-        snapshots = int(data.get("snapshots", 0))
-        failures = list(data.get("failures") or [])
+        except (OSError, ValueError):
+            data = None
+        if (not isinstance(data, dict) or type(data.get("checked")) is not int or
+                type(data.get("snapshots")) is not int or data["snapshots"] < 0 or
+                not isinstance(data.get("failures"), list) or
+                not isinstance(data.get("hardware_only", []), list)):
+            return ["[FAIL] ui invalid report", f"report: {_rel(report)}"]
+        checked = data["checked"]
+        snapshots = data["snapshots"]
+        failures = list(data["failures"])
+        if checked <= 0:
+            failures.append("no states verified")
+        skipped = len(data.get("hardware_only", []))
         build_context_error = data.get("build_context_error")
         if (build_context_error and
                 not any(str(item).startswith("build-context:")
                         for item in failures)):
             failures.append("build-context: %s" % build_context_error)
+        if rc == 0 and not failures and snapshots != checked:
+            failures.append("expected one snapshot per verified state")
         if rc == 0 and not failures:
             return [
                 f"[PASS] ui {checked} states (snapshots={snapshots}, "
-                f"{seconds:.1f}s)",
+                f"hardware-only={skipped}, {seconds:.1f}s)",
                 f"shots: {_rel(shots)}",
             ]
         lines = [
             f"[FAIL] ui {checked} states, {snapshots} snapshots, "
-            f"{len(failures)} failures ({seconds:.1f}s)"
+            f"{len(failures)} failures, hardware-only={skipped} ({seconds:.1f}s)"
         ]
         lines.extend(f"  - {failure}" for failure in failures[:10])
         if len(failures) > 10:
@@ -2364,7 +2300,10 @@ def _cmd_test(args: argparse.Namespace) -> int:
 
 def _cmd_py(args: argparse.Namespace) -> int:
     requested = args.groups
-    needs_contract = (not requested or "all" in requested
+    runner = [sys.executable, str(ROOT / "tests/run_python_tests.py")]
+    if not requested:
+        return subprocess.call(runner)
+    needs_contract = ("all" in requested
                       or bool({"configuration", "contracts"} & set(requested)))
     if needs_contract and not (ROOT / "contracts/device_link/.git").exists():
         raise UsageError(
@@ -2373,7 +2312,7 @@ def _cmd_py(args: argparse.Namespace) -> int:
         )
     started = time.monotonic()
     log = _new_log("py")
-    cmd = [sys.executable, str(ROOT / "tests/run_python_tests.py"), *requested]
+    cmd = [*runner, *requested]
     rc, seconds, _ = _run(cmd, log, args.timeout)
     return _finish(
         _py_summary(requested, rc, seconds, log),
@@ -2385,7 +2324,7 @@ def _cmd_git(args: argparse.Namespace) -> int:
     repo = (ROOT / args.repo).resolve() if args.repo else ROOT
     started = time.monotonic()
     if args.git_command == "status":
-        rc, lines, log, _ = _git_status(repo, args.full)
+        rc, lines, log, _ = _git_status(repo, args.submodules)
     elif args.git_command == "diff":
         rc, lines, log, _ = _git_diff(repo, args)
     elif args.git_command == "log":
@@ -2397,56 +2336,8 @@ def _cmd_git(args: argparse.Namespace) -> int:
 
 def _cmd_fmt(args: argparse.Namespace) -> int:
     started = time.monotonic()
-    rc, lines, log, _ = _run_fmt(args.all, args.check, args.timeout)
+    rc, lines, log, _ = _run_fmt(args.paths, args.all, args.check, args.timeout)
     return _finish(lines, log, "fmt", "", rc, started, args.full)
-
-
-def _require_reusable_sim_build() -> None:
-    """Validate the reusable scenario build before skipping its build gate."""
-    build = ROOT / "build/sim"
-    artifact = build / "microtech_sim"
-    if not artifact.is_file() or not os.access(artifact, os.X_OK):
-        raise UsageError(
-            "build/sim/microtech_sim is missing; run `mt.py sim` without "
-            "--no-build first"
-        )
-    if not (build / "sim_res_fs").is_dir():
-        raise UsageError(
-            "build/sim/sim_res_fs is missing; run `mt.py sim` without "
-            "--no-build first"
-        )
-    if not (build / "gen_inc/sdkconfig.h").is_file():
-        raise UsageError(
-            "build/sim/gen_inc/sdkconfig.h is missing; run `mt.py sim` "
-            "without --no-build first"
-        )
-    cache = build / "CMakeCache.txt"
-    product = ""
-    try:
-        match = re.search(
-            r"^SIM_PRODUCT:STRING=(.*)$",
-            cache.read_text(encoding="utf-8", errors="replace"),
-            re.MULTILINE,
-        )
-        if match:
-            product = match.group(1).strip()
-    except OSError:
-        pass
-    expected_product = os.environ.get("SIM_PRODUCT", "s3_reference").strip()
-    if not expected_product:
-        expected_product = "s3_reference"
-    if product != expected_product:
-        raise UsageError(
-            f"build/sim is configured for '{product or 'unknown'}', but "
-            f"the scenario run expects '{expected_product}'; rebuild without "
-            "--no-build or set SIM_PRODUCT to match"
-        )
-    if not _context_matches_artifact(
-            build / "build-context.json", artifact):
-        raise UsageError(
-            "build/sim/build-context.json does not match the current "
-            "binary; run `mt.py sim` without --no-build first"
-        )
 
 
 def _cmd_sim(args: argparse.Namespace) -> int:
@@ -2454,16 +2345,6 @@ def _cmd_sim(args: argparse.Namespace) -> int:
         _require_sim_env()
     started = time.monotonic()
     _prune_run_dirs("*-sim", 10)
-    if args.no_build:
-        _require_reusable_sim_build()
-        gate_lines: list[str] = []
-        gate_log = None
-    else:
-        rc, gate_lines, gate_log, _ = _build_sim_gate(False, args.timeout)
-        if rc != 0:
-            return _finish(
-                gate_lines, gate_log, "sim gate", "", rc, started, args.full
-            )
     log = _new_log("sim")
     log_dir = LOG_ROOT / f"{_timestamp()}-sim"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -2480,11 +2361,8 @@ def _cmd_sim(args: argparse.Namespace) -> int:
         cmd.extend(["--scenario", scenario])
     rc, seconds, _ = _run(cmd, log, args.timeout)
     lines = _sim_summary(rc, seconds, log, log_dir)
-    if rc == 0:
-        if gate_lines:
-            lines.insert(0, gate_lines[0])
-        else:
-            lines.insert(0, "build reused: build/sim")
+    if rc == 0 and args.no_build:
+        lines.insert(0, "build reused: build/sim")
     return _finish(
         lines, log, "sim", ",".join(args.scenario) or "all", rc, started,
         args.full,
@@ -2504,11 +2382,6 @@ def _cmd_ui(args: argparse.Namespace) -> int:
             "--no-build first"
         )
     if not args.no_build:
-        rc, gate_lines, gate_log, _ = _build_sim_gate(False, args.timeout)
-        if rc != 0:
-            return _finish(
-                gate_lines, gate_log, "ui gate", "", rc, started, args.full
-            )
         rc, lines, build_log, _ = _build_sim(False, args.timeout)
         if rc != 0:
             return _finish(
@@ -2516,30 +2389,29 @@ def _cmd_ui(args: argparse.Namespace) -> int:
             )
     shots = LOG_ROOT / f"{_timestamp()}-ui-shots"
     shots.mkdir(parents=True, exist_ok=True)
-    context_source = ROOT / "build/sim/build-context.json"
-    context_artifact = ROOT / "build/sim/microtech_sim"
-    if not _context_matches_artifact(context_source, context_artifact):
-        _build_context_entry(ROOT / "build/sim", context_artifact, "sim")
-    if (context_source.is_file() and
-            _context_matches_artifact(context_source, context_artifact)):
-        with contextlib.suppress(OSError):
-            shutil.copy2(context_source, shots / "build-context.json")
+    build = ROOT / "build/sim"
+    context = shots / "build-context.json"
     report = shots / "report.json"
     log = _new_log("ui")
     cmd = [
         sys.executable, str(ROOT / "sim/tools/review_pages.py"),
         "--port", "0", "--report", str(report),
-        "--shots", str(shots),
+        "--shots", str(shots), "--build-context", str(context),
     ]
     if args.pages:
         cmd.extend(["--pages", args.pages])
     for state in args.state:
         cmd.extend(["--state", state])
-    rc, seconds, _ = _run(cmd, log, args.timeout)
-    return _finish(
-        _ui_summary(rc, seconds, report, shots, log),
-        log, "ui", args.pages or "all", rc, started, args.full,
-    )
+    with _exclusive_lock(build / ".sim-ci-build.lock", shared=True):
+        try:
+            build_context.copy_sim_context(build, _device_product(), context)
+        except (OSError, ValueError) as error:
+            raise UsageError(f"{error}; run `mt.py ui` without --no-build") from error
+        rc, seconds, _ = _run(cmd, log, args.timeout)
+    lines = _ui_summary(rc, seconds, report, shots, log)
+    if lines[0].startswith("[FAIL]") and rc == 0:
+        rc = 1
+    return _finish(lines, log, "ui", args.pages or "all", rc, started, args.full)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -2565,29 +2437,39 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         except re.error as error:
             print(f"[ENV] invalid --grep expression: {error}")
             return 2
-        lines = [line for line in lines if pattern.search(line)]
-    category = _classify_build_error("\n".join(lines))
-    blocks = _diagnostic_blocks(text, pattern)
-    if args.context:
-        blocks = blocks[:max(1, args.context)]
-    first_error = next(
-        (line for line in lines if ERROR_RE.search(line)), "unknown",
-    )
+    surrounding = min(16, max(0, args.context or 2))
+    indexes = (index for index, line in enumerate(lines) if ERROR_RE.search(line))
+    matches = [index for index in indexes if pattern is None or pattern.search(
+        "\n".join(lines[max(0, index - surrounding):index + surrounding + 1]))]
+    matches = [index for index in matches if not lines[index].upper().startswith("FAILED:")] or matches
+    first = matches[0] if matches else None
+    blocks = [] if first is None else [lines[index] for index in range(
+        max(0, first - surrounding), min(len(lines), first + surrounding + 1))
+        if index != first]
+    first_error = lines[first] if first is not None else "unknown"
+    category = _classify_build_error(first_error)
     data = {
-        "category": category,
-        "first_error": first_error,
-        "diagnostics": blocks,
+        "category": category if category != "unknown" else _classify_build_error("\n".join(blocks)),
+        "first_error": _cap_line(first_error),
+        "diagnostics": [_cap_line(line) for line in blocks],
+        "remaining_matches": max(0, len(matches) - 1),
         "log": _rel(path),
     }
-    if args.json:
-        print(json.dumps(data, ensure_ascii=False, indent=1))
-        return 0
-    print(f"category: {category}")
-    print(f"first error: {first_error}")
-    print("diagnostics:")
-    for line in blocks:
-        print(f"  {line}")
-    print(f"log: {_rel(path)}")
+    while True:
+        if args.json:
+            output = json.dumps(data, ensure_ascii=False)
+        else:
+            output = "\n".join([f"category: {data['category']}", f"first error: {data['first_error']}",
+                                *data['diagnostics'], f"remaining matches: {data['remaining_matches']}",
+                                f"log: {data['log']}"])
+        if len(output.encode("utf-8")) + 1 <= SUMMARY_MAX_BYTES and len(output.splitlines()) <= SUMMARY_MAX_LINES:
+            break
+        if data['diagnostics']:
+            data['diagnostics'].pop()
+        else:
+            key = max(('first_error', 'log'), key=lambda field: len(data[field]))
+            data[key] = data[key][:len(data[key]) // 2] + '...'
+    print(output)
     return 0
 
 
@@ -2777,7 +2659,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(py)
     py.set_defaults(func=_cmd_py, timeout=300)
 
-    fmt = sub.add_parser("fmt", help="format or check changed C sources")
+    fmt = sub.add_parser("fmt", help="format named files or check changed C sources")
+    fmt.add_argument("paths", nargs="*")
     fmt.add_argument("--all", action="store_true")
     fmt.add_argument("--check", action="store_true")
     _add_common(fmt)
@@ -2806,7 +2689,9 @@ def build_parser() -> argparse.ArgumentParser:
     git.add_argument("--repo", default=None)
     git.add_argument("--full", action="store_true")
     git_sub = git.add_subparsers(dest="git_command", required=True)
-    git_sub.add_parser("status").set_defaults(func=_cmd_git)
+    status = git_sub.add_parser("status")
+    status.add_argument("--submodules", action="store_true", help="expand submodule status")
+    status.set_defaults(func=_cmd_git)
     diff = git_sub.add_parser("diff")
     diff.add_argument("--stat", action="store_true", help="stat output (default)")
     diff.add_argument("--patch", action="store_true")

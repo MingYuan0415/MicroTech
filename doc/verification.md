@@ -26,7 +26,7 @@ Ninja/CMake state.
 
 ## Simulator Build Gate
 
-Every change must leave the host simulator buildable. The mandatory gate is:
+Every change must leave the host simulator buildable. The explicit commit/acceptance gate is:
 
 ```sh
 python3 tools/agent/mt.py build sim
@@ -57,7 +57,7 @@ cmake -S <suite path> -B /tmp/mt-<name> -G Ninja && cmake --build /tmp/mt-<name>
 sanitizer option. Suite discovery, build directories, and the output contract
 are documented in [`doc/agent-workflow.md`](agent-workflow.md).
 
-**Impact surface**: a suite is affected when this task changed any source file that the suite compiles. For example, changing a clock page source affects only `tests/integration`; `layers/apps/tests/host` does not compile it.
+**Impact surface**: select actual consumers of changed sources, shared headers, configuration, resources and generated inputs. The table lists candidates, not mandatory bundles. For example, changing a clock page source affects only `tests/integration`; `layers/apps/tests/host` does not compile it.
 
 | Change location | Affected suites |
 | --- | --- |
@@ -76,12 +76,12 @@ are documented in [`doc/agent-workflow.md`](agent-workflow.md).
 
 **Tiers** (matching "minimal verification"):
 
-- L0 per edit batch: run `python3 tools/agent/mt.py fmt` over the changed files (idempotent) plus `python3 tools/agent/mt.py build <suite>` for each affected host suite.
-- L1 per task: run `python3 tools/agent/mt.py test <suite>` once for each affected host suite. After the same suite was just built by L0, `test <suite> --no-build` reuses that build and avoids a duplicate configure/build.
-- L2 before a UI change is done: `python3 tools/agent/mt.py sim` ×1 and `python3 tools/agent/mt.py ui --pages <affected>` ×1; the first run builds, later iterations may use `--no-build`, and `--jobs 4` may shorten a full simulator pass. The final review scope follows the scope table in `ui-review` and becomes full only when the change touches shared pieces (`app_ui`/`app_theme`/viewport copy), adds a page, or re-lays out a page.
-- L3 commit/acceptance: `python3 tools/agent/mt.py fmt --check`, `python3 tools/agent/mt.py git diff --check`, `python3 tools/agent/mt.py build sim`, and the affected host suites; `--full` when reviewing formatting or sanitizer evidence.
+- L0 editing: format the task's C/C++ files with `mt.py fmt <paths>`. A standalone host build is optional for intermediate feedback.
+- L1 task: run `mt.py test <suite>` once per affected suite; it already builds. Use `--no-build` only after a known-current build. For documentation or tool-only changes, run the directly affected Python groups instead.
+- L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. Neither command builds the four-configuration matrix.
+- L3 explicit commit/acceptance: run `mt.py fmt --check` for the C baseline, `git diff --check` (also `--cached` for staged changes, in the owning repositories), affected host suites, and `mt.py build sim` once. Preserve full logs on disk; read relevant evidence without replaying unrelated output.
 
-`sim --no-build` and `test --no-build` are development-loop accelerators, not replacements for the L3 gate: the final commit/acceptance run still executes `build sim` and every affected host suite. `sim --jobs` only changes scenario scheduling; it does not change which scenarios or assertions run. With `--jobs`, a hard failure prevents queued scenarios from starting while already-running scenarios finish. `sim --keep-going` collects read-only assertion failures and stops before a side-effect step. `ui --state` is a diagnostic filter, not a full page review.
+`--no-build` verifies or reuses a selected artifact, not its freshness against edited sources. A Python test-group pass is not simulator build evidence. Full-repository CTest, sanitizer matrices, IDF builds/size and hardware checks are not routine task checks.
 
 Do not re-run a gate when the artifact under test did not change; validating a flaky fix means one serial run plus one parallel run. When a gate fails, read the summary first, then `python3 tools/agent/mt.py log --last --grep 'error:|FAILED'`; do not rerun only to see output. A `[LOOP]` line means the same command and suite produced the same normalized failure before: read the referenced prior log before retrying, and use `python3 tools/agent/mt.py stats --failures --since YYYY-MM-DD` to review recurring failures.
 

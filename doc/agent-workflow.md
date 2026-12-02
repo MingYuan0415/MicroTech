@@ -26,6 +26,7 @@ python3 tools/agent/mt.py test integration --no-build
 python3 tools/agent/mt.py test weather-service --profile address
 python3 tools/agent/mt.py py configuration resources docs
 python3 tools/agent/mt.py py design-skills docs skill-tools
+python3 tools/agent/mt.py fmt main/app_main.c
 python3 tools/agent/mt.py fmt --check
 python3 tools/agent/mt.py git status
 python3 tools/agent/mt.py git diff
@@ -60,14 +61,17 @@ suite; each profile uses a separate build directory.
 
 `sim --no-build` reuses `build/sim` after verifying its configured product
 fixture, resources, config header, and `build-context.json`; use it for repeated
-scenario runs.
+scenario runs. Both `sim --no-build` and `ui --no-build` require a schema-2
+simulator manifest. For an older build, run the same command once without
+`--no-build`; schema 1 did not distinguish build-time provenance from a later run.
 Set `SIM_PRODUCT` when reusing a non-default product build. `sim --jobs N`
 runs up to eight scenarios concurrently and `sim --keep-going` continues after
 read-only assertion failures for diagnosis, stopping before the next
 side-effect step; with `--jobs`, a hard failure prevents queued
 scenarios from starting while already-running scenarios finish. These are
-development-loop options: the default `mt.py sim` still performs the full gate,
-and `mt.py build sim` remains the L3 acceptance command. `ui --state` restricts
+development-loop options: `sim` and `ui` each build only their selected product.
+Scripts that formerly relied on `sim` for the matrix must call `mt.py build sim`
+explicitly for acceptance. `ui --state` restricts
 a page review to named states for targeted debugging; a full page review is
 still required before acceptance.
 
@@ -82,11 +86,12 @@ Host suites are discovered from their `CMakeLists.txt`:
 A suite's sanitizer option is read from its `CMakeLists.txt`; do not guess the
 name. `mt.py list` shows the alias and option. `connectivity` needs `IDF_PATH`.
 
-Python groups are selected separately with `mt.py py`; `design-skills` covers
+Both `mt.py py` and the direct Python runner list groups without running tests
+when given no arguments. `py all` runs the Python groups, not a simulator build.
+`design-skills` covers
 the design-contract, aesthetic-review and motion-interaction helper tests,
-while `skill-tools` covers the LVGL layout audit helper. `sim-build` runs the
-simulator build gate and is included in `all`; the remaining groups are test
-entry points only.
+while `skill-tools` covers layout and size-report helpers. `sim-build` tests
+dispatch and reuse with fixtures; `agent` includes the explicit formatter.
 
 Build directories live under `build/agent/host/<alias>/<profile>`. The simulator
 gate uses `build/sim-gate/<configuration>`; `build/sim` and `build/sim-real`
@@ -144,19 +149,20 @@ rows rather than its exit code.
 
 When a failure is not clear from the summary, read the log with `mt.py log` or
 `rg -n -C2 'error:|FAILED' <log>`; do not rerun the gate just to see output.
-After a repeated failure, read the latest retained log, verify the cause, and
-write one verified lesson to the owning document or skill. Do not create a
-generated fact cache or copy unverified guesses into versioned documentation.
+After repeated failure, inspect the retained evidence. Update the owning
+document only if the verified finding is a reusable project rule.
 
-## Never Compress
+## Raw Evidence
 
-Use `--full` for:
+Keep original reports and device logs on disk. Inspect the relevant raw patch,
+stack trace or log excerpt; use `--full` explicitly when needed.
 
-- sanitizer and TSan reports;
-- AStyle, whitespace, and line-ending review;
-- security review;
-- final acceptance evidence;
-- logs supplied by the user or the device.
+`fmt <paths>` is the only mutating formatter mode; bare `fmt` returns a usage
+error. AStyle interprets `*` and `?` in paths even when quoted, so paths
+containing those characters are rejected. `fmt --check` discovers changed project C files, `--check --all` checks
+tracked C files, and explicit paths also accept C++. Check Git whitespace
+separately. `git status` shows branch and changes; `git status --submodules`
+adds recursive submodule details.
 
 `git diff` defaults to `--stat`. Use `--patch` only for the files under review;
 formatting review must use the raw patch.
@@ -187,9 +193,9 @@ problems:
 tools, serial ports, and writable build/log directories. `--json` is the
 machine-readable form; a required failure returns 1, warnings alone return 0.
 
-`inspect` reads the latest log (or `--log PATH`) and prints the first build
-error category, source location, and context. `--json` returns
-`{category,first_error,diagnostics,log}`.
+`inspect` reports the first matching build error, nearby context and remaining
+match count. Text and `--json` (`category`, `first_error`, `diagnostics`,
+`remaining_matches`, `log`) both fit within 40 lines and 4 KiB including encoding.
 
 ## Device Commands
 

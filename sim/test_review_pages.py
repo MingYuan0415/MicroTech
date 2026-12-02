@@ -111,17 +111,19 @@ class ReviewPagesTest(unittest.TestCase):
             {'name': 'second'},
             {'name': 'third'},
         ]
-        selected = review._filter_states(states, ['third', 'first'])
+        spec = {'pages': [{'app': 'demo', 'states': states}]}
+        selected = review._selected_pages(spec, None, ['third', 'first'])[0]['states']
         self.assertEqual([state['name'] for state in selected],
                          ['first', 'third'])
 
     def test_filter_states_empty_returns_all(self):
         states = [{'name': 'first'}, {'name': 'second'}]
-        self.assertEqual(review._filter_states(states, []), states)
+        spec = {'pages': [{'app': 'demo', 'states': states}]}
+        self.assertEqual(review._selected_pages(spec, None)[0]['states'], states)
 
     def test_filter_states_rejects_unknown(self):
         with self.assertRaisesRegex(ValueError, 'unknown states: missing'):
-            review._filter_states([{'name': 'first'}], ['missing'])
+            review._selected_pages({'pages': [{'app': 'demo', 'states': [{'name': 'first'}]}]}, None, ['missing'])
 
     def test_default_port_allocator_returns_bindable_loopback_port(self):
         port = review._allocate_port()
@@ -143,6 +145,7 @@ class ReviewPagesTest(unittest.TestCase):
             shots = Path(tmp) / 'shots'
             shots.mkdir()
             context = {
+                'kind': 'sim', 'schema': 2,
                 'artifact': str(artifact),
                 'artifact_sha256': hashlib.sha256(b'binary').hexdigest(),
             }
@@ -163,13 +166,15 @@ class ReviewPagesTest(unittest.TestCase):
             artifact = build / 'microtech_sim'
             artifact.write_bytes(b'binary')
             now = hashlib.sha256(b'binary').hexdigest()
-            context = {'artifact': str(artifact), 'artifact_sha256': now}
+            context = {'kind': 'sim', 'schema': 2, 'artifact': str(artifact), 'artifact_sha256': now}
             (build / 'build-context.json').write_text(
                 json.dumps(context), encoding='utf-8')
             self.assertEqual(
                 review._load_build_context(str(Path(tmp) / 'shots'),
                                            str(build)),
                 context)
+            (build / 'build-context.json').write_text(json.dumps(dict(context, schema=1)))
+            self.assertIsNone(review._load_build_context(str(Path(tmp) / 'shots'), str(build)))
 
     def test_build_context_explicit_path_overrides_shots(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -178,6 +183,7 @@ class ReviewPagesTest(unittest.TestCase):
             artifact = build / 'microtech_sim'
             artifact.write_bytes(b'binary')
             context = {
+                'kind': 'sim', 'schema': 2,
                 'artifact': str(artifact),
                 'artifact_sha256': hashlib.sha256(b'binary').hexdigest(),
             }
@@ -198,6 +204,7 @@ class ReviewPagesTest(unittest.TestCase):
             artifact = other / 'microtech_sim'
             artifact.write_bytes(b'other-binary')
             context = {
+                'kind': 'sim', 'schema': 2,
                 'artifact': str(artifact),
                 'artifact_sha256': hashlib.sha256(b'other-binary').hexdigest(),
             }
@@ -246,11 +253,13 @@ class ReviewPagesTest(unittest.TestCase):
             config.mkdir()
             (config / 'sdkconfig.h').write_text(
                 '#define CONFIG_IDF_TARGET "esp32s3"\n', encoding='utf-8')
-            context = review._write_build_context(build)
+            context = review._runtime_identity(build)
             self.assertEqual(context['product'], 's3_reference')
             self.assertEqual(context['target'], 'esp32s3')
             self.assertEqual(context['panel'], {'width': 368, 'height': 448})
-            self.assertTrue((build / 'build-context.json').is_file())
+            self.assertFalse((build / 'build-context.json').exists())
+            self.assertEqual(context['kind'], 'runtime')
+            self.assertNotIn('git_head', context)
             self.assertEqual(context['artifact_sha256'],
                              hashlib.sha256(b'binary').hexdigest())
 
@@ -307,6 +316,11 @@ class ReviewPagesTest(unittest.TestCase):
         spec = {'pages': [{'app': 'settings', 'page': 'wifi',
                            'states': [{'name': 'idle'}]}]}
         self.assertEqual(len(review._selected_pages(spec, 'settings/wifi')), 1)
+        spec['pages'][0]['states'].append({'name': 'connected', 'hardware_only': True})
+        with self.assertRaisesRegex(ValueError, 'hardware required.*settings/wifi/connected'):
+            review._selected_pages(spec, 'settings/wifi', ['connected'])
+        states = review._selected_pages(spec, 'settings/wifi', ['connected', 'idle'])[0]['states']
+        self.assertEqual([state['name'] for state in states], ['idle', 'connected'])
         with self.assertRaises(ValueError):
             review._selected_pages(spec, 'settings/wiif')
         spec['pages'][0]['states'][0]['hardware_only'] = True

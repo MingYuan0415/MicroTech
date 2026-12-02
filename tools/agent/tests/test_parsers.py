@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -170,25 +172,26 @@ class OutputContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "py.log"
             path.write_text(
-                "test_a ... ok\nRan 1 test\nOK\n"
+                "[FAIL] ui invalid report\ntest_a ... ok\nRan 1 test\nOK\n"
                 "[PASS] docs duration=0.1s\n",
                 encoding="utf-8",
             )
             lines = mt._py_summary(["docs"], 0, 0.1, path)
             self.assertIn("[PASS] docs duration=0.1s", lines)
+            self.assertNotIn("[FAIL] ui invalid report", lines)
             self.assertTrue(lines[-1].startswith("[PASS] py docs"))
 
     def test_ui_summary_uses_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "report.json"
             report.write_text(
-                '{"checked": 4, "snapshots": 2, "failures": []}',
+                '{"checked": 4, "snapshots": 4, "failures": []}',
                 encoding="utf-8",
             )
             lines = mt._ui_summary(0, 0.1, report, Path(tmp) / "shots",
                                    Path(tmp) / "ui.log")
             self.assertTrue(lines[0].startswith("[PASS] ui 4 states"))
-            self.assertIn("snapshots=2", lines[0])
+            self.assertIn("snapshots=4", lines[0])
             report.write_text(
                 '{"checked": 4, "snapshots": 2, "failures": [],'
                 ' "build_context_error": "missing"}', encoding="utf-8")
@@ -226,6 +229,65 @@ class ErrorClassifierTest(unittest.TestCase):
 
 
 class InspectCommandTest(unittest.TestCase):
+    def test_scoped_formatter_and_whitespace_check_are_independent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            selected = root / 'selected.c'
+            unrelated = root / 'unrelated.c'
+            selected.write_text('int selected;\n')
+            unrelated.write_text('int unrelated;\n')
+            subprocess.run(['git', '-C', temp, 'add', '.'], check=True)
+            unrelated.write_text('int unrelated;    \n')
+            before = unrelated.read_bytes()
+            with mock.patch.object(mt, 'ROOT', root), mock.patch.object(mt, 'LOG_ROOT', root / 'logs'):
+                with mock.patch.object(mt.format_sources, 'format_command', return_value=['true']) as command:
+                    self.assertEqual(mt._run_fmt(['selected.c'], False, False, 2)[0], 0)
+                command.assert_called_once_with([selected], False)
+                args = mt.build_parser().parse_args(['git', 'diff', '--check'])
+                rc, lines, _, _ = mt._git_diff(root, args)
+                self.assertNotEqual(rc, 0)
+                self.assertIn('unrelated.c', '\n'.join(lines))
+                self.assertEqual(unrelated.read_bytes(), before)
+
+    def test_clean_git_status_has_no_recursive_query(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with mock.patch.object(mt, 'LOG_ROOT', Path(temp)), \
+                    mock.patch.object(mt, '_git_run', return_value=(0, '## main')) as git:
+                self.assertEqual(mt._git_status(Path(temp), False)[1], ['## main'])
+                self.assertEqual(git.call_count, 1)
+
+    def test_fmt_failure_identifies_file_before_unchanged_tail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = 'Formatted  first.c\n' + ''.join(f'Unchanged  file{index}.c\n' for index in range(25))
+            cmd = [sys.executable, '-c', f'print({output!r}); raise SystemExit(1)']
+            with mock.patch.object(mt, 'LOG_ROOT', root), \
+                    mock.patch.object(mt.format_sources, 'select_sources', return_value=[root / 'first.c']), \
+                    mock.patch.object(mt.format_sources, 'format_command', return_value=cmd):
+                rc, lines, log, _ = mt._run_fmt(['first.c'], False, True, 2)
+            self.assertEqual(rc, 1)
+            self.assertEqual(lines[1:], ['Formatted  first.c'])
+            self.assertIn('Unchanged  file24.c', mt._read_body(log))
+
+    def test_long_diagnostics_fit_wire_budget_without_changing_log(self):
+        raw = ''.join(f'file:{index}: error: ' + ('\u9519"\\' * 1000) + '\n' for index in range(32))
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'errors.log'
+            log.write_text(raw)
+            for as_json in (False, True):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    rc = mt._cmd_inspect(argparse.Namespace(log=str(log), grep=None, context=0, json=as_json))
+                self.assertEqual(rc, 0)
+                self.assertLessEqual(len(output.getvalue().encode()), 4096)
+                self.assertLessEqual(len(output.getvalue().splitlines()), 40)
+                if as_json:
+                    data = json.loads(output.getvalue())
+                    self.assertEqual(data['remaining_matches'], 31)
+                    self.assertEqual(data['log'], str(log))
+            self.assertEqual(log.read_text(), raw)
+
     def test_inspect_reports_category_and_first_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "build.log"
@@ -251,6 +313,21 @@ class InspectCommandTest(unittest.TestCase):
                     log=str(log), grep="error:", context=0, json=False))
         self.assertEqual(rc, 0)
         self.assertIn("In file included from demo.h:1", output.getvalue())
+
+    def test_inspect_prefers_cause_and_falls_back_to_ninja_marker(self):
+        marker = 'FAILED: CMakeFiles/demo.dir/demo.c.o'
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'build.log'
+            for cause, category in [('demo.c:8: error: unknown type name', 'compile'),
+                                    ('ModuleNotFoundError: No module named PIL', 'python'), ('', 'unknown')]:
+                with self.subTest(cause=cause):
+                    log.write_text(f'{marker}\ncommand\n{cause}\n')
+                    output = io.StringIO()
+                    with redirect_stdout(output):
+                        mt._cmd_inspect(argparse.Namespace(log=str(log), grep=None, context=2, json=True))
+                    data = json.loads(output.getvalue())
+                    self.assertEqual(data['category'], category)
+                    self.assertEqual(data['first_error'], cause or marker)
 
 
 if __name__ == "__main__":

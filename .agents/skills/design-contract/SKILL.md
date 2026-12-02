@@ -59,7 +59,8 @@ values or pixel values from the current theme into a page or another skill.
    run `validate`, then run `diff` against an existing profile. A new style
    that only changes colours is not a new style; at least three style axes
    must differ.
-4. **Validate before use.** `validate` checks schema, role completeness,
+4. **Validate changes to the contract, profiles or targets.** An ordinary page
+   review uses its selected pair, not the entire matrix. `validate` checks schema, role completeness,
    contrast pairs, monotonic scales, motion budget and all profile × target
    pairs (`pairs` in its JSON output). Expected incompatibilities such as a
    colour profile on a mono target are reported with their error code.

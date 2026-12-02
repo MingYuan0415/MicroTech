@@ -775,6 +775,15 @@ def check_current(profile_path: str | Path, colors_header: str | Path,
     return findings
 
 
+def _emit_context(result: dict, output: str | None) -> None:
+    text = json.dumps(result, indent=2)
+    if output:
+        Path(output).write_text(text + "\n", encoding="utf-8")
+        print(f"profile={result['profile']['id']} target={result['target']['id']} output={output}")
+    else:
+        print(text)
+
+
 def _default_dirs() -> tuple[Path, Path, Path]:
     root = repo_root()
     return root / "doc" / "design" / "profiles", root / "doc" / "design" / "targets", root / "doc" / "design" / "active.json"
@@ -849,10 +858,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.target not in targets:
                 raise DesignProfileError("UNKNOWN_TARGET", args.target)
             result = resolve(profiles[args.profile], targets[args.target])
-            text = json.dumps(result, indent=2)
-            if args.output:
-                Path(args.output).write_text(text + "\n", encoding="utf-8")
-            print(text)
+            _emit_context(result, args.output)
             return 0
         if args.command == "select":
             build_context = load_json(args.build_context) if args.build_context else None
@@ -862,10 +868,7 @@ def main(argv: list[str] | None = None) -> int:
                 profiles_dir, targets_dir, args.profile, args.target,
                 Path(args.active) if args.active else active_path, args.mode,
                 build_context)
-            text = json.dumps(result, indent=2)
-            if args.output:
-                Path(args.output).write_text(text + "\n", encoding="utf-8")
-            print(text)
+            _emit_context(result, args.output)
             return 0
         if args.command == "diff":
             profiles = load_profiles(profiles_dir)

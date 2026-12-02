@@ -5,7 +5,7 @@
 - `main/`: firmware entry, runtime, storage/network assembly. Resources declared by `layers/apps/resource_manifest.cmake` (which aggregates each app's `resource_manifest.cmake`) and `layers/app_manager/app_theme/resource_manifest.cmake` are staged from their `assets/` directories and packaged into the `res` partition.
 - `layers/`: `bsp`, `middleware`, `app_manager`, `apps` — four independent Git submodules. `bsp` owns board backends, `middleware` owns services, `app_manager` owns app lifecycle/theme/display power, and `apps` owns the built-in LVGL applications; each layer's `README.md` documents its components. Changes inside a layer are committed and pushed in the submodule; the parent repository updates the pointer in the same commit.
 - `products/`: board/product/design-target composition manifests, see [`products/README.md`](products/README.md). Product selection uses `MT_PRODUCT` (empty selects the board's default product); board selection uses `MT_BOARD` (empty selects the target's only registered board).
-- `sim/`: standalone host LVGL simulator, see [`sim/README.md`](sim/README.md). Agents bind `127.0.0.1:5002` only.
+- `sim/`: standalone host LVGL simulator, see [`sim/README.md`](sim/README.md). Bind loopback only; interactive sessions default to port 5002 and isolated reviews allocate a free port.
 - `doc/`: build/verification, agent workflow, code style, configuration governance, design, colour, and audio-session guides; select by task below.
 - `tests/`: cross-layer host tests under `connectivity/` and `integration/`, plus repository guard tests under `tests/docs/`, `tests/configuration/`, `tests/resources/`, and `tests/sim-build/`. `managed_components/` is read-only.
 - `tools/agent/`: agent-facing command wrapper, see [`doc/agent-workflow.md`](doc/agent-workflow.md).
@@ -29,13 +29,13 @@ Load only the document that matches the task; do not preload unrelated topic doc
 ## Default Working Mode
 
 - Change only code directly related to the task; analysis tasks are read-only; do not change code outside the plan, but report the problems you find. Conclusions come from code, tests, or documentation — never from guesses.
-- **Minimal verification**: use the tiers in [`doc/verification.md`](doc/verification.md) and run each gate once per task. Do not run the full-repository CTest, sanitizers, `idf.py build`/`size`, or hardware checks by default; widen the scope only when the user explicitly asks for a commit, acceptance, or release verification, and state the widened part.
+- Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md).
 - **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The simulator build gate in [`doc/verification.md`](doc/verification.md) is the sole exception because it enforces the required host-build contract.
 - Flash or erase only when the user explicitly asks.
 
 ## Coding Style
 
-Follow [`doc/code-style.md`](doc/code-style.md) for all C/C++ changes; format with `python3 tools/agent/mt.py fmt`.
+Follow [`doc/code-style.md`](doc/code-style.md) for C/C++ changes; `python3 tools/agent/mt.py fmt <paths>` formats only the named files.
 
 ## Documentation Style
 
@@ -45,7 +45,7 @@ Language: agent-facing documents (`AGENTS.md`, `.agents/skills/`, `doc/`) and to
 
 ## Commits
 
-Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer `Refs:` or `BREAKING CHANGE:`; a PR lists changes, tests, and resource impact. A submodule pointer update must land in the same commit as the content change; pointer-only bumps are forbidden. Run the full checklist (`git diff --check` + astyle + affected host suites + `python3 tools/agent/mt.py build sim`, see code-style.md §8.2) only when the user asks for a commit or acceptance.
+Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer `Refs:` or `BREAKING CHANGE:`; a PR lists changes, tests, and resource impact. A submodule pointer update must land in the same commit as the content change; pointer-only bumps are forbidden. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
 
 ## Skills
 

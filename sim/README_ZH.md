@@ -60,9 +60,10 @@ python3 tools/agent/mt.py build sim
 该命令在 `build/sim-gate/` 下构建规范产品：`s3_reference`（fake 与真实音乐）、
 `p4_reference`（fake 音乐）和 `minimal`（fake 音乐）；任一配置失败即返回失败。
 成功时写入 `build/sim-gate/build-context.json`，记录每个配置的 product、panel
-和二进制 SHA-256。`sim/ci/run_ci.sh` 在日志目录写入同一份 manifest，对应实际
-运行场景的二进制，并将它复制到构建目录下的 `build-context.json`；`mt.py ui`
-会把它复制到快照目录。
+和二进制 SHA-256。`mt.py sim` 和 `mt.py ui` 各自只构建所选产品，在构建锁内把
+清单写在产物旁边。每次运行将该清单复制到证据目录。`--no-build` 核对产品、
+二进制与配置哈希，不会改写构建来源。若现有清单为旧版本，去掉 `--no-build`
+运行一次原命令，即可在构建时记录第 2 版模拟器清单。
 
 ## 日常开发（推荐入口）
 
@@ -85,7 +86,7 @@ CI 回归与审查快照使用 `sh sim/ci/run_ci.sh [--scenario NAME]... [--log-
 `--jobs` 时失败后不会再启动排队中的场景，但已运行的场景会完成。页面审查默认分配独立端口和运行目录；
 仅在使用 `--no-launch` 有意连接现有会话，或需要固定端点时才显式传入 `--port`；可用
 `mt.py ui --pages ... --state NAME --no-build` 做定向调试，完整页面审查仍是验收必需。联网会话使用宿主机真实 HTTP/HTTPS；
-离线无头会话使用 CI 时钟，不会发起天气请求。并发 CI 调用仍只在共享 CMake/Ninja 构建阶段串行。
+离线无头会话使用 CI 时钟，不会发起天气请求。运行期间持有构建目录锁，防止采集过程中切换产品。
 
 开发入口同时记录会话启动时的 `DISPLAY`、`WAYLAND_DISPLAY`、`XDG_RUNTIME_DIR` 和
 `SDL_VIDEODRIVER`。远程桌面重连或切换图形会话后再次启动时，如果旧 PID 已确认是本项目
@@ -448,8 +449,8 @@ NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`
 `recorder/files/detail` 稳定多出「存储卡或音频不可用」。代价是每页一次冷启动；
 `--no-launch` 驱动外部 sim 时保持单会话，不做此隔离。该模式还需标识被审查的
 二进制：传入 `--build-context PATH`（可以描述另一个 build），或让匹配的
-`build-context.json` 位于所选 `--build` 目录；也可以让工具从 `--build` 自动生成
-清单。若平台提供 `/proc/<pid>/exe`，工具会通过 `sim.ping` 的 pid 校验实时进程
+`build-context.json` 位于所选 `--build` 目录；也可以从 `--build` 观察运行身份，
+但不据此记录构建时的 Git 来源。若平台提供 `/proc/<pid>/exe`，工具会通过 `sim.ping` 的 pid 校验实时进程
 二进制与清单中的 artifact hash；否则回退到实时 `sim.ping` 的
 product/target/panel 身份核对。外部 sim 必须以 `--ci` 启动，审查工具会在驱动
 任何页面前先检查。SD 背景目录使用较短的

@@ -9,6 +9,7 @@
 sim/ci/run_ci.sh。
 """
 import atexit
+from contextlib import contextmanager
 import fcntl
 import os
 import shlex
@@ -301,37 +302,41 @@ def _device_product():
     return ''
 
 
-def build():
-    """Serialize incremental CMake/Ninja builds shared by simulator tools."""
+@contextmanager
+def _build_lock():
     os.makedirs(BUILD, exist_ok=True)
     lock_path = os.path.join(BUILD, '.sim-ci-build.lock')
     with open(lock_path, 'w') as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        if not os.path.exists(os.path.join(BUILD, 'build.ninja')):
-            print('  首次配置 cmake ...')
-        configure = ['cmake', '-S', os.path.join(ROOT, 'sim'),
-                     '-B', BUILD, '-G', 'Ninja',
-                     '-DSIM_MUSIC_BACKEND=' + MUSIC_BACKEND]
-        product = _device_product()
-        if product:
-            configure.append('-DSIM_PRODUCT=' + product)
-        configured = subprocess.run(configure, cwd=ROOT,
-                                    capture_output=True, text=True)
-        if configured.returncode != 0:
-            print('  configure 失败')
-            lines = (configured.stdout + configured.stderr).splitlines()[-20:]
-            for line in lines:
-                print('   ', line)
-            return False
-        proc = subprocess.run(['cmake', '--build', BUILD], cwd=ROOT,
-                              capture_output=True, text=True)
-        if proc.returncode != 0:
-            tail = (proc.stdout + proc.stderr).splitlines()[-20:]
-            print('  编译失败：')
-            for line in tail:
-                print('   ', line)
-            return False
-        return True
+        yield
+
+
+def _build_locked():
+    if not os.path.exists(os.path.join(BUILD, 'build.ninja')):
+        print('  首次配置 cmake ...')
+    configure = ['cmake', '-S', os.path.join(ROOT, 'sim'),
+                 '-B', BUILD, '-G', 'Ninja',
+                 '-DSIM_MUSIC_BACKEND=' + MUSIC_BACKEND]
+    product = _device_product()
+    if product:
+        configure.append('-DSIM_PRODUCT=' + product)
+    configured = subprocess.run(configure, cwd=ROOT,
+                                capture_output=True, text=True)
+    if configured.returncode != 0:
+        print('  configure 失败')
+        lines = (configured.stdout + configured.stderr).splitlines()[-20:]
+        for line in lines:
+            print('   ', line)
+        return False
+    proc = subprocess.run(['cmake', '--build', BUILD], cwd=ROOT,
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        tail = (proc.stdout + proc.stderr).splitlines()[-20:]
+        print('  编译失败：')
+        for line in tail:
+            print('   ', line)
+        return False
+    return True
 
 
 def _pick_network():
@@ -383,15 +388,13 @@ def _stop_started_process(proc):
     _clear_pid_file()
 
 
-def _start_session(navigate=None, headless=False, online=False):
-    """后台启动常驻会话；navigate=app 时启动后自动跳转。"""
+def start_session(navigate=None, headless=False, online=False):
     pid = session_pid()
     if pid is not None:
         display_match = _session_display_matches(pid)
         if display_match is False:
             print('  检测到显示环境变化，停止旧会话并重新启动（pid=%d）' % pid)
             stop_session()
-            pid = None
         elif display_match is None:
             print('  无法确认旧会话显示环境，未自动停止（pid=%d）' % pid)
             return False
@@ -401,10 +404,15 @@ def _start_session(navigate=None, headless=False, online=False):
         else:
             print('  会话进程正在启动（pid=%d），请稍后重试。' % pid)
             return False
+    with _build_lock():
+        if not _build_locked():
+            return False
+        return _start_built_session(navigate, headless, online)
+
+
+def _launch_session(navigate, headless, online):
     if agent_ready():
         print('  端口 %d 已被其他 Agent 占用，请先停止占用者。' % PORT)
-        return False
-    if not build():
         return False
     os.makedirs(OUT_DIR, exist_ok=True)
     common = [BINARY, '--res-dir', RES_DIR, '--nvs-dir', NVS_DIR,
@@ -480,7 +488,7 @@ def _start_session(navigate=None, headless=False, online=False):
     return True
 
 
-def start_session(navigate=None, headless=False, online=False):
+def _start_built_session(navigate, headless, online):
     """Serialize endpoint validation and startup with other simulator tools."""
     global _ALLOCATOR_LOCK, _PORT_LOCK, PORT
     global NVS_DIR, OUT_DIR, DATA_DIR, PID_FILE, LOG_FILE
@@ -506,7 +514,7 @@ def start_session(navigate=None, headless=False, online=False):
             DATA_DIR = os.path.join(session_dir, 'data')
             PID_FILE = os.path.join(session_dir, 'dev.pid')
             LOG_FILE = os.path.join(session_dir, 'session.log')
-        return _start_session(navigate, headless, online)
+        return _launch_session(navigate, headless, online)
     finally:
         _release_allocator_lock()
 
@@ -673,18 +681,16 @@ def cmd_reset():
 
 
 def cmd_build():
-    restart = session_pid() is not None
-    if restart:
+    if session_pid() is not None:
         print('  会话运行中：先停止再编译，成功后自动重启')
         stop_session()
-    print('  增量编译 ...')
-    if not build():
-        if restart:
-            print('  编译失败，会话未重启；修复后选 1 重新启动')
+        if not start_session(headless=False, online=LAST_NETWORK_ONLINE):
+            print('  会话未重启；修复后选 1 重新启动')
         return
-    print('  编译完成：%s' % BINARY)
-    if restart:
-        start_session(headless=False, online=LAST_NETWORK_ONLINE)
+    print('  增量编译 ...')
+    with _build_lock():
+        if _build_locked():
+            print('  编译完成：%s' % BINARY)
 
 
 MENU = """

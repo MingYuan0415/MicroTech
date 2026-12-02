@@ -1,6 +1,7 @@
 """Explicit selection and mutation boundaries for the formatting entrypoint."""
 
 import importlib.util
+import io
 import os
 from pathlib import Path
 import shutil
@@ -70,6 +71,18 @@ class FormatSourcesTest(unittest.TestCase):
         (self.root / "alias.c").symlink_to(target)
         with self.assertRaises(ValueError):
             formatter.select_sources(self.root, ["alias.c"])
+
+    def test_astyle_wildcards_never_reach_formatter(self):
+        sibling = self.source("unit1.c")
+        for name in ("unit?.c", "unit*.c", "dir?/unit.c"):
+            literal = self.source(name)
+            with self.subTest(name=name), patch.object(formatter, "ROOT", self.root), \
+                    patch.object(formatter, "format_command") as command, patch('sys.stderr', new_callable=io.StringIO) as error:
+                with self.assertRaises(SystemExit):
+                    formatter.main([str(literal)])
+                self.assertIn('AStyle wildcard', error.getvalue())
+                command.assert_not_called()
+        self.assertEqual(sibling.read_text(), "int main(void){return 0;}\n")
 
     def test_empty_selection_never_invokes_astyle(self):
         with patch.object(formatter.subprocess, "run") as run:

@@ -2,7 +2,8 @@
 
 Use this rubric when running a case from `cases/` through a design skill. The
 goal is to test whether the skill behaves correctly under a profile/target pair
-that is not the current project style or panel.
+that is not the current project style or panel. The matrix and saved-output
+keyword checks are skill-maintenance tests, not evidence of a page's visual quality.
 
 ## Score Dimensions
 

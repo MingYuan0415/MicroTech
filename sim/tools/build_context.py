@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -19,6 +20,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+SIM_BUILD_SCHEMA = 2
 
 
 def _sha256(path: Path) -> str:
@@ -118,15 +120,11 @@ def collect(build_dir: Path, artifact: Path, kind: str) -> dict[str, object]:
     config_path = _config_path(build_dir)
     if not config_path.is_file():
         raise FileNotFoundError(config_path)
-    git_head, git_dirty = _git_state()
     context: dict[str, object] = {
-        "schema": 1,
+        "schema": SIM_BUILD_SCHEMA if kind == "sim" else 1,
         "kind": kind,
         "generated_at": datetime.now().astimezone().isoformat(
             timespec="seconds"),
-        "git_head": git_head,
-        "git_dirty": git_dirty,
-        "idf_version": _idf_version(),
         "target": _target(build_dir, profile_text),
         "product": product,
         "design_target": _field(profile_text, "MT_PRODUCT_DESIGN_TARGET"),
@@ -142,7 +140,37 @@ def collect(build_dir: Path, artifact: Path, kind: str) -> dict[str, object]:
         "artifact_size": artifact.stat().st_size,
         "config_sha256": _sha256_text(config_path),
     }
+    if kind != "runtime":
+        context["git_head"], context["git_dirty"] = _git_state()
+        context["idf_version"] = _idf_version()
     return context
+
+
+def is_sim_build_context(context: object) -> bool:
+    return (isinstance(context, dict) and context.get("kind") == "sim" and
+            context.get("schema") == SIM_BUILD_SCHEMA)
+
+
+def copy_sim_context(build: Path, product: str, out: Path) -> None:
+    artifact = build / "microtech_sim"
+    source = build / "build-context.json"
+    config = build / "gen_inc/sdkconfig.h"
+    if not os.access(artifact, os.X_OK) or not (build / "sim_res_fs").is_dir():
+        raise ValueError("simulator executable or resources missing")
+    cache = (build / "CMakeCache.txt").read_text(encoding="utf-8")
+    if f"SIM_PRODUCT:STRING={product}" not in cache.splitlines():
+        raise ValueError(f"simulator is not configured for {product}")
+    context = json.loads(source.read_text(encoding="utf-8"))
+    if not is_sim_build_context(context):
+        raise ValueError("a current build-time simulator manifest is required")
+    if (context.get("product") != product or
+            not isinstance(context.get("artifact"), str) or
+            (ROOT / context["artifact"]).resolve() != artifact.resolve() or
+            context.get("artifact_sha256") != _sha256(artifact) or
+            not config.is_file() or context.get("config_sha256") != _sha256(config)):
+        raise ValueError("build-context does not match product, binary or config")
+    if source.resolve() != out.resolve():
+        shutil.copyfile(source, out)
 
 
 def main() -> int:
@@ -150,12 +178,17 @@ def main() -> int:
     parser.add_argument("--build", required=True)
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--kind", default="sim")
+    parser.add_argument("--kind", default="runtime")
+    parser.add_argument("--reuse-product")
     args = parser.parse_args()
     try:
+        if args.reuse_product:
+            copy_sim_context(Path(args.build), args.reuse_product, Path(args.out))
+            return 0
         context = collect(Path(args.build), Path(args.artifact), args.kind)
     except (OSError, ValueError) as error:
-        print(f"build-context: {error}", file=sys.stderr)
+        hint = "; rebuild without --no-build" if args.reuse_product else ""
+        print(f"build-context: {error}{hint}", file=sys.stderr)
         return 2
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

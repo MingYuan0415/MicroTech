@@ -116,17 +116,17 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("--since must be YYYY-MM-DD", result.stdout)
 
-    def test_sim_no_build_rejects_product_mismatch(self):
-        build = MT.parents[2] / "build/sim"
-        if not (build / "microtech_sim").is_file():
-            self.skipTest("build/sim is not available")
-        env = os.environ.copy()
-        env["SIM_PRODUCT"] = "p4_reference"
-        result = self._run(
-            "sim", "--no-build", "--scenario", "smoke_pages", env=env,
-        )
-        self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("configured for", result.stdout)
+    def test_py_without_groups_lists_without_running(self):
+        result = self._run("py")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('groups: agent', result.stdout)
+        self.assertNotIn('[PASS]', result.stdout)
+
+    def test_format_requires_explicit_write_scope(self):
+        for flags in ([], ['--all']):
+            result = self._run('fmt', *flags)
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn('fmt <paths>', result.stdout)
 
     def test_list_and_git_status_use_isolated_logs(self):
         with tempfile.TemporaryDirectory() as tmp:

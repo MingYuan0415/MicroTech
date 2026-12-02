@@ -120,30 +120,14 @@ if [ -n "$SCENARIOS" ]; then
     done
 fi
 
-# Serialize only CMake/Ninja mutations; scenario processes use private data and ports.
+# Keep the selected artifact stable while scenarios use their private data and ports.
 DEVICE_PRODUCT="$(sed -n 's/^#define MT_PRODUCT_NAME "\([^"]*\)"/\1/p' "$ROOT/build/mt_product_profile.h" 2>/dev/null | head -n 1)"
 SIM_PRODUCT="${SIM_PRODUCT:-s3_reference}"
 
+exec 9>"$BUILD/.sim-ci-build.lock"
 if [ "$NO_BUILD" -eq 1 ]; then
-    [ -x "$BUILD/microtech_sim" ] || {
-        echo "ERROR: simulator binary not found: $BUILD/microtech_sim" >&2
-        exit 2
-    }
-    [ -d "$BUILD/sim_res_fs" ] || {
-        echo "ERROR: simulator resources not found: $BUILD/sim_res_fs" >&2
-        exit 2
-    }
-    [ -f "$BUILD/gen_inc/sdkconfig.h" ] || {
-        echo "ERROR: simulator config not found: $BUILD/gen_inc/sdkconfig.h" >&2
-        exit 2
-    }
-    cached_product="$(sed -n 's/^SIM_PRODUCT:STRING=//p' "$BUILD/CMakeCache.txt" 2>/dev/null || true)"
-    [ "$cached_product" = "$SIM_PRODUCT" ] || {
-        echo "ERROR: $BUILD is configured for '$cached_product', expected '$SIM_PRODUCT'; rebuild without --no-build" >&2
-        exit 2
-    }
+    flock -s 9
 else
-    exec 9>"$BUILD/.sim-ci-build.lock"
     flock 9
     cmake -S "$ROOT/sim" -B "$BUILD" -G Ninja \
         -DSIM_PRODUCT="$SIM_PRODUCT" >/dev/null
@@ -151,17 +135,14 @@ else
         echo "ERROR: simulator build failed (logs: $LOG_DIR)" >&2
         exit 1
     fi
-    flock -u 9
+    python3 "$ROOT/sim/tools/build_context.py" --kind sim --build "$BUILD" \
+        --artifact "$BUILD/microtech_sim" --out "$BUILD/build-context.json" >/dev/null
 fi
 
+python3 "$ROOT/sim/tools/build_context.py" --build "$BUILD" \
+    --artifact "$BUILD/microtech_sim" --out "$LOG_DIR/build-context.json" \
+    --reuse-product "$SIM_PRODUCT"
 python3 "$ROOT/sim/ci/check_lv_conf.py" --mirror "$BUILD/gen_inc/sdkconfig.h"
-python3 "$ROOT/sim/tools/build_context.py" \
-    --build "$BUILD" --artifact "$BUILD/microtech_sim" \
-    --out "$LOG_DIR/build-context.json" >/dev/null
-# Keep the context beside the artifact for `mt.py sim --no-build`.
-if [ "$LOG_DIR" != "$BUILD" ]; then
-    cp "$LOG_DIR/build-context.json" "$BUILD/build-context.json"
-fi
 
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mt-ci.XXXXXX")"
 cleanup() {

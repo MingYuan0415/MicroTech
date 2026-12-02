@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Focused tests for the development-session lifecycle."""
+import fcntl
 import os
 import tempfile
 import unittest
@@ -71,29 +72,56 @@ class DevSessionTests(unittest.TestCase):
                 self.assertFalse(dev._session_display_matches(10))
 
     def test_display_mismatch_stops_verified_old_session(self):
-        with mock.patch.object(dev, 'session_pid', return_value=321), \
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(dev, 'BUILD', tmp), \
+                mock.patch.object(dev, 'session_pid', return_value=321), \
                 mock.patch.object(dev, '_session_display_matches', return_value=False), \
                 mock.patch.object(dev, 'stop_session') as stop_session, \
                 mock.patch.object(dev, 'agent_ready', return_value=False), \
-                mock.patch.object(dev, 'build', return_value=False):
+                mock.patch.object(dev, '_build_locked', return_value=False), \
+                mock.patch.object(dev, '_acquire_allocator_lock') as allocator:
             self.assertFalse(dev.start_session())
         stop_session.assert_called_once_with()
+        allocator.assert_not_called()
 
     def test_matching_display_reuses_ready_session(self):
         with mock.patch.object(dev, 'session_pid', return_value=321), \
                 mock.patch.object(dev, '_session_display_matches', return_value=True), \
                 mock.patch.object(dev, 'agent_ready', return_value=True), \
-                mock.patch.object(dev, 'build') as build:
+                mock.patch.object(dev, '_build_lock') as build:
             self.assertFalse(dev.start_session())
         build.assert_not_called()
 
-    def test_start_session_uses_default_nvs_dir(self):
+    def test_start_session_builds_before_reserving_port_and_uses_default_nvs(self):
         proc = mock.Mock()
         proc.pid = 123
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(dev, 'session_pid', return_value=None), \
+            allocator = os.path.join(tmp, 'allocator.lock')
+            build_lock = os.path.join(tmp, '.sim-ci-build.lock')
+
+            def locked(path):
+                with open(path, 'a') as handle:
+                    try:
+                        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return True
+                return False
+
+            def build():
+                self.assertTrue(locked(build_lock))
+                self.assertFalse(locked(allocator))
+                return True
+
+            def launch(*args, **kwargs):
+                self.assertTrue(locked(build_lock))
+                self.assertTrue(locked(allocator))
+                return proc
+
+            with mock.patch.object(dev, 'BUILD', tmp), \
+                    mock.patch.object(dev, 'ALLOCATOR_LOCK_PATH', allocator), \
+                    mock.patch.object(dev, 'session_pid', return_value=None), \
+                    mock.patch.object(dev, '_port_open', return_value=False), \
                     mock.patch.object(dev, 'agent_ready', return_value=False), \
-                    mock.patch.object(dev, 'build', return_value=True), \
+                    mock.patch.object(dev, '_build_locked', side_effect=build) as configure, \
                     mock.patch.object(dev, 'OUT_DIR',
                                       os.path.join(tmp, 'shots')), \
                     mock.patch.object(dev, 'LOG_FILE',
@@ -101,11 +129,14 @@ class DevSessionTests(unittest.TestCase):
                     mock.patch.object(dev, 'PID_FILE',
                                       os.path.join(tmp, 'dev.pid')), \
                     mock.patch.object(dev.subprocess, 'Popen',
-                                      return_value=proc) as popen, \
+                                      side_effect=launch) as popen, \
                     mock.patch.object(dev, '_wait_socket', return_value=True), \
                     mock.patch.object(dev, '_connect'), \
                     mock.patch.object(dev, 'rpc', return_value={'ok': True}):
-                self.assertTrue(dev._start_session(headless=True))
+                self.assertTrue(dev.start_session(headless=True))
+            configure.assert_called_once_with()
+            self.assertFalse(locked(build_lock))
+            self.assertFalse(locked(allocator))
         cmd = popen.call_args[0][0]
         self.assertEqual(cmd[cmd.index('--nvs-dir') + 1], dev.NVS_DIR)
 

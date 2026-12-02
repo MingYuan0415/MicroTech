@@ -291,10 +291,10 @@ files. The command is idempotent: files that already comply are not rewritten, s
 running it performs both formatting and the self-check without a dry run first:
 
 ```sh
-astyle --style=allman --indent=spaces=4 --indent-preproc-block --pad-oper \
+astyle --options=none --project=none --style=allman --indent=spaces=4 --indent-preproc-block --pad-oper \
        --pad-header --unpad-paren --suffix=none --align-pointer=name \
        --lineend=linux --convert-tabs \
-       $(git ls-files '*.c' '*.h')
+       <explicit-file-paths>
 ```
 
 Read-only check (no file changes, for CI or review): append
@@ -311,21 +311,12 @@ third-party code: ESP-IDF, `managed_components/`, `layers/bsp/XPowersLib/`. Do n
 add file-level exclusions or `INDENT-OFF` markers to work around a stable
 formatting result.
 
-[MUST] Each directory under `layers/` is an independent Git submodule: the parent
-repository's `git ls-files` does not include files inside a submodule, so run the
-same command inside that submodule directory.
+`mt.py fmt <paths>` accepts repository-relative paths, including files inside
+initialized submodules. `mt.py fmt --check` discovers changed `.c`/`.h` files
+in their owning repositories; raw `git ls-files` in the parent does not.
 
 ### 8.2 Pre-commit Flow
 
-After the change, run the following in order, each item once:
-
-1. Format: run the 8.1 command, then `git diff --check`; if formatting produced
-   changes, rebuild and run the host tests again;
-2. Compile the relevant host test suites and get them fully green (commands in
-   [`doc/verification.md`](verification.md));
-3. Run `python3 tools/agent/mt.py build sim`; all supported simulator
-   configurations must build;
-4. Manually self-check naming, Doxygen, logging, and cleanup exits against the
-   [MUST] items of this document (AStyle does not cover them);
-5. For changes touching hardware, power, display, or storage, state the on-device
-   verification scope; host tests do not replace board validation.
+Use the commit/acceptance tier in [`doc/verification.md`](verification.md).
+Review naming, Doxygen, logging and cleanup exits separately: AStyle does not
+check them. State the actual device verification scope for hardware changes.

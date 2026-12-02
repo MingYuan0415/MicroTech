@@ -587,30 +587,26 @@ def _apply_product_overrides(spec, product):
     return spec
 
 
-def _selected_pages(spec, pages):
+def _selected_pages(spec, pages, names=()):
     requested = set(pages.split(',')) if pages else None
     available = {'%s/%s' % (p['app'], p.get('page', 'root')): p
                  for p in spec['pages']}
     if requested and requested - available.keys():
         raise ValueError('unknown pages: %s' % ', '.join(sorted(requested - available.keys())))
     selected = [p for key, p in available.items() if not requested or key in requested]
-    if not any(not s.get('hardware_only') for p in selected for s in p.get('states', [])):
-        raise ValueError('selection contains no simulator states')
-    return selected
-
-
-def _filter_states(states, names):
-    """Filter states preserving order, rejecting unknown names."""
-    if not names:
-        return list(states)
-    wanted = set(names)
-    available = {state.get('name') for state in states}
-    unknown = wanted - available
-    if unknown:
-        raise ValueError('unknown states: %s' % ', '.join(sorted(unknown)))
-    selected = [state for state in states if state.get('name') in wanted]
-    if not selected:
-        raise ValueError('state selection is empty')
+    if names:
+        wanted = set(names)
+        available_states = {state['name'] for page in selected for state in page['states']}
+        unknown = wanted - available_states
+        if unknown:
+            raise ValueError('unknown states: %s' % ', '.join(sorted(unknown)))
+        selected = [dict(page, states=[state for state in page['states'] if state['name'] in wanted])
+                    for page in selected]
+        selected = [page for page in selected if page['states']]
+    if not any(not state.get('hardware_only') for page in selected for state in page['states']):
+        skipped = [f"{page['app']}/{page.get('page', 'root')}/{state['name']}"
+                   for page in selected for state in page['states']]
+        raise ValueError('no simulator states; hardware required, not verified: ' + ', '.join(skipped))
     return selected
 
 
@@ -769,8 +765,7 @@ def main():
     ap.add_argument('--build', default='build/sim')
     ap.add_argument('--shots', default=None)
     ap.add_argument('--build-context', default=None,
-                    help='explicit build-context.json; otherwise derived '
-                         'from --build when needed')
+                    help='explicit build manifest for the reviewed artifact')
     ap.add_argument('--port', type=int, default=0,
                     help='agent port; 0 allocates an isolated loopback port')
     ap.add_argument('--pages', default=None, help='app/page,app/page filter')
@@ -782,6 +777,12 @@ def main():
                          'probing instead of sending sim.exit')
     ap.add_argument('--report', default=None)
     args = ap.parse_args()
+    with open(args.spec, encoding='utf-8') as handle:
+        spec = _apply_product_overrides(json.load(handle), _build_product(args.build))
+    try:
+        spec['pages'] = _selected_pages(spec, args.pages, args.state)
+    except ValueError as error:
+        ap.error(str(error))
     if args.port == 0:
         if args.no_launch:
             ap.error('--no-launch requires an explicit --port')
@@ -789,34 +790,6 @@ def main():
     if args.shots is None:
         os.makedirs(args.build, exist_ok=True)
         args.shots = tempfile.mkdtemp(prefix='review-', dir=args.build)
-
-    spec = json.load(open(args.spec))
-    spec = _apply_product_overrides(spec, _build_product(args.build))
-    try:
-        spec['pages'] = _selected_pages(spec, args.pages)
-        if args.state:
-            wanted = set(args.state)
-            found = set()
-            filtered_pages = []
-            for page in spec['pages']:
-                names = wanted & {
-                    state.get('name') for state in page.get('states', [])
-                }
-                if not names:
-                    continue
-                page['states'] = _filter_states(
-                    page.get('states', []), sorted(names))
-                found.update(names)
-                filtered_pages.append(page)
-            unknown = wanted - found
-            if unknown:
-                raise ValueError(
-                    'unknown states: %s' % ', '.join(sorted(unknown)))
-            if not filtered_pages:
-                raise ValueError('state selection is empty')
-            spec['pages'] = filtered_pages
-    except ValueError as error:
-        ap.error(str(error))
 
     proc = None
     try:
@@ -858,22 +831,17 @@ def _viewport_from_ping(ping):
     return vw, vh
 
 
-def _write_build_context(build):
-    """Derive build-context.json from a local simulator build if possible."""
+def _runtime_identity(build):
+    """Observe an artifact without attributing it to the current checkout."""
     build = os.path.abspath(os.path.expanduser(str(build)))
     artifact = os.path.join(build, 'microtech_sim')
     if not os.path.isfile(artifact):
         return None
     try:
-        context = build_context_lib.collect(
+        return build_context_lib.collect(
             build_context_lib.Path(build),
             build_context_lib.Path(artifact),
-            'sim')
-        path = os.path.join(build, 'build-context.json')
-        with open(path, 'w', encoding='utf-8') as handle:
-            json.dump(context, handle, ensure_ascii=False, indent=1)
-            handle.write('\n')
-        return context
+            'runtime')
     except (OSError, ValueError):
         return None
 
@@ -982,7 +950,7 @@ def _load_build_context(shots, build, explicit=None):
         try:
             with open(context_path, encoding='utf-8') as handle:
                 context = json.load(handle)
-            if not isinstance(context, dict):
+            if not build_context_lib.is_sim_build_context(context):
                 continue
             artifact = _context_artifact_path(context)
             if artifact is None or not os.path.isfile(artifact):
@@ -1018,7 +986,7 @@ def _report_review(args, checked, snapshots, hardware_only, failures,
                 'build_context': build_context,
                 'build_context_error': build_context_error,
             }, handle, indent=1)
-    return 1 if failures else 0
+    return 1 if failures or not checked else 0
 
 
 def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
@@ -1035,15 +1003,12 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
     build_context = _load_build_context(args.shots, args.build,
                                         explicit_context)
     if build_context is None and not explicit_context:
-        # `--no-launch` and direct script use may not have a pre-written
-        # manifest; derive one from the selected build instead of rejecting a
-        # documented command just because mt.py did not create it.
-        build_context = _write_build_context(args.build)
+        build_context = _runtime_identity(args.build)
     build_context_error = None
     if build_context is None:
         build_context_error = (
-            'build-context.json is missing or does not describe '
-            'the reviewed simulator binary')
+            'no current build-time manifest matches the reviewed simulator; '
+            'rebuild or omit --build-context to use runtime identity from --build')
     else:
         identity_error = _context_ping_error(build_context, ping)
         if identity_error:
