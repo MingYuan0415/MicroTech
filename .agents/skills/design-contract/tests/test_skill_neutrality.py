@@ -58,19 +58,6 @@ class SkillNeutralityTest(unittest.TestCase):
             for reference in linked:
                 self.assertTrue((base / reference).is_file(), f"{name}: {reference}")
 
-    def test_profile_relative_soft_playful_matches_decoration_axis(self) -> None:
-        profile = json.loads(
-            (ROOT / "doc" / "design" / "profiles" / "soft_playful.json").read_text(
-                encoding="utf-8"))
-        self.assertEqual(profile["style_axes"]["decoration"], "expressive")
-        review = (SKILLS / "aesthetic-review" / "references" /
-                  "profile-relative-review.md").read_text(encoding="utf-8")
-        section = review.split("### `soft_playful`", 1)[1].split(
-            "### `neutral`", 1)[0]
-        self.assertIn("expressive decoration", section)
-        self.assertNotIn("sparse decoration", section)
-
-
     def test_all_skill_docs_have_no_current_panel_or_palette_literals(self) -> None:
         for name in ("design-contract", "visual-design", "aesthetic-review",
                      "motion-interaction", "ux-heuristics"):

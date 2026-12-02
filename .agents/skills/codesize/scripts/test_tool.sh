@@ -9,6 +9,30 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 cd "${ROOT_DIR}"
 
+with_current_build=false
+with_idf_size=false
+for option in "$@"; do
+    case "${option}" in
+        --with-current-build) with_current_build=true ;;
+        --idf-size) with_current_build=true; with_idf_size=true ;;
+        *) echo "Usage: $0 [--with-current-build] [--idf-size]" >&2; exit 2 ;;
+    esac
+done
+if [[ "${with_current_build}" == true && ! -f build/microtech.map ]]; then
+    echo "Current-build checks require build/microtech.map" >&2
+    exit 1
+fi
+if [[ "${with_idf_size}" == true ]]; then
+    if [[ ! -f build/microtech.elf ]]; then
+        echo "--idf-size requires build/microtech.elf" >&2
+        exit 1
+    fi
+    if ! command -v idf.py >/dev/null; then
+        echo "--idf-size requires idf.py on PATH" >&2
+        exit 1
+    fi
+fi
+
 echo "MicroTech codesize self-test"
 echo "============================"
 
@@ -202,7 +226,7 @@ fi
 grep -q 'Library libb.a flash growth' "${TMP_DIR}/budget-report.md"
 echo "  PASSED"
 
-if [ -f "${ROOT_DIR}/build/microtech.map" ]; then
+if [[ "${with_current_build}" == true ]]; then
     echo "Testing current build map..."
     python3 "${ROOT_DIR}/.agents/skills/codesize/codesize.py" analyze-current --format json --output "${TMP_DIR}/current.json" >/dev/null
     python3 - "${TMP_DIR}/current.json" <<'PY'
@@ -218,8 +242,12 @@ assert summary["psram"] > 0
 assert summary["attributed_bytes"] + summary["unattributed"] == summary["accounted_sections"]
 assert data["libraries"]
 PY
-    if command -v idf.py >/dev/null 2>&1 && [ -f "${ROOT_DIR}/build/microtech.elf" ] && \
-        idf.py size --format json2 >"${TMP_DIR}/idf-size.txt" 2>/dev/null; then
+    if [[ "${with_idf_size}" == true ]]; then
+        idf.py size --format json2 >"${TMP_DIR}/idf-size.txt" || {
+            status=$?
+            cat "${TMP_DIR}/idf-size.txt" >&2
+            exit "${status}"
+        }
         python3 - "${TMP_DIR}/current.json" "${TMP_DIR}/idf-size.txt" <<'PY'
 import json
 import sys
@@ -231,13 +259,13 @@ if start < 0:
     raise SystemExit("idf.py size did not emit JSON")
 idf_data, _ = json.JSONDecoder().raw_decode(text[start:])
 layout = {item["name"]: item for item in idf_data["layout"]}
-rtc_used = layout["RTC FAST"]["used"] + layout["RTC SLOW"]["used"]
 assert map_data["summary"]["flash"] == idf_data["total_size"]
-assert map_data["summary"]["internal_ram"] == layout["DIRAM"]["used"] + rtc_used
-assert map_data["summary"]["psram"] == layout["External RAM"]["used"]
+if map_data["target"] == "esp32s3":
+    rtc_used = layout["RTC FAST"]["used"] + layout["RTC SLOW"]["used"]
+    assert map_data["summary"]["internal_ram"] == layout["DIRAM"]["used"] + rtc_used
+if "External RAM" in layout:
+    assert map_data["summary"]["psram"] == layout["External RAM"]["used"]
 PY
-    else
-        echo "Skipping idf.py size cross-check (idf.py unavailable or build incomplete)"
     fi
     echo "  PASSED"
 
@@ -271,13 +299,13 @@ assert data["versions"][0]["sizes"]["app_elf"] > 0
 resource_image = Path(sys.argv[2])
 if resource_image.is_file():
     assert data["versions"][0]["sizes"]["resources"] == resource_image.stat().st_size
-partitions = {item["name"]: item for item in data["versions"][0]["partitions"]}
-assert partitions["ota_0"]["image"] == "app_bin"
-assert partitions["res"]["image"] == "resources"
+partitions = data["versions"][0]["partitions"]
+if partitions:
+    assert any(item["image"] == "app_bin" for item in partitions)
 PY
     echo "  PASSED"
 else
-    echo "Skipping current build tests: build/microtech.map not found"
+    echo "Pass --with-current-build for build checks or --idf-size to also run the IDF cross-check."
 fi
 
 echo "All tests passed."

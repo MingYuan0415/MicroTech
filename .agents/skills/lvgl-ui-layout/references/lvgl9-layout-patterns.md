@@ -130,16 +130,13 @@ lv_obj_set_height(body, LV_SIZE_CONTENT);
 lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
 lv_obj_set_style_text_font(body, body_font, 0);
 lv_obj_set_style_text_line_space(body, 5, 0);
-char prose[WEATHER_SERVICE_ALERT_TEXT_BYTES + 128U];
-app_ui_set_prose_text(body, text, prose, sizeof(prose));
+app_ui_set_prose_text(body, text, scratch, scratch_size);
 ```
 
 `app_ui_set_prose_text()` measures the label's own content width, so the label
 must already have its bounded width and `WRAP` mode. It needs a scratch buffer
-sized for the worst field plus slack; `weather_alert_pages.c` uses
-`WEATHER_SERVICE_ALERT_TEXT_BYTES + 128U` because the wrapper inserts `\n`
-characters. When wrapping cannot produce output, the helper assigns the
-original text, falling back to plain LVGL wrapping without kinsoku rules.
+sized for the maximum input plus inserted line breaks. Exercise the longest
+supported text and inspect the rendered lines when scratch space runs short.
 
 Adjusting the break points means changing the measured width: `pad_left` and
 `pad_right` on the label move the wrap boundary by the same amount. Do not
@@ -221,15 +218,12 @@ lv_obj_set_width(value, size.x);
 lv_label_set_long_mode(value, LV_LABEL_LONG_WRAP);
 ```
 
-`home_app.c` already pins the battery percentage this way by measuring `"100%"`.
-Do not use `DOT` here: a truncated unit (`1...`) reads as a different value.
+Measure the widest supported formatted value including its unit.
 
 ## One-Screen Fit vs Scroll
 
-Decide scrolling per page from a measured vertical budget, not habit. On either
-supported panel (368 x 448 S3 or 320 x 480 P4), derive the usable content
-viewport from the current page helper, header, safe area, and padding rather
-than copying an old pixel budget.
+Decide scrolling from the measured vertical budget. Derive the usable content
+viewport for each target from the page helper, header, safe area and padding.
 
 ```text
 scroll_overflow = last_child_bottom + bottom_padding - viewport_bottom
@@ -255,9 +249,8 @@ lv_obj_remove_flag(content, LV_OBJ_FLAG_SCROLLABLE);
   prefer whole-row first-screen boundaries where practical. Variable-height
   content may cross the fold; verify the remainder is reachable by dragging.
 
-On a fixed panel an exact one-screen grid may use explicit pixel budgets
-(for example 12 + 3 x 136 + 2 x 8 + 12 = 448); keep the invariant in named
-layout constants instead of scattering magic numbers.
+For a fixed-size drawing surface, name the invariant and verify the content
+still fits when fonts, labels or safe areas change.
 
 ## Fill the Viewport with the Grid
 
@@ -287,10 +280,8 @@ overflow as a deliberate scroll.
 
 ## Reflow by Size Class
 
-MicroTech ships two fixed portrait panels (368 x 448 and 320 x 480), so most
-pages need no continuous reflow. When a layout must serve more than one width
-(a second panel, a split view, or a future density), change the structure in
-named steps instead of scaling coordinates:
+When a layout must serve more than one width, use measured breakpoints to
+change its structure. For example, a wide row can become several narrow rows.
 
 ```c
 lv_obj_set_flex_flow(cards, LV_FLEX_FLOW_ROW);

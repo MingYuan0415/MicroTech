@@ -7,6 +7,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +17,8 @@ from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from typing import Dict, List, Optional
+
+from scripts.codesize_utils import load_project_description
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_LABEL = "MicroTech"
@@ -75,16 +78,6 @@ def comparison_label(path: Path) -> str:
     return f"{parent}_{sanitize_name(path.stem)}_{digest}"
 
 
-def load_project_description(build_dir: Path) -> Dict[str, str]:
-    description = build_dir / "project_description.json"
-    if not description.is_file():
-        return {}
-    try:
-        return json.loads(description.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
 def default_map_path(build_dir: Path) -> Path:
     description = load_project_description(build_dir)
     app_elf = description.get("app_elf", "microtech.elf")
@@ -99,8 +92,11 @@ def default_map_path(build_dir: Path) -> Path:
 
 def find_size_tool(build_dir: Path) -> Optional[Path]:
     description = load_project_description(build_dir)
-    prefix = description.get("monitor_toolprefix", "xtensa-esp32s3-elf-")
-    name = f"{prefix}size" if prefix else "xtensa-esp32s3-elf-size"
+    prefixes = {"esp32s3": "xtensa-esp32s3-elf-", "esp32p4": "riscv32-esp-elf-"}
+    prefix = Path(description.get("monitor_toolprefix") or prefixes.get(description.get("target"), "")).name
+    if not prefix or not re.fullmatch(r"[a-zA-Z0-9_-]+-", prefix):
+        return None
+    name = f"{prefix}size"
     found = shutil.which(name)
     if found:
         return Path(found)
@@ -180,6 +176,8 @@ def analyze_archives(args: argparse.Namespace) -> int:
             args.format,
             "--module",
             f"{len(archives)} archives under {build_dir.name}",
+            "--target",
+            load_project_description(build_dir).get("target") or "unknown",
         ]
         if args.output:
             report_args.extend(["--output", str(Path(args.output).resolve())])
@@ -322,12 +320,8 @@ def compare_builds(args: argparse.Namespace) -> int:
         )
 
 
-def path_size(path: Path) -> int:
-    if path.is_file():
-        return path.stat().st_size
-    if path.is_dir():
-        return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
-    return 0
+def path_size(path: Optional[Path]) -> Optional[int]:
+    return path.stat().st_size if path is not None and path.is_file() else None
 
 
 def resource_image_path(directory: Path) -> Optional[Path]:
@@ -358,31 +352,22 @@ def parse_partition_size(value: str) -> Optional[int]:
 
 
 def collect_partition_stats(directory: Path) -> List[Dict[str, object]]:
-    """Read the project partition table and attach matching image sizes."""
-    project_root = directory.parent
-    sdkconfig = project_root / "sdkconfig"
-    if not sdkconfig.is_file():
+    """Decode the partition table packaged with this build."""
+    table_path = directory / "partition_table" / "partition-table.bin"
+    idf_path = os.environ.get("IDF_PATH")
+    if not idf_path or not table_path.is_file():
         return []
-    table_name = None
-    for line in sdkconfig.read_text(encoding="utf-8", errors="ignore").splitlines():
-        match = re.match(r'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="([^"]+)"', line)
-        if match:
-            table_name = match.group(1)
-            break
-    if not table_name:
+    decoder = Path(idf_path) / "components" / "partition_table" / "gen_esp32part.py"
+    if not decoder.is_file():
         return []
-    table_path = project_root / table_name
-    if not table_path.is_file():
+    try:
+        decoded = run_capture([sys.executable, str(decoder), str(table_path)])
+    except (OSError, UnicodeDecodeError):
         return []
-
-    image_names = {
-        "ota_0": "app_bin",
-        "ota_1": "app_bin",
-        "factory": "app_bin",
-        "res": "resources",
-    }
+    if decoded.returncode:
+        return []
     result: List[Dict[str, object]] = []
-    with table_path.open(newline="", encoding="utf-8") as table:
+    with StringIO(decoded.stdout) as table:
         for row in csv.reader(table):
             if not row or not row[0].strip() or row[0].lstrip().startswith("#"):
                 continue
@@ -393,54 +378,62 @@ def collect_partition_stats(directory: Path) -> List[Dict[str, object]]:
             offset = parse_partition_size(fields[3])
             if size is None:
                 continue
+            image = None
+            if fields[1] == "app" and (fields[2] == "factory" or fields[2].startswith("ota_")):
+                image = "app_bin"
+            elif fields[0] == "res" and fields[1] == "data":
+                image = "resources"
             result.append({
                 "name": fields[0],
                 "type": fields[1],
                 "subtype": fields[2],
                 "offset": offset or 0,
                 "size": size,
-                "image": image_names.get(fields[0]),
+                "image": image,
             })
     return result
 
 
-def collect_package_stats(directory: Path) -> Dict[str, int]:
+def collect_package_stats(directory: Path) -> Dict[str, Optional[int]]:
     description = load_project_description(directory)
     app_bin = description.get("app_bin", "microtech.bin")
     app_elf = description.get("app_elf", "microtech.elf")
     app_map = f"{Path(app_elf).stem}.map"
-    resource_image = resource_image_path(directory)
-    stats = {
+    zip_sizes = [item.stat().st_size for item in directory.glob("*.zip") if item.is_file()]
+    return {
         "app_bin": path_size(directory / app_bin),
         "app_elf": path_size(directory / app_elf),
         "app_map": path_size(directory / app_map),
         "bootloader_bin": path_size(directory / "bootloader" / "bootloader.bin"),
         "partition_table_bin": path_size(directory / "partition_table" / "partition-table.bin"),
         "ota_data_bin": path_size(directory / "ota_data_initial.bin"),
-        "resources": path_size(resource_image) if resource_image is not None else 0,
-        "zip_total": sum(item.stat().st_size for item in directory.glob("*.zip") if item.is_file()),
+        "resources": path_size(resource_image_path(directory)),
+        "zip_total": sum(zip_sizes) if zip_sizes else None,
     }
-    return stats
 
 
-def build_partition_report(directory: Path, sizes: Dict[str, int]) -> List[Dict[str, object]]:
+def build_partition_report(directory: Path, sizes: Dict[str, Optional[int]]) -> List[Dict[str, object]]:
     report = []
     for partition in collect_partition_stats(directory):
         image_name = partition.get("image")
-        image_size = sizes.get(image_name, 0) if image_name else 0
+        image_size = sizes.get(image_name)
         size = int(partition["size"])
-        free = max(size - image_size, 0)
-        used_pct = (image_size / size * 100.0) if size and image_size else 0.0
         report.append({
             **partition,
             "image_size": image_size,
-            "free": free,
-            "used_pct": round(used_pct, 2),
+            "free": size - image_size if image_size is not None else None,
+            "used_pct": round(image_size / size * 100.0, 2) if image_size is not None and size else None,
         })
     return report
 
 
-def format_size(size_bytes: int) -> str:
+def size_delta(before: Optional[int], after: Optional[int]) -> Optional[int]:
+    return after - before if before is not None and after is not None else None
+
+
+def format_size(size_bytes: Optional[int]) -> str:
+    if size_bytes is None:
+        return "unknown"
     if abs(size_bytes) < 1024:
         return f"{size_bytes} B"
     if abs(size_bytes) < 1024 * 1024:
@@ -449,16 +442,6 @@ def format_size(size_bytes: int) -> str:
 
 
 def package_report_markdown(directories: List[Path]) -> str:
-    metrics = [
-        "app_bin",
-        "app_elf",
-        "app_map",
-        "bootloader_bin",
-        "partition_table_bin",
-        "ota_data_bin",
-        "resources",
-        "zip_total",
-    ]
     all_stats = [collect_package_stats(directory) for directory in directories]
     all_partitions = [
         build_partition_report(directory, stats)
@@ -466,52 +449,35 @@ def package_report_markdown(directories: List[Path]) -> str:
     ]
     lines = [f"# {PROJECT_LABEL} Package Size Report", ""]
     if len(directories) == 1:
-        lines.append(f"- **Directory**: {directories[0]}")
+        lines.append(f"- **Directory**: {directories[0]} ({load_project_description(directories[0]).get('target') or 'unknown'})")
         lines.append("")
         lines.append("| Metric | Size |")
         lines.append("|--------|------|")
-        for metric in metrics:
-            lines.append(f"| {metric} | {format_size(all_stats[0].get(metric, 0))} |")
-        if all_partitions[0]:
-            lines.append("")
-            lines.append("## Partition Headroom")
-            lines.append("")
-            lines.append("| Partition | Image | Used | Size | Free | Used % |")
-            lines.append("|-----------|-------|------|------|------|--------|")
-            for item in all_partitions[0]:
-                if not item.get("image"):
-                    continue
-                lines.append(
-                    f"| {item['name']} | {item['image']} | "
-                    f"{format_size(int(item['image_size']))} | {format_size(int(item['size']))} | "
-                    f"{format_size(int(item['free']))} | {item['used_pct']:.2f}% |"
-                )
+        for metric, value in all_stats[0].items():
+            lines.append(f"| {metric} | {format_size(value)} |")
     else:
-        lines.append(f"- **Baseline**: {directories[0]}")
-        lines.append(f"- **Compared**: {directories[1]}")
+        for label, directory in zip(("Baseline", "Compared"), directories):
+            lines.append(f"- **{label}**: {directory} ({load_project_description(directory).get('target') or 'unknown'})")
         lines.append("")
         lines.append("| Metric | Baseline | Compared | Delta |")
         lines.append("|--------|----------|----------|-------|")
-        for metric in metrics:
-            before = all_stats[0].get(metric, 0)
-            after = all_stats[1].get(metric, 0)
-            delta = after - before
-            sign = "+" if delta > 0 else ""
+        for metric, before in all_stats[0].items():
+            after = all_stats[1][metric]
+            delta = size_delta(before, after)
+            sign = "+" if delta is not None and delta > 0 else ""
             lines.append(f"| {metric} | {format_size(before)} | {format_size(after)} | {sign}{format_size(delta)} |")
-        if all_partitions[1]:
-            lines.append("")
-            lines.append("## Partition Headroom (Compared)")
-            lines.append("")
-            lines.append("| Partition | Image | Used | Size | Free | Used % |")
-            lines.append("|-----------|-------|------|------|------|--------|")
-            for item in all_partitions[1]:
-                if not item.get("image"):
-                    continue
-                lines.append(
-                    f"| {item['name']} | {item['image']} | "
-                    f"{format_size(int(item['image_size']))} | {format_size(int(item['size']))} | "
-                    f"{format_size(int(item['free']))} | {item['used_pct']:.2f}% |"
-                )
+    for directory, partitions in zip(directories, all_partitions):
+        lines.extend(["", f"## Partition Headroom ({directory.name})", ""])
+        if not partitions:
+            lines.append("Unknown (compiled table missing or could not be decoded).")
+            continue
+        lines.extend(["| Partition | Image | Used | Size | Free | Used % |", "|---|---|---|---|---|---|"])
+        for item in partitions:
+            if item["image"]:
+                used = format_size(item["image_size"])
+                free = format_size(item["free"])
+                pct = f"{item['used_pct']:.2f}%" if item["used_pct"] is not None else "unknown"
+                lines.append(f"| {item['name']} | {item['image']} | {used} | {format_size(item['size'])} | {free} | {pct} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -522,47 +488,36 @@ def package_report_json(directories: List[Path]) -> str:
         sizes = collect_package_stats(directory)
         versions.append({
             "path": str(directory),
+            "target": load_project_description(directory).get("target") or "unknown",
             "sizes": sizes,
             "partitions": build_partition_report(directory, sizes),
         })
     data = {
         "schema_version": 2,
         "project": PROJECT_LABEL,
-        "target": "microtech (ESP32-S3)",
+        "target": versions[0]["target"] if len({entry["target"] for entry in versions}) == 1 else "mixed",
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "versions": versions,
     }
     if len(directories) == 2:
         before = data["versions"][0]["sizes"]
         after = data["versions"][1]["sizes"]
-        data["delta"] = {key: after.get(key, 0) - before.get(key, 0) for key in sorted(set(before) | set(after))}
+        data["delta"] = {key: size_delta(value, after[key]) for key, value in before.items()}
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
 def package_report_csv(directories: List[Path]) -> str:
     output = StringIO()
     writer = csv.writer(output)
-    metrics = [
-        "app_bin",
-        "app_elf",
-        "app_map",
-        "bootloader_bin",
-        "partition_table_bin",
-        "ota_data_bin",
-        "resources",
-        "zip_total",
-    ]
     stats = [collect_package_stats(directory) for directory in directories]
     if len(directories) == 1:
         writer.writerow(["metric", "size"])
-        for metric in metrics:
-            writer.writerow([metric, stats[0].get(metric, 0)])
+        writer.writerows(stats[0].items())
     else:
         writer.writerow(["metric", "before", "after", "delta"])
-        for metric in metrics:
-            before = stats[0].get(metric, 0)
-            after = stats[1].get(metric, 0)
-            writer.writerow([metric, before, after, after - before])
+        for metric, before in stats[0].items():
+            after = stats[1][metric]
+            writer.writerow([metric, before, after, size_delta(before, after)])
     return output.getvalue()
 
 

@@ -18,9 +18,10 @@ class BuildContextTest(unittest.TestCase):
             build = Path(tmp) / 'build'
             build.mkdir()
             (build / 'mt_product_profile.h').write_text(
-                '#define MT_PRODUCT_NAME "s3_reference"\n'
+                '#define MT_PRODUCT_NAME "p4_reference"\n'
+                '#define MT_PRODUCT_DESIGN_TARGET "panel_320x480_touch_30hz"\n'
                 '#define MT_PRODUCT_DEVICE_PLATFORM "ESP32-P4"\n'
-                '#define MT_PRODUCT_DEVICE_PANEL "368 x 448 AMOLED"\n',
+                '#define MT_PRODUCT_DEVICE_PANEL "320 x 480 IPS"\n',
                 encoding='utf-8',
             )
             config = build / 'gen_inc/sdkconfig.h'
@@ -35,8 +36,9 @@ class BuildContextTest(unittest.TestCase):
             self.assertEqual(context['schema'], 1)
             self.assertEqual(context['kind'], 'sim')
             self.assertEqual(context['target'], 'esp32p4')
-            self.assertEqual(context['product'], 's3_reference')
-            self.assertEqual(context['panel'], {'width': 368, 'height': 448})
+            self.assertEqual(context['product'], 'p4_reference')
+            self.assertEqual(context['design_target'], 'panel_320x480_touch_30hz')
+            self.assertEqual(context['panel'], {'width': 320, 'height': 480})
             self.assertEqual(
                 context['artifact_sha256'],
                 hashlib.sha256(b'fake-binary').hexdigest(),

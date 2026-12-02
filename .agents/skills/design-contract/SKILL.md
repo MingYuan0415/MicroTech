@@ -41,13 +41,16 @@ values or pixel values from the current theme into a page or another skill.
        --profile <profile-id> --target <target-id> --output <context.json>
    ```
 
-   If the caller did not choose a pair, run `select --mode design`. This mode
+   For a proposed design without a chosen pair, run `select --mode design`. This mode
    uses the explicit argument first, then the environment variable, then
-   `neutral` + `generic_constrained`; it never reads `active.json`. To audit
-   the current UI, run `select --mode current`, which adds `active.json` after
-   the explicit and environment choices. Its `selection` object records
-   `mode` and which source won for each side. `active.json` is a review
-   subject, not a design baseline.
+   `neutral` + `generic_constrained`. For a rendered UI review, use
+   `select --mode current --build-context <build-context.json>` with the
+   manifest matched to the capture by `ui-review`. The artifact identifies
+   the product and design target. Confirm the selected style against what was
+   rendered. For a legacy manifest, supply `--target` from the matching
+   product revision. For a source-only review, use `select --mode current` and
+   pass `--target` from the product manifest for a product-specific review.
+   Preserve the selection sources with the evidence.
 2. **Read the resolved context.** It contains semantic colours, space/radius/type
    scales, minimum touch size, motion budget, effect permissions and any
    downgrade findings. Treat the resolved values as the design input.
@@ -70,7 +73,7 @@ python3 .agents/skills/design-contract/scripts/design_profile.py validate
 python3 .agents/skills/design-contract/scripts/design_profile.py resolve \
     --profile paper_light --target panel_240x320_touch_30hz --output .cache/design-context.json
 python3 .agents/skills/design-contract/scripts/design_profile.py select --mode design
-python3 .agents/skills/design-contract/scripts/design_profile.py select --mode current
+python3 .agents/skills/design-contract/scripts/design_profile.py select --mode current --build-context <build-context.json>
 python3 .agents/skills/design-contract/scripts/design_profile.py diff paper_light soft_playful
 python3 .agents/skills/design-contract/scripts/design_profile.py check-current
 ```
@@ -80,7 +83,7 @@ colours and metrics. A mismatch is drift, not a style choice.
 
 ## Switching Rules
 
-- Explicit `--profile` / `--target` wins over everything.
+- Explicit IDs select the intended design. In a capture review the target must agree with the artifact and panel geometry.
 - Environment variables are the second choice for CI or temporary sessions.
 - `select --mode design` never reads `active.json`; with no explicit or
   environment pair it falls back to `neutral` + `generic_constrained`.

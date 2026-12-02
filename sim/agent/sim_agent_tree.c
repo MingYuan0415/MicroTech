@@ -16,6 +16,7 @@
 #include "lvgl.h"
 #include "core/lv_obj_class_private.h"
 #include "core/lv_obj_private.h"
+#include "core/lv_refr_private.h"
 
 #include "sim_agent_tree.h"
 
@@ -505,6 +506,13 @@ char *sim_agent_tree_dump_active_screen(bool include_layers)
         if (overlays != NULL)
         {
             lv_obj_t *const layers[] = { lv_layer_top(), lv_layer_sys() };
+            lv_display_t *display = lv_obj_get_display(scr);
+            lv_area_t viewport =
+            {
+                .x1 = 0, .y1 = 0,
+                .x2 = lv_display_get_horizontal_resolution(display) - 1,
+                .y2 = lv_display_get_vertical_resolution(display) - 1,
+            };
             for (size_t i = 0U; i < (sizeof(layers) / sizeof(layers[0])); i++)
             {
                 cJSON *dump = (layers[i] != NULL)
@@ -513,6 +521,8 @@ char *sim_agent_tree_dump_active_screen(bool include_layers)
                               : NULL;
                 if (dump != NULL)
                 {
+                    cJSON_AddBoolToObject(dump, "covers_screen",
+                                          lv_refr_get_top_obj(&viewport, layers[i]) != NULL);
                     cJSON_AddItemToArray(overlays, dump);
                 }
             }

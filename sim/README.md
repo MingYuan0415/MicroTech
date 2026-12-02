@@ -374,8 +374,9 @@ Methods: `sim.ping`, `sim.step {ms}` (multiples of 33, CI only), `sim.wait_idle
 `lv_anim_count_running()==0`; returns a top-level `error` while paused),
 `sim.screenshot {name,wait_idle}`, `sim.tree {include_layers?}` (absolute
 coordinates + computed `LV_PART_MAIN` style + type value + image semantic ID;
-with `include_layers:true` the top/sys layers are appended in an `overlays`
-array, and the task switcher lives on the sys layer), `sim.find {query,limit?,
+with `include_layers:true` the `overlays` array contains the top and sys layers
+in draw order. Each layer's `covers_screen` flag records whether LVGL found an
+object that fully covers the viewport. The task switcher lives on the sys layer), `sim.find {query,limit?,
 include_layers?,visible_only?}` (flat field query; returns only matching
 shallow nodes, `total`, and `truncated`), `sim.inspect {layer?,path,depth?,
 max_nodes?}` (one path subtree), `sim.hit_test {x,y}` (topmost touch target),

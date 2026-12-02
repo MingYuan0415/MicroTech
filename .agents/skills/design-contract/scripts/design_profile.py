@@ -646,7 +646,8 @@ def select_profile(profiles_dir: str | Path, targets_dir: str | Path,
                    explicit_profile: str | None = None,
                    explicit_target: str | None = None,
                    active_path: str | Path | None = None,
-                   mode: str = "design") -> dict[str, Any]:
+                   mode: str = "design",
+                   build_context: dict[str, Any] | None = None) -> dict[str, Any]:
     if mode not in {"design", "current"}:
         raise DesignProfileError("INVALID_SELECT_MODE", mode)
     profiles = load_profiles(profiles_dir)
@@ -670,10 +671,28 @@ def select_profile(profiles_dir: str | Path, targets_dir: str | Path,
         explicit_profile, "DESIGN_PROFILE", "profile", "neutral")
     target_id, target_source = choose(
         explicit_target, "DESIGN_TARGET", "target", "generic_constrained")
+    if build_context is not None:
+        if (mode != "current" or not isinstance(build_context, dict)
+                or not isinstance(build_context.get("product"), str) or not build_context["product"]):
+            raise DesignProfileError("INVALID_BUILD_CONTEXT", "expected a current-review product manifest")
+        recorded_target = build_context.get("design_target")
+        if recorded_target is not None and not isinstance(recorded_target, str):
+            raise DesignProfileError("INVALID_BUILD_CONTEXT", "design_target must be a string")
+        if recorded_target:
+            if explicit_target and explicit_target != recorded_target:
+                raise DesignProfileError("TARGET_MISMATCH", f"artifact target is {recorded_target}")
+            target_id, target_source = recorded_target, "artifact"
+        elif not explicit_target:
+            raise DesignProfileError("INVALID_BUILD_CONTEXT", "legacy manifest: supply --target from the product manifest")
     if profile_id not in profiles:
         raise DesignProfileError("UNKNOWN_PROFILE", profile_id)
     if target_id not in targets:
         raise DesignProfileError("UNKNOWN_TARGET", target_id)
+    if build_context is not None:
+        display = targets[target_id]["display"]
+        panel = build_context.get("panel")
+        if not isinstance(panel, dict) or any(panel.get(axis) != display[axis] for axis in ("width", "height")):
+            raise DesignProfileError("TARGET_MISMATCH", f"artifact panel does not match {target_id}")
     if profile_source == "active" and "profile_version" in active:
         if active["profile_version"] != profiles[profile_id]["version"]:
             raise DesignProfileError(
@@ -681,7 +700,8 @@ def select_profile(profiles_dir: str | Path, targets_dir: str | Path,
                 f"active profile version {active['profile_version']} != "
                 f"{profiles[profile_id]['version']}",
             )
-    if target_source == "active" and "target_version" in active:
+    uses_active_target = target_source == "active" or (build_context is not None and active.get("target") == target_id)
+    if uses_active_target and "target_version" in active:
         if active["target_version"] != targets[target_id]["version"]:
             raise DesignProfileError(
                 "VERSION_MISMATCH",
@@ -694,6 +714,8 @@ def select_profile(profiles_dir: str | Path, targets_dir: str | Path,
         "profile_source": profile_source,
         "target_source": target_source,
     }
+    if build_context is not None:
+        result["selection"]["product"] = build_context["product"]
     return result
 
 
@@ -779,6 +801,7 @@ def main(argv: list[str] | None = None) -> int:
     select_parser.add_argument("--profiles-dir", default=None)
     select_parser.add_argument("--targets-dir", default=None)
     select_parser.add_argument("--active", default=None)
+    select_parser.add_argument("--build-context", type=Path, help="build-context.json accompanying the reviewed artifact")
     select_parser.add_argument("--mode", choices=("design", "current"), default="design")
     select_parser.add_argument("--output", default=None)
 
@@ -832,9 +855,13 @@ def main(argv: list[str] | None = None) -> int:
             print(text)
             return 0
         if args.command == "select":
+            build_context = load_json(args.build_context) if args.build_context else None
+            if args.build_context and not isinstance(build_context, dict):
+                raise DesignProfileError("INVALID_BUILD_CONTEXT", "expected a build-context object")
             result = select_profile(
                 profiles_dir, targets_dir, args.profile, args.target,
-                Path(args.active) if args.active else active_path, args.mode)
+                Path(args.active) if args.active else active_path, args.mode,
+                build_context)
             text = json.dumps(result, indent=2)
             if args.output:
                 Path(args.output).write_text(text + "\n", encoding="utf-8")
@@ -856,7 +883,7 @@ def main(argv: list[str] | None = None) -> int:
             findings = check_current(profile_path, colors_header, ui_header)
             print(json.dumps({"ok": not findings, "findings": findings}, indent=2))
             return 0 if not findings else 1
-    except (DesignProfileError, KeyError) as error:
+    except (DesignProfileError, KeyError, OSError, json.JSONDecodeError) as error:
         print(json.dumps({"ok": False, "error": str(error)}, indent=2))
         return 2
     return 2

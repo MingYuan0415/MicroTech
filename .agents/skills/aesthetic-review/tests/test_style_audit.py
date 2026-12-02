@@ -6,7 +6,9 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -109,8 +111,53 @@ class StyleAuditTest(unittest.TestCase):
                      bg_color=context["resolved"]["colors"]["canvas"], bg_opa=255)
         overlay = _node("lv_obj", w=368, h=448,
                         bg_color="#123456", bg_opa=255)
-        result = AUDIT.audit_tree({"tree": root, "overlays": [overlay]}, context)
-        self.assertIn("BG_COLOR_NOT_IN_PROFILE", _codes(result))
+        composed = dict(root, overlays=[overlay])
+        for tree in (composed, {"tree": composed}, {"result": {"tree": composed}},
+                     {"id": 1, "ok": True, "result": {"tree": composed}},
+                     {"tree": root, "overlays": [overlay]}):
+            result = AUDIT.audit_tree(tree, context)
+            self.assertEqual([item["code"] for item in result["findings"]],
+                             ["BG_COLOR_NOT_IN_PROFILE"])
+
+    def test_check_rejects_failed_or_missing_tree_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory) / "tree.json"
+            context = Path(directory) / "context.json"
+            context.write_text(json.dumps(_context()))
+            for capture, diagnostic in (
+                    ({"id": 1, "ok": False, "error": "tree dump failed"}, "tree dump failed"),
+                    ({"ok": True}, "result.tree"), ({"result": {}}, "result.tree"),
+                    ({"result": {"tree": None}}, "node type"), ({}, "node type"),
+                    ([], "capture object"), (dict(_node(), overlays=[{}]), "overlay root")):
+                with self.subTest(capture=capture):
+                    tree.write_text(json.dumps(capture))
+                    result = subprocess.run([sys.executable, str(AUDIT_SCRIPT), "--check",
+                                             "--tree", str(tree), "--context", str(context)],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertEqual(result.stdout, "")
+
+    def test_opaque_layer_excludes_only_lower_layers_from_budgets(self) -> None:
+        context = _context()
+        context["resolved"]["max_icon_count"] = 1
+        colors = context["resolved"]["colors"]
+        page, top, system = [_node(w=368, h=448) for _ in range(3)]
+        for layer, role in zip((page, top, system), ("accent", "success", "warning")):
+            chip = _node(bg_color=colors[role], bg_opa=255)
+            chip["image_semantic_id"] = role
+            layer["children"].append(chip)
+        page["overlays"] = [top, system]
+        for marker in (None, False):
+            if marker is not None:
+                top["covers_screen"] = marker
+            codes = _codes(AUDIT.audit_tree(page, context))
+            self.assertIn("TOO_MANY_ACCENT_ROLES", codes)
+            self.assertIn("TOO_MANY_ICONS", codes)
+        top["covers_screen"] = True
+        self.assertEqual(_codes(AUDIT.audit_tree(page, context)), {"TOO_MANY_ICONS"})
+        system["covers_screen"] = True
+        self.assertEqual(_codes(AUDIT.audit_tree(page, context)), set())
 
     def test_clickable_row_height_is_within_touch_target(self) -> None:
         context = _context()

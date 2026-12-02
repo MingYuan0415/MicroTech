@@ -22,7 +22,8 @@ two.
 ## Workflow
 
 1. Resolve the profile/target pair. Use `select --mode design` for a new
-   interaction plan or `select --mode current` when auditing the current UI.
+   interaction plan or `select --mode current --build-context <build-context.json>`
+   with the verified artifact manifest when auditing a rendered interaction.
 2. Inventory the interaction: trigger, frequency, purpose, what changes on
    screen, and whether the user can interrupt it.
 3. Apply the frequency gate in `references/motion-budget.md`.
@@ -32,7 +33,8 @@ two.
    - a style transition (colour, opacity);
    - `lv_anim` for a short, bounded transform.
 5. Write a motion plan with `duration_ms`, `objects`, `property`, `loop`,
-   `mechanism` and `trigger`. `property` may be omitted for an instant
+   `mechanism` and `trigger`. Group provably mutually exclusive intervals by
+   `exclusive_phase` when estimating peak simultaneous objects. `property` may be omitted for an instant
    `mechanism: "none"` item.
 6. Validate it:
 

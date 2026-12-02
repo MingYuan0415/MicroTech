@@ -16,6 +16,16 @@ constrained; a new page cannot inherit the current production UI by accident.
 
 ### Current-review mode
 
+For rendered evidence, pass `--build-context <build-context.json>` from the
+verified review session. The recorded design target takes precedence over
+environment and project defaults. Conflicting explicit targets and panel
+geometry mismatches fail selection. When the artifact selects the active target,
+verify its pinned version as well. For older artifacts, look up the product
+at its build revision and provide its design target explicitly. Record any
+unavailable identity as a limitation of the review.
+
+For style selection or a project-default review without an artifact, use:
+
 1. `--profile` / `--target`
 2. `DESIGN_PROFILE` / `DESIGN_TARGET`
 3. `doc/design/active.json`
@@ -28,7 +38,7 @@ subject under review, not a design standard.
 
 1. Choose a profile and target.
 2. Run `design_profile.py select --mode design` for a new design, or
-   `select --mode current` for the current UI, and keep the `selection` mode
+   `select --mode current --build-context <build-context.json>` for a capture, and keep the `selection` mode
    and source.
 3. Read the resolved context before touching UI code or writing a review.
 4. Keep the pair for the whole task. Do not switch profiles halfway through a

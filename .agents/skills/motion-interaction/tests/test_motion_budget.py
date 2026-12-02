@@ -97,12 +97,24 @@ class MotionBudgetTest(unittest.TestCase):
             plan, _context("dark_sparse", "panel_240x320_touch_30hz"))
         self.assertIn("TOTAL_OBJECTS_EXCEEDS_BUDGET", _codes(result))
 
+    def test_exclusive_phases_share_the_peak_budget(self) -> None:
+        context = _context("dark_sparse", "panel_240x320_touch_30hz")
+        item = {"mechanism": "lv_anim", "property": "opacity", "objects": 1}
+        plan = {"items": [dict(item, exclusive_phase=phase) for phase in ("enter", "exit", "error")]}
+        plan["items"].append(item)
+        result = BUDGET.validate_plan(plan, context)
+        self.assertEqual(result["limits"]["peak_objects"], 2)
+        self.assertEqual(result["findings"], [])
+        plan["items"].append(dict(item, exclusive_phase="enter"))
+        self.assertIn("TOTAL_OBJECTS_EXCEEDS_BUDGET", _codes(BUDGET.validate_plan(plan, context)))
+
     def test_none_target_accepts_instant_plan(self) -> None:
         plan = {"items": [{"id": "press", "trigger": "press",
                            "duration_ms": 0, "objects": 0, "loop": False,
                            "mechanism": "none"}]}
         result = BUDGET.validate_plan(plan, _context("mono_industrial", "panel_128x64_mono_keypad"))
         self.assertEqual(result["findings"], [])
+        self.assertEqual(result["limits"]["peak_objects"], 0)
 
     def test_none_target_rejects_animated_plan(self) -> None:
         plan = {"items": [{"id": "press", "trigger": "press", "property": "opacity",

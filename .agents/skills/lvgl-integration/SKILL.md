@@ -1,48 +1,13 @@
 ---
 name: lvgl-integration
-description: Preserve MicroTech display-pipeline ownership when changing registration, draw submission, flush completion, suspend/resume, or transitions. Covers esp_lvgl_adapter, App Manager, and BSP boundaries; use esp32 for electrical and pin facts.
+description: Review MicroTech display registration, draw submission, flush completion, suspend/resume and transition ownership across the LVGL adapter, App Manager and BSP.
 ---
 
-# MicroTech LVGL Display Pipeline
+# Change the Display Pipeline
 
-This skill carries only the ownership rules that no single file states. Baseline
-values and pin maps live in the owning docs and code; do not copy them here.
+Read the selected target's dependency lock and the adapter API at that version. Trace the registration and draw callback in `layers/app_manager/app_core/src/app_manager_lvgl_adapter.c`, then follow the selected BSP backend. The layer READMEs own supported configurations and tuning values.
 
-## Sources of Truth
-
-- `dependencies.lock.<target>` for the active adapter and LVGL versions.
-- `layers/app_manager/app_core/src/app_manager_lvgl_adapter.c` for display
-  registration, custom draw submission, and lifecycle ownership.
-- `layers/bsp/waveshare/esp32-s3-touch-amoled-1.8/board_display.c` for the S3
-  panel bus, touch path, TE policy and power sequencing.
-- `layers/bsp/waveshare/esp32-p4-wifi6-touch-lcd-3.5/board_display.c` for the
-  P4 ST7796 SPI path, 20-row DMA chunks and display resume sequencing. Read the
-  board selected by `MT_BOARD`, not a hardcoded board name.
-- `layers/bsp/README.md` and `layers/app_manager/README.md` for the production
-  baseline (clocks, buffer rows, DMA chunks, queue depth, TE/direct-DMA).
-
-## Ownership
-
-- `esp_lvgl_adapter` owns LVGL init, tick/task scheduling, display
-  registration, and the flush-ready handshake.
-- App Manager owns adapter configuration, the panel proxy and custom
-  draw-bitmap callback, transitions, input consumption, and suspend/resume
-  coordination.
-- BSP owns panel IO, touch IO, QSPI, GPIO, panel power, and reset sequencing.
-
-## Hard Rules
-
-- Do not introduce `esp_lvgl_port`, a second LVGL task or tick source, a
-  parallel display registration path, or app-level ownership of panel hardware
-  unless the user explicitly approves replacing the architecture.
-- In the custom draw callback submit through `esp_lcd_panel_draw_bitmap` and
-  return its `esp_err_t`; never call `lv_display_flush_ready` there — the
-  adapter owns asynchronous completion and its failure fallback.
-- Write new code against LVGL 9 names only; do not revive v8 aliases.
-- Suspend/resume must drain in-flight display work. Do not assume 80 MHz, TE
-  synchronization, or direct PSRAM DMA are available profiles or production
-  fixes; consult the owning docs for current support and the evidence needed
-  to change the baseline.
-- Select validation under `doc/verification.md`; hardware timing and performance claims
-  require on-device evidence. State unexecuted checks without treating this
-  skill as authorization to flash or run hardware checks.
+1. **Identify the owner.** Keep one LVGL scheduler, tick source, registered display and completion path. Put transition and input policy in App Manager. Route panel IO, touch, power and reset through the BSP. Use `esp32` for electrical or DMA capability decisions.
+2. **Trace a flush through completion.** Submit the bitmap through the registered panel path and propagate its return status. Leave flush-ready notification to the adapter. Check success, rejected submission and late completion. Each flush must release its buffer exactly once, after the final consumer is done.
+3. **Trace a power or transition boundary.** Close admission and drain in-flight transfers before suspending hardware, replacing callbacks or releasing buffers. On resume, restore dependencies in order and expose the first complete frame before enabling interactions that rely on it. Cover an interrupted or failed transition and a subsequent retry.
+4. **Choose evidence for the claim.** Use the owning host tests for callback order, failures and resource release. Measure frame timing, tearing, touch latency or DMA behavior on the selected hardware when that evidence is available. Report the target, scenario and unmeasured behavior. General verification scope follows `doc/verification.md`.

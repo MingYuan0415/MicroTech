@@ -129,6 +129,7 @@ def collect(build_dir: Path, artifact: Path, kind: str) -> dict[str, object]:
         "idf_version": _idf_version(),
         "target": _target(build_dir, profile_text),
         "product": product,
+        "design_target": _field(profile_text, "MT_PRODUCT_DESIGN_TARGET"),
         "panel": {
             "width": int(panel_match.group(1)) if panel_match else 0,
             "height": int(panel_match.group(2)) if panel_match else 0,

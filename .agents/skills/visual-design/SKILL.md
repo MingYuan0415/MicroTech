@@ -42,9 +42,10 @@ profile, not the project's universal style.
    - motion plan and asset budget, or explicit `none`;
    - what is intentionally left out.
 4. **Check the plan before building.** Reject a plan that could be pasted into
-   an unrelated product with only a colour swap. If the plan needs a new role
-   or a new style axis, change the profile through `design-contract`, not the
-   page.
+   an unrelated product with only a colour swap. Try the existing semantic
+   roles and a different composition first. If the requested direction needs a
+   reusable role or axis, identify the gap and scope a shared profile change
+   through `design-contract` when the brief includes that work.
 5. **Hand off implementation.** State which parts are `lvgl-ui-layout` concerns
    and which are `visual-design` decisions. Do not place coordinates or raw
    colours in the plan.
@@ -60,9 +61,8 @@ profile, not the project's universal style.
 - Spend boldness in one place; keep the rest quiet.
 - Use contrast for hierarchy before adding borders, cards or colour.
 - Prefer removing a container over nesting another one.
-- Every decorative element must carry information or be removed.
-- A page may be expressive in `soft_playful`, but still must meet the universal
-  floor and the target budget.
+- Match decoration to the profile's expressive intent. Check that ornament
+  preserves the primary focus, legibility and target budget.
 
 ## Required States
 

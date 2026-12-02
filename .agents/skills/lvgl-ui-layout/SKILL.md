@@ -1,6 +1,6 @@
 ---
 name: lvgl-ui-layout
-description: Design, implement, review, and repair adaptive LVGL 9.6 user interfaces in MicroTech, with emphasis on Flex/Grid sizing, content-driven containers, per-class text display policy (one-line identifiers, wrapped prose, external input), text measurement and wrapping, clipping and overlap prevention, scroll ownership, touch propagation, and efficient label construction. Use when an LVGL page or widget clips text, ellipsizes required information, wraps a title, leaves an orphaned punctuation tail, overlaps controls, scrolls incorrectly, loses touch gestures over children, relies on absolute coordinates, uses truncating label modes, or needs responsive layout and host-test coverage.
+description: Design and repair adaptive LVGL layouts in MicroTech. Use for Flex/Grid sizing, text fit, clipping, scroll ownership and touch propagation on pages and widgets.
 ---
 
 # LVGL UI Layout
@@ -55,7 +55,7 @@ fixing visible symptoms with additional coordinates.
    scrolling explicitly (`LV_DIR_NONE` and clear `SCROLLABLE`); never leave a
    few-pixel rubber band. When it cannot fit, keep the page content as the one
    scroll owner, distribute rows with a uniform gap, and end the first screen
-   on a whole-row boundary so no control is sliced by the viewport edge.
+   on a whole-row boundary where content permits. Verify partially visible rows are reachable.
    Disable accidental horizontal scrolling and avoid nested scrollables unless
    their handoff is specified. When a page must land exactly on the viewport,
    let fractional grid rows (`LV_GRID_FR`) with
@@ -63,15 +63,9 @@ fixing visible symptoms with additional coordinates.
 
 ## Adapt Across the Supported Panels
 
-Resolve the target profile from `doc/design/targets/` and the selected
-product/board manifest; do not hardcode a panel size in a page or in this
-skill. The current products include the ESP32-S3 368 x 448 AMOLED and the
-ESP32-P4 320 x 480 IPS, but a new board is a new target profile, not a reason
-to fork a page. Read the resolved density before choosing raw pixels versus
-`lv_pct()`/`LV_GRID_FR()`; do not port the demos' `LV_DPX()`, `LV_HOR_RES`, or
-size-class tiering unless the target profile actually provides a different
-density. Derive the available content box from the current page and target
-profile, and keep geometry adaptive across targets:
+Resolve the selected product's target with `design-contract`. Derive the
+usable geometry from the page content box and check the resolved density
+before choosing fixed or relative units.
 
 - Let content-driven sizing carry the design (`LV_SIZE_CONTENT`,
   `lv_obj_set_flex_grow()`, fractional grid tracks), and cap a content-sized
@@ -118,27 +112,20 @@ Verification: the simulator tree reports `len(lines) == 1`.
 **T2: authored prose.** Explanations, warnings, empty states, sheet messages,
 `app_ui_add_body_label` bodies. Give it its own region: `LV_PCT(100)` width,
 `LV_LABEL_LONG_WRAP`, `LV_SIZE_CONTENT` height, and a page that can scroll or
-that fits its worst case. A multi-line paragraph must not end on a 1–2 cluster
-tail (a lone character or punctuation mark): widen the label by 8–24 px inside
-its own layout first, then shorten the copy, then split it into two paragraphs.
-For self-wrapped prose these are all one knob — `pad_left`/`pad_right` — because
-`app_ui_wrap_prose()` breaks lines from `lv_obj_get_content_width(label)`.
-Never hand-insert `\n` to fake a break; `app_ui_set_prose_text()` is the one
-sanctioned wrapper because it applies the line-start/line-end kinsoku rule
-sets (`layers/apps/common/src/app_ui_text.c`). LVGL's own wrap has no kinsoku
-rules: it breaks at `LV_TXT_BREAK_CHARS` and anywhere inside CJK, so free-form
-prose that matters must go through that helper.
+that fits its worst case. For short tails or orphaned punctuation, adjust the
+available measure, edit authored copy or split at a natural paragraph break.
+Apply the project's prose wrapper after the label width and font are resolved
+and verify CJK punctuation on the rendered lines.
 
-**T3: external input.** SSID (≤32 B), recording file names (≤64 B), weather
-city/alert title/body, app `display_name`, mount paths. Length is not yours to
-choose, so pick the treatment by position:
+**T3: external input.** Use the actual producer's length and character bounds.
+Choose a treatment by the decision the person must make.
 
 | Position | Treatment | Why |
 | --- | --- | --- |
-| Primary identifier of a list row (SSID, file name, alert title) | Row height `LV_SIZE_CONTENT` with `min_height APP_UI_ROW_HEIGHT`; identifier `LV_LABEL_LONG_WRAP` on the full row width | The user picks from it and must read it whole |
-| Passive header identifier (weather city) | `LV_LABEL_LONG_SCROLL_CIRCULAR` | Locked decision, asserted in `tests/integration/test_cross_layer.c` |
-| Value in a compact summary row (the settings row labelled "网络" (Network), Bluetooth name) | `LV_LABEL_LONG_DOT` allowed, but only if the complete value is readable on the owning detail page or confirm sheet | The summary is not the decision surface |
-| Unbounded block text (alert body and advice) | Own `WRAP` region plus `app_ui_set_prose_text()`; overlong text is flagged by `content_truncated` | Already implemented in `weather_alert_pages.c` |
+| Identifier used to pick an item | Allow the full identifier to wrap and grow the row above its minimum touch height | Distinguishes items with identical prefixes |
+| Passive header | Prefer a stable readable label. Apply any feature-specific overflow treatment only when needed | Keeps frequent updates and idle cost bounded |
+| Compact summary | Allow a bounded ellipsis when the full value is readable one step away | Preserves space without hiding information needed for a choice |
+| Long external prose | Give the text a wrapping region with reachable overflow. Indicate any truncation at the data source | Distinguishes an incomplete payload from a layout failure |
 
 Two hard constraints close this class. Never cap required text with
 `lv_label_set_max_lines()`: in `WRAP` mode it only clamps the computed height
@@ -153,21 +140,11 @@ The rest of the policy:
   row whose worst-case width is proven.
 - Give frequently changing bounded values a stable width based on their
   worst-case formatted text to prevent layout jitter.
-- Transient feedback never owns layout space. Do not reveal a transient
-  message by unhiding a label inside a flex/grid flow; that moves every
-  following control. Use `app_ui_toast_show(page->root, text)`, which applies
-  `IGNORE_LAYOUT` + `FLOATING` at the page root and auto-dismisses.
-- `LV_LABEL_LONG_SCROLL_CIRCULAR` animates forever: the page never goes idle,
-  which breaks simulator `wait_idle` coverage and burns refresh cycles. Reserve
-  it for a single prominent header or status label, never for repeated list
-  rows. A *locked product decision* to keep long text fully readable is a
-  deliberate exception: MicroTech's weather header city and status stay
-  `SCROLL_CIRCULAR` and are asserted in `tests/integration/test_cross_layer.c`;
-  do not downgrade them without updating that contract. Treat the no-idle cost
-  as a review flag, not an automatic edit.
-- `app_ui` row titles and summaries still use `DOT`. They are the target of this
-  policy, not an example of it: change them together with their row height the
-  next time you touch those rows.
+- Present transient feedback without shifting the control under a finger.
+  Use a reserved region or a passive overlay outside the flow.
+- If the feature explicitly requires moving text, measure actual overflow
+  first. Limit scrolling to the visible lifetime of that label and account
+  for continuous redraw and idle detection in its review.
 - Measure actual fonts and strings with `lv_text_get_size()` and
   `lv_font_get_line_height()` when a tight bound is unavoidable. Include
   Chinese glyphs, fallback fonts, negative values, units, and line spacing; do
@@ -203,21 +180,16 @@ The rest of the policy:
   `CLICKED` up to clickable ancestors and an unguarded forward double-toggles
   a direct switch tap. There is no `lv_obj_toggle()` in LVGL 9.6; use
   `lv_obj_has_state()` with add/remove.
-- An `lv_async_call` cannot be cancelled (no `lv_async_call_delete` in LVGL
-  9.6), so deferred work — such as rebuilding a list from inside a clicked
-  row's own callback — must re-validate its page root in the callback and
-  no-op when the page is gone.
+- For a deferred rebuild, use `app-development` for request lifetime,
+  cancellation and stale callbacks across unmount or navigation.
 - A control that activates on tap must bind only `LV_EVENT_CLICKED`; never fire
   on `PRESSED`, `PRESS_LOST`, or `RELEASED`. In LVGL 9.6 clickable objects
   inherit `LV_OBJ_FLAG_PRESS_LOCK`, so `CLICKED` still fires when the finger
   slides off before release. Call `app_ui_click_only()` (drops `PRESS_LOCK`) on
   every click-activated button, row, chip, and switch so leaving the control
   sends `PRESS_LOST` and cancels activation; verify with a simulator `drag` that
-  starts on the control and ends outside it, asserting no navigation. App
-  Manager and other code that cannot include `app_ui` must drop the flag
-  directly with `lv_obj_set_press_lock(obj, false)`; every click-activated
-  control in the app_manager system layer (control-center tiles and power
-  buttons, task-switcher buttons) needs the same treatment.
+  starts on the control and ends outside it, asserting no navigation. In
+  layers outside `app_ui`, set the equivalent press-lock policy directly.
 
 ## Validate Before Declaring the Layout Fixed
 
@@ -237,8 +209,7 @@ The rest of the policy:
    `scroll.y`; a pinned page must stay at 0 with `flags.scrollable` false),
    geometry judged from `coords` and `styles.line_height` rather than a PNG,
    and the release gate — are specified once, by the `ui-review` skill at its
-   assigned tier. Reserve the real display for touch feel, RF, and AMOLED
-   color only.
+   assigned tier.
 
 Report the tested resolutions, data extremes, interaction paths, and any
 unexecuted hardware checks. Do not claim that a single nominal screenshot

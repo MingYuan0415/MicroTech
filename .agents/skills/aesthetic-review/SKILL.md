@@ -21,14 +21,16 @@ against the current project style.
 
 ## Review Procedure
 
-1. **Resolve the pair.** Never review without a profile/target. If the caller
-   is reviewing the current UI, run `design-contract select --mode current`
-   and report `selection.mode`, `selection.profile_source` and
-   `selection.target_source`; the active pair is the subject, not a baseline.
-   For all other reviews, use explicit IDs or `select --mode design`.
+1. **Resolve the pair.** For existing UI, use the design-contract resolver with
+   `select --mode current`. For a capture, pass `--build-context <build-context.json>`
+   from the same simulator session. For a source-only review of a specific product,
+   pass `--target` from its product manifest. Use `select --mode design` for a
+   proposed visual direction. Report the product, selection mode and sources.
 2. **Capture evidence.** Use `ui-review` or `python3 tools/agent/mt.py ui` for
    the affected pages and states. Obtain a screenshot and a `sim.tree` dump.
-   A source-only review is allowed only with an explicit `UNVERIFIED` marker.
+   Open relevant overlays and request `include_layers: true` for that capture.
+   Mark a source-only review `UNVERIFIED` and limit findings to what the source
+   establishes. Recapture a failed tree dump before running the mechanical audit.
 3. **Run the mechanical audit.**
 
    ```bash

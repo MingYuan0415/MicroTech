@@ -79,13 +79,12 @@ request that produced it:
 - Keep the result record for the query lifetime promised by the API; garbage
   collection is not an implicit part of the contract.
 
-`level_app.c` is the production reference for a generation mailbox: a bounded
-chore writes results outside the Page arena, and the UI consumes only the
-matching generation after remount. `weather_ui` and the music pages show the
-snapshot/subscription side of the same rule. A completion that outlives the Page
-request must target an App/service-owned mailbox or copied result. Do not point
-an asynchronous callback at a Page arena address merely because the memory is not
-freed until STOP.
+For pending LVGL work, cancel `lv_async_call` with the same callback and
+`user_data` via `lv_async_call_cancel()` before releasing mount-local state.
+For work that can already be running or outlive a mount, keep the request
+record with an independent owner and compare its instance and generation on
+the UI dispatcher before accessing widgets. An arena address can be reused
+by another instance. Checking a saved widget pointer alone cannot distinguish them.
 
 `app_manager_navigate_async()` copies the request but borrows its completion
 `context`; it runs later on the UI worker and is not copied. BACK or EXIT cleanup

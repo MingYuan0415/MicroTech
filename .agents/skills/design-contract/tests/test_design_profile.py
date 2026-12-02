@@ -220,6 +220,47 @@ class DesignProfileTest(unittest.TestCase):
         finally:
             path.unlink(missing_ok=True)
 
+    def test_current_review_uses_product_artifact_target(self) -> None:
+        target = "panel_320x480_touch_30hz"
+        artifact = {"product": "p4_reference", "design_target": target,
+                    "panel": {"width": 320, "height": 480}}
+        def select(explicit_target=None):
+            return DESIGN.select_profile(PROFILES_DIR, TARGETS_DIR, mode="current",
+                                         active_path=ROOT / "doc/design/active.json",
+                                         explicit_target=explicit_target, build_context=artifact)
+
+        context = select()
+        self.assertEqual(context["target"]["id"], target)
+        self.assertEqual(context["selection"]["target_source"], "artifact")
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "TARGET_MISMATCH"):
+            select("generic_constrained")
+        del artifact["design_target"]
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "INVALID_BUILD_CONTEXT"):
+            select()
+        self.assertEqual(select(target)["target"]["id"], target)
+        artifact["panel"]["height"] = 1
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "TARGET_MISMATCH"):
+            select(target)
+
+    def test_artifact_checks_version_pin_only_for_matching_target(self) -> None:
+        active_target = "panel_368x448_touch_60hz"
+        artifact = {"product": "s3_reference", "panel": {"width": 368, "height": 448}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "active.json"
+            path.write_text(json.dumps({"target": active_target, "target_version": 99}))
+
+            def select(explicit_target=None):
+                return DESIGN.select_profile(PROFILES_DIR, TARGETS_DIR, mode="current", active_path=path,
+                                             explicit_target=explicit_target, build_context=artifact)
+
+            with self.assertRaisesRegex(DESIGN.DesignProfileError, "VERSION_MISMATCH"):
+                select(active_target)
+            artifact["design_target"] = active_target
+            with self.assertRaisesRegex(DESIGN.DesignProfileError, "VERSION_MISMATCH"):
+                select()
+            artifact.update(product="p4_reference", design_target="panel_320x480_touch_30hz",
+                            panel={"width": 320, "height": 480})
+            self.assertEqual(select()["selection"]["target_source"], "artifact")
 
     def test_extra_style_axis_is_rejected(self) -> None:
         profile = copy.deepcopy(_profile("neutral"))

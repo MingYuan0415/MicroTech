@@ -79,18 +79,8 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
         findings.append({"code": "MOTION_NOT_ALLOWED", "severity": "blocker",
                          "item": "plan", "message": "target allows instant state changes only"})
 
-    total_objects = 0
-    for item in items:
-        if isinstance(item, dict):
-            default_objects = 0 if item.get("mechanism", "none") == "none" else 1
-            objects = item.get("objects", default_objects)
-            if isinstance(objects, int):
-                total_objects += max(0, objects)
-    if total_objects > max_objects:
-        findings.append({"code": "TOTAL_OBJECTS_EXCEEDS_BUDGET", "severity": "blocker",
-                         "item": "plan",
-                         "message": f"{total_objects} objects > {max_objects} concurrent budget"})
-
+    groups: dict[str, int] = {}
+    shared_objects = 0
     for item in items:
         if not isinstance(item, dict):
             findings.append({"code": "INVALID_ITEM", "severity": "blocker",
@@ -107,11 +97,21 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
         elif duration > max_ms:
             findings.append(_finding("DURATION_EXCEEDS_BUDGET", "blocker", item,
                                      f"{duration}ms > {max_ms}ms"))
-        if not isinstance(objects, int) or objects < 0:
+        group = item.get("exclusive_phase")
+        if group is not None and (not isinstance(group, str) or not group.strip()):
+            findings.append(_finding("INVALID_PHASE", "blocker", item,
+                                     "exclusive_phase must be a nonempty name"))
+            group = None
+        if type(objects) is not int or objects < 0:
             findings.append(_finding("INVALID_OBJECT_COUNT", "blocker", item, "objects must be a non-negative integer"))
-        elif objects > max_objects:
-            findings.append(_finding("TOO_MANY_OBJECTS", "blocker", item,
-                                     f"{objects} objects > {max_objects}"))
+        else:
+            if group is None:
+                shared_objects += objects
+            else:
+                groups[group] = groups.get(group, 0) + objects
+            if objects > max_objects:
+                findings.append(_finding("TOO_MANY_OBJECTS", "blocker", item,
+                                         f"{objects} objects > {max_objects}"))
         if mechanism == "none":
             if duration != 0:
                 findings.append(_finding("INSTANT_DURATION_NONZERO", "blocker", item,
@@ -135,6 +135,11 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
             findings.append(_finding("HIGH_FREQUENCY_ANIMATION", "blocker", item,
                                      f"{trigger} is high-frequency and must be instant"))
 
+    peak_objects = shared_objects + max(groups.values(), default=0)
+    if peak_objects > max_objects:
+        findings.append({"code": "TOTAL_OBJECTS_EXCEEDS_BUDGET", "severity": "blocker",
+                         "item": "plan",
+                         "message": f"{peak_objects} simultaneous objects > {max_objects}"})
     return {
         "profile_id": context["profile"]["id"],
         "profile_version": context["profile"]["version"],
@@ -143,7 +148,8 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
         "motion_level": level,
         "limits": {"max_motion_ms": max_ms,
                    "max_animated_objects": max_objects,
-                   "total_objects": total_objects},
+                   "total_objects": shared_objects + sum(groups.values()),
+                   "peak_objects": peak_objects},
         "findings": findings,
         "summary": {
             "blockers": sum(1 for item in findings if item["severity"] == "blocker"),

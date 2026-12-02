@@ -70,10 +70,10 @@ Do not assume every service call change necessarily changes the interface.
   disabled-state styling. Disabled can be correct for busy, ineligible, or
   unavailable actions; add narrow spec allowances with the intended reason
   rather than changing product behavior merely to appease the lint.
-- **System layers:** request `sim.tree {include_layers:true}` to inspect top/sys
-  overlays. The current page harness walks `children`, not the separate
-  `overlays` array, so review these with explicit tree assertions, screenshots,
-  and the appropriate system hook/gesture; do not count page lint as coverage.
+- **System layers:** open each affected overlay with its hook or gesture. Check
+  the composed `sim.tree` (`include_layers: true`), lint output and screenshot
+  in that state. Exercise input interception, dismissal and focus restoration.
+  Record which overlays were actually visible during capture.
 - **Hardware:** real touch feel, panel timing/color, DMA, radio, I2S and sleep
   require their own evidence. The simulator does not replace those checks or
   authorize hardware operations.
@@ -87,34 +87,11 @@ python3 tools/agent/mt.py sim --scenario smoke_pages
 python3 tools/agent/mt.py sim --jobs 4 --no-build
 ```
 
-`mt.py ui` builds the current simulator, runs the affected-page check on an
-isolated port, and prints state/snapshot/failure counts plus the snapshot
-directory. It follows the product selected by the current root build; use a
-separate `-DSIM_PRODUCT=<product-id>` build directory when reviewing another
-product. A page owned by an App that the selected product does not compile is
-not part of that product's review scope; do not report its absence as a UI
-defect. Do not open every snapshot: the full spec currently has 34 pages and 82
-states. Read only failing or changed states, and prefer tree coordinates/rendered
-lines over images when checking fit. Raw commands remain available:
-
-```sh
-cmake --build build/sim -- --quiet
-python3 sim/tools/review_pages.py --pages settings/wifi,settings/bluetooth
-sim/ci/run_ci.sh --scenario smoke_pages
-```
-
-The review harness normally launches and owns fresh headless sessions with
-isolated NVS/SD directories; an occupied port is an error, not permission to
-reuse or terminate its owner. For deliberate interactive reuse pass
-`--no-launch` after confirming the process/binary and seeded state yourself;
-this mode has no per-page process isolation and never stops the external sim.
-The harness derives `build-context.json` from `--build` when no explicit
-`--build-context` exists, then compares its product/target/panel with the live
-`sim.ping` response. An explicit `--build-context` may describe another build;
-when the live response exposes a pid, the harness also compares the process
-binary hash. External `--no-launch` sessions must be started with `--ci`.
-`--keep-sim` retains the final owned instance and its temporary data for probing;
-end it explicitly when finished. Detailed operation lives in `sim/README.md`.
+Match the review to the selected product and its compiled Apps. Use the actual
+run's state counts and evidence paths. For a design review, keep the session's
+verified `build-context.json` with the screenshots and trees. For an external
+session, verify the process identity and seed before reusing its evidence.
+Use `sim/README.md` for build selection, session ownership and raw commands.
 
 A lint failure requires understanding the violated contract. Snapshots are
 review evidence, not a pass/fail baseline: inspect the captures for the changed

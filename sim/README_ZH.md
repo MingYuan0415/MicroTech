@@ -282,7 +282,8 @@ JSON-RPC：`{"id":1,"method":"sim.ping","params":{...}}` →
 `error`）、
 `sim.screenshot {name,wait_idle}`、`sim.tree {include_layers?}`（绝对坐标 +
 `LV_PART_MAIN` 计算样式 + 类型值 + 图像语义 ID；`include_layers:true` 时在
-`overlays` 数组附 top/sys 层，任务切换器位于 sys 层）、`sim.find {query,limit?,
+`overlays` 数组按绘制顺序包含 top 和 sys 层。每层的 `covers_screen` 表示 LVGL
+是否在该层找到完全遮住视口的对象。任务切换器位于 sys 层）、`sim.find {query,limit?,
 include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的浅层摘要、`total`
 和 `truncated`）、`sim.inspect {layer?,path,depth?,max_nodes?}`（指定路径子树）、
 `sim.hit_test {x,y}`（最上层触摸目标）、`sim.query_geometry {x,y}` 或

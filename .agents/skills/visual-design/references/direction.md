@@ -37,8 +37,9 @@ Use the selected profile's style axes as constraints, not as a menu of trends:
   personality.
 - `decoration` is a budget, not an instruction to decorate.
 
-Do not blend two profiles. If the brief asks for “like X but with Y”, create a
-new profile through `design-contract`, then use it consistently.
+For a page-specific variation, explore composition within the selected axes.
+If the brief calls for a shared visual language beyond those axes, describe the
+gap and use `design-contract` to scope the variant.
 
 ## Two-Pass Review
 

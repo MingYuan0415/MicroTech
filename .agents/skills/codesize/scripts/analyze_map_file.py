@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Linker map analyzer for the MicroTech ESP32-S3 firmware."""
+"""Linker map analyzer for MicroTech firmware."""
 
 from __future__ import annotations
 
@@ -15,10 +15,9 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from codesize_utils import Architecture, detect_architecture, format_size
+from codesize_utils import Architecture, detect_architecture, format_size, load_project_description
 
 PROJECT_LABEL = "MicroTech"
-TARGET_NAME = "microtech (ESP32-S3)"
 SCHEMA_VERSION = 2
 TOOL_VERSION = "2.0"
 
@@ -183,6 +182,7 @@ class ParsedMapData:
     """Parsed linker map."""
 
     architecture: Architecture = Architecture.UNKNOWN
+    target: str = "unknown"
     sections: Dict[str, int] = field(default_factory=dict)
     section_addresses: Dict[str, int] = field(default_factory=dict)
     libraries: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -738,7 +738,17 @@ def parse_map_file(filename: str) -> ParsedMapData:
     except OSError as exc:
         raise FileNotFoundError(f"cannot read map file: {exc}") from exc
 
-    result.architecture = detect_architecture(content)
+    map_path = Path(filename)
+    description = load_project_description(map_path.parent)
+    if Path(description.get("app_elf", "")).stem == map_path.stem:
+        result.target = description.get("target") or "unknown"
+    known_architectures = {"esp32s3": Architecture.XTENSA, "esp32p4": Architecture.RISCV}
+    expected_architecture = known_architectures.get(result.target)
+    map_architecture = detect_architecture(content)
+    if expected_architecture and map_architecture not in (expected_architecture, Architecture.UNKNOWN):
+        raise ValueError(f"snapshot mismatch: {map_path} records {map_architecture.value}, "
+                         f"but target {result.target} expects {expected_architecture.value}")
+    result.architecture = expected_architecture or map_architecture
 
     output_header_re = re.compile(
         r"^(?P<name>\.[A-Za-z0-9_.$]+)"
@@ -925,7 +935,7 @@ def generate_markdown_report(data: ParsedMapData, args: argparse.Namespace) -> s
 
     lines.append(f"# {PROJECT_LABEL} Map File Size Report")
     lines.append("")
-    lines.append(f"- **Target**: {TARGET_NAME}")
+    lines.append(f"- **Target**: {data.target}")
     lines.append(f"- **Architecture**: {data.architecture.value.upper()}")
     if data.discarded_size > 0:
         lines.append(f"- **Discarded input sections**: {format_size(data.discarded_size)}")
@@ -1123,7 +1133,7 @@ def generate_json_report(data: ParsedMapData, args: argparse.Namespace) -> str:
         "schema_version": SCHEMA_VERSION,
         "tool_version": TOOL_VERSION,
         "project": PROJECT_LABEL,
-        "target": TARGET_NAME,
+        "target": data.target,
         "generated_at": utc_now_iso(),
         "source_map": str(Path(args.map_file).resolve()),
         "architecture": data.architecture.value,

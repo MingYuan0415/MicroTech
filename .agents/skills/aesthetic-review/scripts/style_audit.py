@@ -146,8 +146,36 @@ def _finding(code: str, severity: str, node: dict[str, Any], message: str) -> di
     }
 
 
+def _visible_roots(tree: dict[str, Any]) -> list[dict[str, Any]]:
+    if not isinstance(tree, dict):
+        raise ValueError("expected a sim.tree capture object")
+    if "error" in tree or ("ok" in tree and tree["ok"] is not True):
+        raise ValueError(f"sim.tree failed: {tree.get('error', 'invalid RPC status')}")
+    if "ok" in tree or "result" in tree:
+        payload = tree.get("result")
+        if not isinstance(payload, dict) or "tree" not in payload:
+            raise ValueError("sim.tree response is missing result.tree")
+    else:
+        payload = tree
+    root = payload.get("tree", payload)
+    if not isinstance(root, dict) or not isinstance(root.get("type"), str) or not root["type"]:
+        raise ValueError("tree root must have a node type")
+    overlays = root.get("overlays", payload.get("overlays", []))
+    if not isinstance(overlays, list):
+        raise ValueError("tree.overlays must be a list")
+    roots = [root]
+    for overlay in overlays:
+        if not isinstance(overlay, dict) or not isinstance(overlay.get("type"), str) or not overlay["type"]:
+            raise ValueError("overlay root must have a node type")
+        if overlay.get("covers_screen") is True:
+            roots.clear()
+        roots.append(overlay)
+    return roots
+
+
 def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                check_spacing: bool = True) -> dict[str, Any]:
+    roots = _visible_roots(tree)
     resolved = context["resolved"]
     rules = context["profile"]["rules"]
     style_axes = context["profile"]["style_axes"]
@@ -309,15 +337,6 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
             if isinstance(child, dict):
                 visit(child, opaque_bg or canvas, False, child_ancestors)
 
-    root = tree.get("tree", tree)
-    if not isinstance(root, dict):
-        raise ValueError("tree must be an object or contain a tree object")
-    roots = [root]
-    overlays = tree.get("overlays")
-    if overlays is not None:
-        if not isinstance(overlays, list):
-            raise ValueError("tree.overlays must be a list")
-        roots.extend(item for item in overlays if isinstance(item, dict))
     for root_node in roots:
         visit(root_node, canvas)
     if unknown_image_nodes:
@@ -360,7 +379,7 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
             "Touch/clickable checks require flags.clickable; passive nodes are not touch targets.",
             "Icon budget counts known image semantic ids only; unknown images are reported separately.",
             "Icon/border contrast (min_contrast_ui) and asset byte provenance are outside tree checks.",
-            "Overlay roots are audited when the tree wrapper includes `overlays`; raw sim.tree contains only the active page.",
+            "Use include_layers:true to capture overlays. Older trees without covers_screen include all layers in the audit.",
             "Raw sim.tree has no profile/target metadata; pass a wrapper to check mismatch.",
         ],
     }
@@ -374,9 +393,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip computed padding values")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
-    tree = json.loads(Path(args.tree).read_text(encoding="utf-8"))
-    context = json.loads(Path(args.context).read_text(encoding="utf-8"))
-    result = audit_tree(tree, context, check_spacing=not args.no_spacing)
+    try:
+        tree = json.loads(Path(args.tree).read_text(encoding="utf-8"))
+        context = json.loads(Path(args.context).read_text(encoding="utf-8"))
+        result = audit_tree(tree, context, check_spacing=not args.no_spacing)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     print(json.dumps(result, indent=2))
     if args.check and result["findings"]:
         return 2

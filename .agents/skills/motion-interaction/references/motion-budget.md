@@ -44,10 +44,11 @@ max_motion_ms = min(target.max_motion_ms, cap_for(resolved_level))
 max_animated_objects = min(target.max_animated_objects, object_cap_for(resolved_level))
 ```
 
-Hard caps: `micro` = 150 ms / 2 objects; `standard` = 250 ms / 4 objects;
-`none` = 0 / 0; `rich` = 300 ms / 4 objects and still requires explicit
-approval. The object cap is cumulative across the plan; splitting one
-animation into multiple items does not create extra budget.
+Use the resolved caps. Give items an `exclusive_phase` name only when the
+interaction guarantees that different named phases cannot overlap, including
+during interruption or reversal. Items in one phase can run together. Items
+without a phase can overlap every phase. Budget their combined cost plus the
+largest named phase. Different triggers alone do not guarantee exclusivity.
 
 A `none` target accepts only instant state changes. An instant item uses
 `mechanism: "none"`, `duration_ms: 0`, `objects: 0`, and may omit `property`.

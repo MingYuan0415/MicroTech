@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Archive size analyzer for the MicroTech ESP32-S3 firmware."""
+"""Archive size analyzer for MicroTech firmware."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from analyze_map_file import classify_domain, normalize_library_identity
 from codesize_utils import format_size
 
 PROJECT_LABEL = "MicroTech"
-TARGET_NAME = "microtech (ESP32-S3)"
 SCHEMA_VERSION = 2
 TOOL_VERSION = "2.0"
 
@@ -171,6 +170,7 @@ def generate_markdown_report(result: AnalysisResult, args: argparse.Namespace) -
     lines.append(f"# {PROJECT_LABEL} Archive Size Report")
     lines.append("")
     lines.append(f"- **Scope**: {args.module}")
+    lines.append(f"- **Target**: {args.target}")
     lines.append("")
     lines.append("## Overview")
     lines.append("")
@@ -258,13 +258,13 @@ def generate_markdown_report(result: AnalysisResult, args: argparse.Namespace) -
     return "\n".join(lines)
 
 
-def generate_json_report(result: AnalysisResult) -> str:
+def generate_json_report(result: AnalysisResult, target: str = "unknown") -> str:
     """Generate the JSON archive report."""
     report = {
         "schema_version": SCHEMA_VERSION,
         "tool_version": TOOL_VERSION,
         "project": PROJECT_LABEL,
-        "target": TARGET_NAME,
+        "target": target,
         "generated_at": utc_now_iso(),
         "summary": {
             "total_text": result.total_text,
@@ -346,6 +346,7 @@ Examples:
     parser.add_argument("--output", "-o", help="Write the report to this file")
     parser.add_argument("--format", "-f", choices=["markdown", "json", "csv"], default="markdown")
     parser.add_argument("--module", default="Application archives", help="Scope label for the report")
+    parser.add_argument("--target", default="unknown", help="Target recorded with the archives")
     parser.add_argument("--fail-on-threshold", type=float, default=None, help="Fail if Flash exceeds this value in KB")
     args = parser.parse_args()
 
@@ -362,7 +363,7 @@ Examples:
         return 2
 
     if args.format == "json":
-        output = generate_json_report(result)
+        output = generate_json_report(result, args.target)
     elif args.format == "csv":
         output = generate_csv_report(result)
     else:

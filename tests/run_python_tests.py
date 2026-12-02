@@ -24,8 +24,10 @@ GROUPS = {
     "resources": (ROOT / "tests" / "resources", "test_*.py", ROOT),
     "sim-tools": (ROOT / "sim", "test_*.py", ROOT),
     "sim-build": (ROOT / "tests" / "sim-build", "test_*.py", ROOT),
-    "skill-tools": (ROOT / ".agents" / "skills" / "lvgl-ui-layout" / "tests",
-                    "test_*.py", ROOT),
+    "skill-tools": ([
+        ROOT / ".agents" / "skills" / "lvgl-ui-layout" / "tests",
+        ROOT / ".agents" / "skills" / "codesize" / "tests",
+    ], "test_*.py", ROOT),
     "design-skills": ([
         ROOT / ".agents" / "skills" / "design-contract" / "tests",
         ROOT / ".agents" / "skills" / "aesthetic-review" / "tests",
