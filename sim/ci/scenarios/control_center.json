@@ -46,6 +46,11 @@
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
+   "contains": {"type": "lv_obj", "coords.x": 0, "coords.y": 0, "coords.w": 368, "coords.h": 448, "styles.bg_color": "#1a2026", "styles.bg_opa": 255, "styles.radius": 0, "flags.visible": true}
+  },
+  {
+   "cmd": "tree_assert",
+   "params": {"include_layers": true},
    "contains": {"type": "lv_label", "text": "熄屏"}
   },
   {
