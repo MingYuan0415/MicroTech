@@ -41,6 +41,8 @@ COMMON_GLYPHS = (
     "ui_chevron_right",
     "ui_folder",
     "ui_file",
+    "ui_clock",
+    "ui_plus",
 )
 
 
