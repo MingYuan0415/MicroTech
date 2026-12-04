@@ -562,10 +562,12 @@ esp_err_t sim_runtime_boot(void)
     {
         onboarding = ONBOARDING_SERVICE_COMPLETED;
     }
+    const bool setup_available =
+        app_manager_builtin_has_app(APP_MANAGER_ID_SETUP);
     const app_manager_nav_request_t request =
     {
         .operation = APP_MANAGER_NAV_OP_RUN,
-        .app_id = onboarding == ONBOARDING_SERVICE_PENDING ?
+        .app_id = onboarding == ONBOARDING_SERVICE_PENDING && setup_available ?
         APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME,
         .transition = {
             .effect = APP_MANAGER_TRANSITION_NONE,

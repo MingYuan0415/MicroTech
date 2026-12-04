@@ -629,10 +629,11 @@ Every scenario gets an independent sim process + independent NVS directory (the
 resident-app policy matches a cold start). Scenarios live in `sim/ci/scenarios/`
 (`run_ci.sh` walks that directory, there is no separate manifest):
 `all_apps.json` (text assertions for each built-in App's main page +
-screenshots), `home_shortcuts.json` (long-press Home dock → card picker, max-4
-selection, edge-back, remounted dock), `home_navigation.json` (Home sub-page
-edge-back and HOME-key return to root), `home_timer.json` (active countdown
-complication on Home), `smoke_pages.json` (navigation/gestures/multiple pages),
+screenshots), `home_shortcuts.json` (Home `常用` quick panel → `编辑常用` row
+picker: toggle the four slots, full-state disable, empty and re-add),
+`home_navigation.json` (Home quick panel/picker edge-back and HOME-key return
+to root), `home_timer.json` (countdown remains in Clock/Control Center; Home
+has no timer band), `smoke_pages.json` (navigation/gestures/multiple pages),
 `p4_smoke.json` (product-neutral home/settings/weather smoke for the P4
 variant; run with `SIM_PRODUCT=p4_reference`),
 `weather_flow.json` (the real weather pipeline: the `sim_http` script layer is

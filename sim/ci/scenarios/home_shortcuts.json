@@ -1,131 +1,36 @@
 {
     "name": "home-shortcuts",
     "steps": [
-        {
-            "cmd": "navigate",
-            "app": "home"
-        },
-        {
-            "cmd": "step",
-            "times": 30
-        },
-        {
-            "cmd": "wait_idle"
-        },
-        {
-            "cmd": "long_press_text",
-            "text": "计算器",
-            "ms": 700
-        },
-        {
-            "cmd": "step",
-            "times": 30
-        },
-        {
-            "cmd": "wait_idle"
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "主页快捷方式"
-            }
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "已选择 4/4"
-            }
-        },
-        {
-            "cmd": "tree_assert",
-            "absent": {
-                "type": "lv_label",
-                "text": "已选满，取消一个再更换"
-            }
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_button",
-                "state.disabled": true
-            }
-        },
-        {
-            "cmd": "screenshot",
-            "name": "home_shortcut_picker.png"
-        },
-        {
-            "cmd": "tap_text",
-            "text": "音乐"
-        },
-        {
-            "cmd": "step",
-            "times": 10
-        },
-        {
-            "cmd": "wait_idle"
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "已选择 3/4"
-            }
-        },
-        {
-            "cmd": "tap_text",
-            "text": "文件管理"
-        },
-        {
-            "cmd": "step",
-            "times": 10
-        },
-        {
-            "cmd": "wait_idle"
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "已选择 4/4"
-            }
-        },
-        {
-            "cmd": "drag",
-            "x0": 2,
-            "y0": 240,
-            "x1": 180,
-            "y1": 240,
-            "steps": 8,
-            "hold_steps": 1,
-            "settle_ms": 330
-        },
-        {
-            "cmd": "step",
-            "times": 30
-        },
-        {
-            "cmd": "wait_idle"
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "应用"
-            }
-        },
-        {
-            "cmd": "tree_assert",
-            "contains": {
-                "type": "lv_label",
-                "text": "未连接"
-            }
-        },
-        {
-            "cmd": "screenshot",
-            "name": "home_shortcuts.png"
-        }
+        {"cmd": "navigate", "app": "home", "page": "root"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tap_text", "text": "常用"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "wait_idle"},
+        {"cmd": "tap_text", "text": "编辑常用"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "wait_idle"},
+        {"cmd": "tree_assert", "contains": {"text": "取消一项即可更换"}},
+        {"cmd": "tree_assert", "contains": {"type": "lv_button", "state.disabled": true}},
+        {"cmd": "tap_text", "text": "音乐"},
+        {"cmd": "tap_text", "text": "文件管理"},
+        {"cmd": "tree_assert", "contains": {"text": "已选 4/4"}},
+        {"cmd": "tap_text", "text": "文件管理"},
+        {"cmd": "tap_text", "text": "应用"},
+        {"cmd": "tap_text", "text": "计算器"},
+        {"cmd": "tap_text", "text": "时钟"},
+        {"cmd": "tree_assert", "contains": {"text": "已选 0/4"}},
+        {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240, "steps": 8, "hold_steps": 1, "settle_ms": 330},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tap_text", "text": "添加常用应用"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "wait_idle"},
+        {"cmd": "tap_text", "text": "计算器"},
+        {"cmd": "tree_assert", "contains": {"text": "已选 1/4"}},
+        {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240, "steps": 8, "hold_steps": 1, "settle_ms": 330},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tap_text", "text": "计算器"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "wait_idle"},
+        {"cmd": "tree_assert", "contains": {"text": "0"}}
     ]
 }

@@ -285,6 +285,7 @@ typedef int lv_text_align_t;
 #define LV_EVENT_SCROLL_BEGIN         18
 #define LV_EVENT_SCROLL_END           19
 #define LV_EVENT_SCROLL               20
+typedef int lv_flex_align_t;
 #define LV_FLEX_ALIGN_START           0
 #define LV_FLEX_ALIGN_CENTER          1
 #define LV_FLEX_ALIGN_SPACE_BETWEEN   2
@@ -358,6 +359,7 @@ typedef int lv_text_align_t;
 #define LV_SYMBOL_CLOSE     "close"
 #define LV_SYMBOL_DUMMY     " "
 #define LV_SYMBOL_EDIT      "edit"
+#define LV_SYMBOL_CHARGE    "charge"
 #define LV_SYMBOL_GPS       "gps"
 #define LV_SYMBOL_HOME      "home"
 #define LV_SYMBOL_IMAGE     "image"
@@ -1023,6 +1025,7 @@ HOST_LV_NOOP_2(lv_arc_set_rotation, lv_obj_t *, int)
 HOST_LV_NOOP_3(lv_line_set_points, lv_obj_t *, const lv_point_precise_t *, uint32_t)
 HOST_LV_NOOP_3(lv_line_set_points_mutable, lv_obj_t *, lv_point_precise_t *, uint32_t)
 HOST_LV_NOOP_3(lv_obj_set_style_line_width, lv_obj_t *, int32_t, int)
+HOST_LV_NOOP_3(lv_obj_set_style_length, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_roller_set_options, lv_obj_t *, const char *, int)
 HOST_LV_NOOP_2(lv_roller_set_visible_row_count, lv_obj_t *, int)
 HOST_LV_NOOP_3(lv_roller_set_selected, lv_obj_t *, uint32_t, int)

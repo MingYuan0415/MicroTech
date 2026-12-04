@@ -1927,6 +1927,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) ==
            ESP_OK);
     assert(_ui_has_text("08:30:00"));
+    assert(_ui_has_text("常用"));
     assert(app_manager_is_page_present(APP_MANAGER_ID_HOME, "root"));
     assert(_lv_resource_counts().screens == 2U);
 
@@ -1948,6 +1949,19 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
                &snapshot, sizeof(snapshot),
                EVENT_BUS_PUBLISH_FLAG_UI_LATEST) == ESP_OK);
     assert(_wait_for_text("90%"));
+    assert(_ui_has_text(LV_SYMBOL_CHARGE));
+    const unsigned reads = host_weather_snapshot_acquire_count();
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_weather_snapshot_acquire_count() == reads);
+    host_weather_set_current_freshness(true, true);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(_wait_for_text("已过期 08/05 08:00"));
+    host_weather_set_current_freshness(true, false);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(_wait_for_text("缓存 08/05 08:00"));
+    host_weather_set_current_freshness(false, false);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(_wait_for_text("多云"));
 
     _click_action("Shenzhen");
     assert(_wait_for_active(APP_MANAGER_ID_WEATHER));
@@ -2400,14 +2414,14 @@ static void _test_home_resume_before_first_draw(void)
     assert(_transition_target_has_text("08:30:00"));
     assert(!_transition_target_has_text("--:--:--"));
     assert(_lv_resource_counts().timers == 1U);
-    _assert_event_slot_headroom(3);
+    _assert_event_slot_headroom(app_manager_builtin_has_app(APP_MANAGER_ID_WEATHER) ? 3U : 2U);
 
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(_wait_for_first_frame_completion());
     _assert_first_frame_probe(1U);
     assert(_ui_has_text("08:30:00"));
     assert(_lv_resource_counts().timers == 1U);
-    _assert_event_slot_headroom(3);
+    _assert_event_slot_headroom(app_manager_builtin_has_app(APP_MANAGER_ID_WEATHER) ? 3U : 2U);
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_MENU, NULL) ==
            ESP_OK);
     assert(app_manager_get_running_apps() == 1U);
@@ -2730,8 +2744,6 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_screen_resume_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    /* The home dashboard signals Wi-Fi via color only; the textual state
-     * lives in the settings hub Wi-Fi summary. */
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
@@ -3710,7 +3722,7 @@ static void _test_home_screen_lifecycle(void)
     lv_resource_counts_t resources = _lv_resource_counts();
     assert(resources.objects > 0);
     assert(resources.timers == 1U);
-    _assert_event_slot_headroom(3);
+    _assert_event_slot_headroom(app_manager_builtin_has_app(APP_MANAGER_ID_WEATHER) ? 3U : 2U);
 
     const size_t starts_before = _lifecycle_observed(
                                      APP_MANAGER_ID_HOME, "root",
@@ -3764,7 +3776,7 @@ static void _test_home_screen_lifecycle(void)
     assert(resources.objects > 0);
     assert(resources.screens == 2U);
     assert(resources.timers == 1U);
-    _assert_event_slot_headroom(3);
+    _assert_event_slot_headroom(app_manager_builtin_has_app(APP_MANAGER_ID_WEATHER) ? 3U : 2U);
     assert(_ui_has_text("08:30:00"));
 
     assert(_lifecycle_observed(

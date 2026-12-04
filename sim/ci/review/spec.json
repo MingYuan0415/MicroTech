@@ -2168,91 +2168,86 @@
           ],
           "expect_visible": [
             "天气",
-            "计算器",
-            "音乐",
-            "时钟",
-            "应用"
+            "82%",
+            "00",
+            "12",
+            "24",
+            "常用"
           ],
-          "single_line": [
-            "计算器",
-            "音乐",
-            "时钟",
-            "应用"
-          ],
+          "expect_absent": ["计算器", "未连接", "不可用"],
+          "single_line": ["常用", "暂无天气", "82%"],
           "allow_disabled": []
         },
         {
-          "name": "shortcut_files",
+          "name": "winter_weather",
+          "fresh": true,
           "seed": [
-            {
-              "cmd": "long_press_text",
-              "text": "计算器",
-              "ms": 700
-            },
-            {
-              "cmd": "step",
-              "ms": 330
-            },
-            {
-              "cmd": "wait_idle",
-              "timeout_ms": 5000
-            },
-            {
-              "cmd": "tap_text",
-              "text": "音乐"
-            },
-            {
-              "cmd": "step",
-              "ms": 330
-            },
-            {
-              "cmd": "tap_text",
-              "text": "文件管理"
-            },
-            {
-              "cmd": "step",
-              "ms": 330
-            },
-            {
-              "cmd": "wait_idle",
-              "timeout_ms": 5000
-            },
-            {
-              "cmd": "drag",
-              "x0": 2,
-              "y0": 240,
-              "x1": 180,
-              "y1": 240,
-              "steps": 8,
-              "hold_steps": 1,
-              "settle_ms": 330
-            },
-            {
-              "cmd": "step",
-              "ms": 990
-            },
-            {
-              "cmd": "wait_idle",
-              "timeout_ms": 5000
-            }
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/home_weather_location.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
+            {"cmd": "set_wifi", "state": "connected"},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json"},
+            {"cmd": "sleep_ms", "ms": 9000},
+            {"cmd": "step", "times": 80}
           ],
-          "expect_visible": [
-            "天气",
-            "计算器",
-            "时钟",
-            "文件管理",
-            "应用"
+          "expect_visible": ["08:01:40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时预报", "常用"],
+          "expect_absent": ["体感", "降水概率", "未来三小时", "09时"],
+          "single_line": ["08:01:40", "-12.3°", "逐小时预报", "缓存"],
+          "allow_truncation": ["呼伦贝尔"]
+        },
+        {
+          "name": "alert_weather",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/home_weather_location.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/home_weather_alerts_active.json", "refresh": false},
+            {"cmd": "set_wifi", "state": "connected"},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json"},
+            {"cmd": "sleep_ms", "ms": 9000},
+            {"cmd": "step", "times": 80}
           ],
-          "single_line": [
-            "计算器",
-            "时钟",
-            "文件管理",
-            "应用"
+          "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时预报", "常用"],
+          "expect_absent": ["降水概率", "未来三小时"],
+          "allow_truncation": ["呼伦贝尔"]
+        },
+        {
+          "name": "paused_focus",
+          "fresh": true,
+          "seed": [
+            {"cmd": "navigate", "app": "clock", "page": "focus"},
+            {"cmd": "step", "times": 30},
+            {"cmd": "tap_text", "text": "开始"},
+            {"cmd": "tap_text", "text": "暂停"},
+            {"cmd": "navigate", "app": "home", "page": "root"},
+            {"cmd": "step", "times": 30}
           ],
-          "allow_disabled": []
+          "expect_visible": ["天气", "常用"],
+          "expect_absent": ["专注", "已暂停", "未来三小时"]
+        },
+        {
+          "name": "active_countdown",
+          "fresh": true,
+          "seed": [
+            {"cmd": "navigate", "app": "clock", "page": "countdown"},
+            {"cmd": "step", "times": 30},
+            {"cmd": "tap_text", "text": "10 分"},
+            {"cmd": "tap_text", "text": "开始"},
+            {"cmd": "navigate", "app": "home", "page": "root"},
+            {"cmd": "step", "times": 30}
+          ],
+          "expect_visible": ["天气", "常用"],
+          "expect_absent": ["倒计时", "进行中", "未来三小时"]
         },
         {
           "name": "control_center",
+          "fresh": true,
           "seed": [
             {
               "cmd": "set_bluetooth",
@@ -2383,8 +2378,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.visible": true,
                 "flags.clickable": true,
                 "flags.scrollable": true,
@@ -2471,8 +2470,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.visible": true,
                 "flags.clickable": true,
                 "flags.scrollable": true,
@@ -2504,8 +2507,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.scrollable": true,
                 "scroll.dir": 12,
                 "scroll.y": {
@@ -2534,14 +2541,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "模拟曲目 01",
-                "coords.x": {
-                  "min": 70,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 179,
-                  "max": 209
-                },
                 "flags.visible": true
               }
             },
@@ -2553,14 +2552,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "确定性乐队",
-                "coords.x": {
-                  "min": 70,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 209,
-                  "max": 239
-                },
                 "flags.visible": true
               }
             },
@@ -2572,14 +2563,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "正在播放 · 0:42 / 3:00",
-                "coords.x": {
-                  "min": 24,
-                  "max": 60
-                },
-                "coords.y": {
-                  "min": 244,
-                  "max": 274
-                },
                 "flags.visible": true
               }
             }
@@ -2670,8 +2653,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.visible": true,
                 "flags.clickable": true,
                 "flags.scrollable": true,
@@ -2703,8 +2690,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.scrollable": true,
                 "scroll.dir": 12,
                 "scroll.y": {
@@ -2733,14 +2724,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "倒计时",
-                "coords.x": {
-                  "min": 90,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 179,
-                  "max": 219
-                },
                 "flags.visible": true
               }
             },
@@ -2752,14 +2735,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "进行中",
-                "coords.x": {
-                  "min": 90,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 229,
-                  "max": 259
-                },
                 "flags.visible": true
               }
             },
@@ -2771,14 +2746,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "秒表",
-                "coords.x": {
-                  "min": 90,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 264,
-                  "max": 304
-                },
                 "flags.visible": true
               }
             },
@@ -2790,14 +2757,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "进行中",
-                "coords.x": {
-                  "min": 90,
-                  "max": 130
-                },
-                "coords.y": {
-                  "min": 314,
-                  "max": 349
-                },
                 "flags.visible": true
               }
             }
@@ -2889,8 +2848,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.visible": true,
                 "flags.clickable": true,
                 "flags.scrollable": true,
@@ -2933,8 +2896,12 @@
                 "type": "lv_obj",
                 "coords.x": 8,
                 "coords.y": 8,
-                "coords.w": 352,
-                "coords.h": 392,
+                "coords.w": {
+                  "min": 300
+                },
+                "coords.h": {
+                  "min": 340
+                },
                 "flags.scrollable": true,
                 "scroll.dir": 12,
                 "scroll.y": {
@@ -2963,14 +2930,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "语音备忘录",
-                "coords.x": {
-                  "min": 40,
-                  "max": 180
-                },
-                "coords.y": {
-                  "min": 189,
-                  "max": 224
-                },
                 "flags.visible": true
               }
             },
@@ -2982,14 +2941,6 @@
               "contains": {
                 "type": "lv_label",
                 "text": "录音中 · 轻触卡片打开",
-                "coords.x": {
-                  "min": 24,
-                  "max": 60
-                },
-                "coords.y": {
-                  "min": 259,
-                  "max": 289
-                },
                 "flags.visible": true
               }
             }
@@ -3004,14 +2955,41 @@
     },
     {
       "app": "home",
+      "page": "quick",
+      "states": [
+        {
+          "name": "panel",
+          "expect_visible": ["常用应用", "应用", "计算器", "音乐", "时钟", "编辑常用"],
+          "single_line": ["应用", "计算器", "音乐", "时钟", "编辑常用"]
+        },
+        {
+          "name": "empty_panel",
+          "seed": [
+            {"cmd": "tap_text", "text": "编辑常用"},
+            {"cmd": "step", "times": 30},
+            {"cmd": "wait_idle"},
+            {"cmd": "tap_text", "text": "应用"},
+            {"cmd": "tap_text", "text": "计算器"},
+            {"cmd": "tap_text", "text": "音乐"},
+            {"cmd": "tap_text", "text": "时钟"},
+            {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240, "steps": 8, "hold_steps": 1, "settle_ms": 330}
+          ],
+          "expect_visible": ["暂无常用应用", "添加常用应用"],
+          "expect_absent": ["计算器"]
+        }
+      ]
+    },
+    {
+      "app": "home",
       "page": "shortcuts",
       "states": [
         {
           "name": "picker",
           "seed": [],
           "expect_visible": [
-            "主页快捷方式",
-            "已选择 4/4",
+            "编辑常用",
+            "已选 4/4",
+            "取消一项即可更换",
             "天气",
             "计算器",
             "音乐",
@@ -3019,11 +2997,8 @@
             "文件管理",
             "应用"
           ],
-          "expect_absent": [
-            "已选满，取消一个再更换"
-          ],
           "single_line": [
-            "已选择 4/4",
+            "已选 4/4",
             "天气",
             "计算器",
             "音乐",

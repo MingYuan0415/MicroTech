@@ -291,11 +291,7 @@ class ProductCatalogTest(unittest.TestCase):
     def test_optional_entry_points_are_guarded(self) -> None:
         home = (APPS / "home_app" / "src" / "home_app.c").read_text(
             encoding="utf-8")
-        for app_id in ("WEATHER", "CLOCK"):
-            needle = f"APP_MANAGER_ID_{app_id}"
-            self.assertIn(
-                f"app_manager_builtin_has_app({needle})", home,
-                f"home has no guarded {app_id} band")
+        self.assertIn("app_manager_builtin_has_app(APP_MANAGER_ID_WEATHER)", home)
         self.assertNotIn("APP_MANAGER_ID_CALCULATOR", home)
         self.assertNotIn("APP_MANAGER_ID_CALENDAR", home)
         shortcuts = (APPS / "home_app" / "src" / "home_shortcuts.c").read_text(
@@ -303,7 +299,7 @@ class ProductCatalogTest(unittest.TestCase):
         self.assertIn("app_manager_builtin_list_open()", shortcuts)
         self.assertIn("APP_MANAGER_APP_FLAG_HIDDEN", shortcuts)
         self.assertIn("APP_MANAGER_ID_HOME", shortcuts)
-        # Menu is a normal selectable dock entry; only Home stays excluded.
+        # Menu is a normal selectable quick-panel entry; only Home stays excluded.
         self.assertNotIn("APP_MANAGER_ID_MENU", shortcuts)
 
         settings = (APPS / "settings_app" / "src" / "settings_app.c").read_text(

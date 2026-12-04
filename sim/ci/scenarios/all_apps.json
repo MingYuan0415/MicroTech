@@ -47,7 +47,7 @@
   },
   {
    "cmd": "tap_text",
-   "text": "天气"
+   "text": "暂无天气"
   },
   {
    "cmd": "step",
@@ -76,6 +76,12 @@
   },
   {
    "cmd": "tap_text",
+   "text": "常用"
+  },
+  {"cmd": "step", "times": 30},
+  {"cmd": "wait_idle"},
+  {
+   "cmd": "tap_text",
    "text": "时钟"
   },
   {
@@ -94,7 +100,8 @@
   },
   {
    "cmd": "navigate",
-   "app": "home"
+   "app": "home",
+   "page": "root"
   },
   {
    "cmd": "step",

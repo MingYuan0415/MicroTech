@@ -3,8 +3,8 @@
 LVGL draws a plain `lv_image` at its natural size inside the object box and
 clips the overflow, so a record exported larger than the object a consumer
 creates is silently cropped. The launcher draws app icons in its 72 px well,
-the task switcher uses its own icon window size, Home scales the same record
-into a 56 px dock window, and the Applications list scales it inside a 56 px
+the task switcher uses its own icon window size, Home uses the shared launcher
+tile in its quick panel, and the Applications list scales it inside a 56 px
 row window.
 
 The window sizes are read from the consumers' own constants, not restated here:
@@ -24,11 +24,10 @@ APPS_DIR = PROJECT_ROOT / "layers" / "apps"
 APP_CORE_SRC = PROJECT_ROOT / "layers" / "app_manager" / "app_core" / "src"
 
 # Which draw sites each icon record appears in. Sizes come from the code below.
-#   launcher_tile - `app_ui_add_icon_tile` image inside the launcher well
+#   launcher_tile - shared `app_ui_add_icon_tile` image used in Home's panel
 #   switcher      - task-switcher row icon
-#   home_shortcut - Home dock image inside its circular well
 #   menu_row      - Applications list image inside its App-icon row well
-APP_ICON = ("launcher_tile", "switcher", "home_shortcut", "menu_row")
+APP_ICON = ("launcher_tile", "switcher", "menu_row")
 HOME_ICON_ROLES = {
     "APP_IMAGE_HOME_ICON": APP_ICON,
     "APP_IMAGE_MENU_ICON": APP_ICON,
@@ -72,15 +71,6 @@ def _switcher_icon_px() -> int:
     return int(match.group(1))
 
 
-def _home_shortcut_px() -> int:
-    """Image size `_home_shortcut_tile` gives the dock picture."""
-    text = (APPS_DIR / "home_app" / "src" / "home_app.c").read_text(
-        encoding="utf-8")
-    match = re.search(r"#define HOME_SHORTCUT_IMAGE\s+(\d+)", text)
-    assert match, "home_app no longer defines HOME_SHORTCUT_IMAGE"
-    return int(match.group(1))
-
-
 def _menu_row_px() -> int:
     """Clipping window used for a scaled App icon in a grouped list row."""
     text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(
@@ -94,7 +84,6 @@ def _draw_windows() -> dict:
     sizes = {
         "launcher_tile": _launcher_tile_image_px(),
         "switcher": _switcher_icon_px(),
-        "home_shortcut": _home_shortcut_px(),
         "menu_row": _menu_row_px(),
     }
     return {token: tuple(sizes[role] for role in roles)

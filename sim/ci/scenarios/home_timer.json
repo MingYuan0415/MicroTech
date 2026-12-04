@@ -58,12 +58,16 @@
       "cmd": "tree_assert",
       "contains": {
         "type": "lv_label",
-        "text": "倒计时"
+        "text": "暂无天气"
       }
     },
     {
       "cmd": "screenshot",
       "name": "home_timer.png"
-    }
+    },
+    {"cmd": "tree_assert", "absent": {"text": "倒计时"}},
+    {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+    {"cmd": "step", "times": 30},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"app_id": "clock"}}
   ]
 }
