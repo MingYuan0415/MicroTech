@@ -56,6 +56,7 @@ typedef enum
     TEST_EVENT_REGISTER_WAKE_REQUESTER,
     TEST_EVENT_PM_PREPARE_POWER,
     TEST_EVENT_POWER_INIT,
+    TEST_EVENT_POWER_SUBSCRIBE,
     TEST_EVENT_IMU_REGISTER,
     TEST_EVENT_IMU_INIT,
     TEST_EVENT_AUDIO_INIT,
@@ -81,6 +82,7 @@ typedef enum
     TEST_EVENT_SD_DEINIT,
     TEST_EVENT_AUDIO_DEINIT,
     TEST_EVENT_IMU_DEINIT,
+    TEST_EVENT_POWER_UNSUBSCRIBE,
     TEST_EVENT_POWER_DEINIT,
     TEST_EVENT_UNREGISTER_WAKE_REQUESTER,
     TEST_EVENT_APP_MANAGER_DEINIT,
@@ -128,10 +130,17 @@ typedef struct test_runtime
     void *connectivity_callback_context;
     event_bus_cb_t time_callback;
     void *time_callback_context;
+    event_bus_cb_t power_callback;
+    void *power_callback_context;
     unsigned weather_time_notifications;
+    bool power_snapshot_valid;
+    power_info_t power_info;
+    unsigned charging_update_count;
+    app_manager_charging_info_t charging_info;
 } test_runtime_t;
 
 EVENT_BUS_DEFINE_ID(CONNECTIVITY_MANAGER_MSG);
+EVENT_BUS_DEFINE_ID(POWER_SERVICE_MSG);
 
 static test_runtime_t s_test;
 
@@ -578,6 +587,21 @@ esp_err_t event_bus_subscribe(event_bus_msg_id_t msg_id, uint32_t sub_type,
         *out_handle = 2U;
         return ESP_OK;
     }
+    if (msg_id == POWER_SERVICE_MSG)
+    {
+        assert(sub_type == POWER_SERVICE_MSG_SUB_TYPE_SNAPSHOT_UPDATE);
+        assert(callback != NULL);
+        assert(context == EVENT_BUS_DISPATCH_PUBLISHER);
+        assert(out_handle != NULL);
+        const esp_err_t result = _test_result(TEST_EVENT_POWER_SUBSCRIBE);
+        if (result == ESP_OK)
+        {
+            s_test.power_callback = callback;
+            s_test.power_callback_context = user_data;
+            *out_handle = 3U;
+        }
+        return result;
+    }
     assert(msg_id == CONNECTIVITY_MANAGER_MSG);
     assert(sub_type ==
            CONNECTIVITY_MANAGER_MSG_SUB_TYPE_STATUS_SNAPSHOT);
@@ -603,6 +627,11 @@ esp_err_t event_bus_unsubscribe_sync(event_bus_sub_handle_t handle,
         s_test.time_callback = NULL;
         s_test.time_callback_context = NULL;
         return ESP_OK;
+    }
+    if (handle == 3U)
+    {
+        assert(timeout_ms > 0U);
+        return _test_result(TEST_EVENT_POWER_UNSUBSCRIBE);
     }
     assert(handle == 1U);
     assert(timeout_ms > 0U);
@@ -1029,6 +1058,31 @@ esp_err_t power_service_deinit(void)
     return _test_result(TEST_EVENT_POWER_DEINIT);
 }
 
+esp_err_t power_service_get_snapshot(power_service_snapshot_t *snapshot)
+{
+    if (snapshot == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(snapshot, 0, sizeof(*snapshot));
+    if (!s_test.power_snapshot_valid)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    snapshot->info = s_test.power_info;
+    snapshot->valid = true;
+    return ESP_OK;
+}
+
+esp_err_t app_manager_charging_update(
+    const app_manager_charging_info_t *info)
+{
+    assert(info != NULL);
+    s_test.charging_info = *info;
+    s_test.charging_update_count++;
+    return ESP_OK;
+}
+
 esp_err_t imu_service_register_imu_ops(const imu_service_imu_ops_t *ops)
 {
     assert(ops != NULL);
@@ -1377,10 +1431,12 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_DISPLAY_COMMIT,
         TEST_EVENT_SCREEN_COMMIT,
         TEST_EVENT_STARTUP_COMMIT,
+        TEST_EVENT_POWER_SUBSCRIBE,
         TEST_EVENT_CONNECTIVITY_GET_STATUS,
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_TIME_NETWORK_READY,
+        TEST_EVENT_POWER_UNSUBSCRIBE,
         TEST_EVENT_UNREGISTER_WAKE_REQUESTER,
         TEST_EVENT_APP_MANAGER_DEINIT,
         TEST_EVENT_ABANDON_PENDING_UI,
@@ -1458,6 +1514,49 @@ static void _test_successful_lifecycle(void)
     event_count = s_test.event_count;
     assert(app_runtime_stop() == ESP_OK);
     assert(s_test.event_count == event_count);
+}
+
+static void _test_charging_boot_snapshot(void)
+{
+    _test_reset();
+    s_test.power_snapshot_valid = true;
+    s_test.power_info =
+        (power_info_t)
+    {
+        .battery_voltage_mv = 4020,
+        .battery_percent = 42,
+        .is_charging = true,
+        .is_vbus_connected = true,
+    };
+    assert(app_runtime_start() == ESP_OK);
+    assert(s_test.charging_update_count == 1U);
+    assert(s_test.charging_info.valid);
+    assert(s_test.charging_info.is_charging);
+    assert(s_test.charging_info.battery_percent == 42);
+
+    /* Exercise the production event-bus callback, not only the one-shot
+     * startup snapshot read. */
+    assert(s_test.power_callback != NULL);
+    power_service_snapshot_t snapshot =
+    {
+        .info = s_test.power_info,
+        .valid = true,
+    };
+    s_test.power_callback(POWER_SERVICE_MSG,
+                          POWER_SERVICE_MSG_SUB_TYPE_SNAPSHOT_UPDATE,
+                          &snapshot, sizeof(snapshot),
+                          s_test.power_callback_context);
+    assert(s_test.charging_update_count == 2U);
+    assert(s_test.charging_info.is_charging);
+    assert(s_test.charging_info.battery_percent == 42);
+
+    snapshot.valid = false;
+    s_test.power_callback(POWER_SERVICE_MSG,
+                          POWER_SERVICE_MSG_SUB_TYPE_SNAPSHOT_UPDATE,
+                          &snapshot, sizeof(snapshot),
+                          s_test.power_callback_context);
+    assert(s_test.charging_update_count == 2U);
+    assert(app_runtime_stop() == ESP_OK);
 }
 
 static void _test_onboarding_start_order(void)
@@ -1615,6 +1714,7 @@ static void _test_cleanup_retry_before_restart(void)
 {
     static const test_event_t first_cleanup[] =
     {
+        TEST_EVENT_POWER_UNSUBSCRIBE,
         TEST_EVENT_UNREGISTER_WAKE_REQUESTER,
         TEST_EVENT_APP_MANAGER_DEINIT,
         TEST_EVENT_ABANDON_PENDING_UI,
@@ -1856,6 +1956,7 @@ static void _test_time_quality_fanout(void)
 int main(void)
 {
     _test_successful_lifecycle();
+    _test_charging_boot_snapshot();
     _test_onboarding_start_order();
     _test_fatal_start_failures();
     _test_factory_reset_recovery_order();

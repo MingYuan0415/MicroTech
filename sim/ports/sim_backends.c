@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "app_manager.h"
 #include "imu_service.h"
 #include "power_service.h"
 
@@ -62,6 +63,20 @@ void sim_backends_set_power(uint16_t voltage_mv, int8_t percent,
     atomic_store(&s_power_percent, percent);
     atomic_store(&s_power_charging, charging);
     atomic_store(&s_power_vbus, vbus);
+
+    /* The real firmware forwards the first power_service sample after boot and
+     * every later snapshot. The simulator's agent setter is the equivalent
+     * event source; forward it immediately so a scenario does not have to wait
+     * for the five-second telemetry poll. */
+    const app_manager_charging_info_t info =
+    {
+        .battery_voltage_mv = voltage_mv,
+        .battery_percent = percent,
+        .is_charging = charging,
+        .is_vbus_connected = vbus,
+        .valid = true,
+    };
+    (void)app_manager_charging_update(&info);
 }
 
 /* --------------------------------------------------------------- IMU */

@@ -1,0 +1,108 @@
+{
+  "name": "charging-overlay",
+  "timeout_seconds": 30,
+  "checks": {
+    "overlay_visible": {
+      "description": "A charging snapshot shows the system charging surface."
+    }
+  },
+  "check_coverage": [
+    "overlay_visible"
+  ],
+  "failure_evidence": {
+    "screenshot": true,
+    "tree": true
+  },
+  "steps": [
+    {
+      "cmd": "set_time",
+      "epoch": 1775000000
+    },
+    {
+      "cmd": "set_power",
+      "voltage": 4020,
+      "pct": 42,
+      "charging": true,
+      "vbus": true
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 2
+    },
+    {
+      "cmd": "wait_text",
+      "text": "充电中",
+      "timeout_ms": 3000,
+      "check": "overlay_visible",
+      "include_layers": true
+    },
+    {
+      "cmd": "tree_assert",
+      "contains": {
+        "type": "lv_label",
+        "text": "充电中"
+      },
+      "params": {
+        "include_layers": true
+      }
+    },
+    {
+      "cmd": "screenshot",
+      "name": "charging_overlay.png"
+    },
+    {
+      "cmd": "set_power",
+      "voltage": 4020,
+      "charging": true
+    },
+    {
+      "cmd": "step",
+      "ms": 330
+    },
+    {
+      "cmd": "wait_text",
+      "text": "--",
+      "timeout_ms": 3000,
+      "include_layers": true
+    },
+    {
+      "cmd": "set_power",
+      "voltage": 4020,
+      "pct": 42,
+      "charging": true
+    },
+    {
+      "cmd": "step",
+      "ms": 330
+    },
+    {
+      "cmd": "key",
+      "button": "power",
+      "action": "press"
+    },
+    {
+      "cmd": "key",
+      "button": "power",
+      "action": "release"
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 2
+    },
+    {
+      "cmd": "wait_tree",
+      "absent": {
+        "text": "充电中"
+      },
+      "timeout_ms": 3000,
+      "include_layers": true
+    },
+    {
+      "cmd": "pm",
+      "get": true,
+      "pm_state": 0
+    }
+  ]
+}

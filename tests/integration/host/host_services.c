@@ -36,6 +36,8 @@ static bool s_standby_supported = true;
 static atomic_bool s_power_available;
 static power_service_snapshot_t s_power_snapshot;
 static bool s_power_snapshot_valid;
+static bool s_screen_resumed;
+static unsigned s_screen_resume_failures;
 static atomic_bool s_time_available;
 static atomic_bool s_imu_available;
 static atomic_bool s_audio_available;
@@ -92,6 +94,8 @@ void host_runtime_reset(void)
     s_standby_supported = true;
     atomic_store(&s_power_available, true);
     s_power_snapshot_valid = false;
+    s_screen_resumed = false;
+    s_screen_resume_failures = 0U;
     atomic_store(&s_time_available, true);
     atomic_store(&s_imu_available, true);
     pthread_mutex_lock(&s_audio_mutex);
@@ -1036,6 +1040,37 @@ esp_err_t app_manager_screen_set_brightness_temp(uint8_t brightness)
 uint8_t app_manager_screen_get_brightness(void)
 {
     return s_brightness;
+}
+
+esp_err_t app_manager_screen_resume(void)
+{
+    if (s_screen_resume_failures > 0U)
+    {
+        s_screen_resume_failures--;
+        return ESP_ERR_NO_MEM;
+    }
+    s_screen_resumed = true;
+    return ESP_OK;
+}
+
+bool app_manager_screen_is_suspended(void)
+{
+    return !s_screen_resumed;
+}
+
+bool host_screen_is_resumed(void)
+{
+    return s_screen_resumed;
+}
+
+void host_power_reset_screen(void)
+{
+    s_screen_resumed = false;
+}
+
+void host_power_fail_screen_resume(unsigned count)
+{
+    s_screen_resume_failures = count;
 }
 
 esp_err_t app_manager_pm_request_screen_off(void)

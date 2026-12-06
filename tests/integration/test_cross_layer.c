@@ -28,6 +28,7 @@
 #include "weather_service.h"
 #include "app_image_ids.h"
 #include "app_ui.h"
+#include "app_manager_charging.h"
 #include "esp_timer.h"
 #include "timer_service.h"
 #include <assert.h>
@@ -2479,6 +2480,194 @@ static void _test_latest_power_backpressure(void)
      * delivery must reflect the final (99%) publish. */
     host_power_set_snapshot(&snapshot);
     assert(_wait_for_text_with_timers("99%"));
+}
+
+static esp_err_t _charging_init_on_ui(void *arg)
+{
+    (void)arg;
+    return app_manager_charging_init();
+}
+
+static esp_err_t _charging_deinit_on_ui(void *arg)
+{
+    (void)arg;
+    return app_manager_charging_deinit();
+}
+
+static esp_err_t _charging_suspend_on_ui(void *arg)
+{
+    (void)arg;
+    app_manager_charging_screen_suspend();
+    return ESP_OK;
+}
+
+static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
+{
+    assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
+    assert(app_manager_ui_call(_charging_init_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    /* Idempotent: a second init is rejected. */
+    assert(app_manager_ui_call(_charging_init_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_ERR_INVALID_STATE);
+
+    /* The first valid snapshot after init is already a charging rising edge;
+     * this is also the boot-already-charging case. */
+    app_manager_charging_info_t charging =
+    {
+        .battery_voltage_mv = 4020,
+        .battery_percent = 42,
+        .is_charging = true,
+        .is_vbus_connected = true,
+        .valid = true,
+    };
+
+    /* A failed screen-resume must leave the session latched and retry on the
+     * next charging snapshot instead of silently showing on a dark panel. */
+    host_power_reset_screen();
+    host_power_fail_screen_resume(1U);
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+    assert(!host_screen_is_resumed());
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(_ui_has_text("充电中"));
+    assert(host_screen_is_resumed());
+
+    /* Fast unplug/replug while the surface is visible must not leave the old
+     * percentage behind when the queued dismiss is superseded by the new
+     * rising edge. */
+    app_manager_mailbox_host_timer_pause(true);
+    charging.battery_percent = 66;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.battery_percent = 77;
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_pause(false);
+    app_manager_mailbox_host_timer_step();
+    assert(_wait_for_text_with_timers("77%"));
+    assert(_ui_has_text("充电中"));
+
+    /* A visible surface refreshes its percentage without being rebuilt. */
+    charging.battery_percent = 55;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("55%"));
+
+    /* An invalid sample is fail-static: the last valid surface stays visible. */
+    charging.valid = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_ui_has_text("55%"));
+    charging.valid = true;
+
+    /* Unknown percentage is shown as unavailable, never as a false 0%. */
+    charging.battery_percent = -1;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("--"));
+
+    /* A touch press dismisses synchronously and resets the touched indev. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 224));
+    (void)_touch(TOUCH_ACTION_RELEASE, 184, 224);
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            _ui_has_text("充电中"); ++attempt)
+    {
+        _sleep_one_ms();
+    }
+    assert(!_ui_has_text("充电中"));
+
+    /* The session latch holds: a repeated charging snapshot does not re-show. */
+    charging.battery_percent = 42;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+
+    /* Unplugging resets the latch; the next rising edge shows again. */
+    charging.is_charging = false;
+    charging.is_vbus_connected = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = true;
+    charging.is_vbus_connected = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(_ui_has_text("充电中"));
+
+    /* A complete physical key sequence is consumed: DOWN dismisses, and the
+     * trailing UP and CLICK must not reach the PM policy. */
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_DOWN));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_UP));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_CLICK));
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            _ui_has_text("充电中"); ++attempt)
+    {
+        _sleep_one_ms();
+    }
+    assert(!_ui_has_text("充电中"));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_HOME,
+                                            APP_MANAGER_KEY_EVENT_DOWN));
+
+    /* A long press owns DOWN/LONG_PRESS/UP and must release its key latch so
+     * the next HOME sequence is not swallowed. */
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_DOWN));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_LONG_PRESS));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                           APP_MANAGER_KEY_EVENT_UP));
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            _ui_has_text("充电中"); ++attempt)
+    {
+        _sleep_one_ms();
+    }
+    assert(!_ui_has_text("充电中"));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_HOME,
+                                            APP_MANAGER_KEY_EVENT_DOWN));
+
+    /* A queued show must be cancelled if charging ends before the UI worker
+     * drains the mailbox. */
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_pause(true);
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_pause(false);
+    app_manager_mailbox_host_timer_step();
+    assert(!_ui_has_text("充电中"));
+
+    /* Screen suspend hides a visible surface without clearing the session
+     * latch, and the first wake key is not swallowed. */
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(app_manager_ui_call(_charging_suspend_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
+                                            APP_MANAGER_KEY_EVENT_DOWN));
+
+    /* Deinit tears down a visible surface on the UI worker. */
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    /* The session was already shown, so explicitly unplug/replug to get a new
+     * visible session before deinit. */
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(app_manager_ui_call(_charging_deinit_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+    /* Deinit is idempotent. */
+    assert(app_manager_ui_call(_charging_deinit_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
 }
 
 static esp_err_t _publish_status_and_exit_setup_on_ui(void *arg)
@@ -6170,6 +6359,7 @@ int main(void)
     _test_weather_page_screen_lifecycles();
     _test_home_resume_before_first_draw();
     _test_latest_power_backpressure();
+    _test_charging_overlay_lifecycle();
     _test_latest_wifi_backpressure_and_reopen();
     _test_optional_services_unavailable();
     _test_music_page_screen_lifecycles();
@@ -6214,6 +6404,7 @@ int main(void)
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     _test_home_resume_before_first_draw();
     _test_latest_power_backpressure();
+    _test_charging_overlay_lifecycle();
     _test_screen_pause_finishes_transition();
     _test_fifo_navigation_finishes_snapshot_transition();
     _test_home_screen_lifecycle();

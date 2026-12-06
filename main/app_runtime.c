@@ -81,6 +81,7 @@ typedef struct app_runtime_ownership
     bool sd_attempted;
     bool connectivity_owned;
     event_bus_sub_handle_t connectivity_subscription;
+    event_bus_sub_handle_t power_subscription;
     event_bus_sub_handle_t time_subscription;
     bool device_link_attempted;
     app_manager_ui_dispatch_fn ui_dispatch;
@@ -201,6 +202,40 @@ static void _app_runtime_time_event(
     if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
     {
         LOG_W("music time update failed: %s", esp_err_to_name(result));
+    }
+}
+
+static void _app_runtime_power_event(
+    event_bus_msg_id_t msg_id, uint32_t sub_type,
+    const void *payload, size_t payload_size, void *user_data)
+{
+    (void)user_data;
+    if (msg_id != POWER_SERVICE_MSG ||
+            sub_type != POWER_SERVICE_MSG_SUB_TYPE_SNAPSHOT_UPDATE ||
+            payload == NULL || payload_size != sizeof(power_service_snapshot_t))
+    {
+        return;
+    }
+
+    power_service_snapshot_t snapshot;
+    memcpy(&snapshot, payload, sizeof(snapshot));
+    if (!snapshot.valid)
+    {
+        return;
+    }
+    const app_manager_charging_info_t info =
+    {
+        .battery_voltage_mv = snapshot.info.battery_voltage_mv,
+        .battery_percent = snapshot.info.battery_percent,
+        .is_charging = snapshot.info.is_charging,
+        .is_vbus_connected = snapshot.info.is_vbus_connected,
+        .valid = true,
+    };
+    const esp_err_t result = app_manager_charging_update(&info);
+    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE &&
+            result != ESP_ERR_NO_MEM)
+    {
+        LOG_W("charging update failed: %s", esp_err_to_name(result));
     }
 }
 
@@ -417,6 +452,8 @@ static bool _app_runtime_has_owned_resources(void)
                  s_ownership.connectivity_owned ||
                  s_ownership.connectivity_subscription !=
                  EVENT_BUS_SUB_HANDLE_INVALID ||
+                 s_ownership.power_subscription !=
+                 EVENT_BUS_SUB_HANDLE_INVALID ||
                  s_ownership.device_link_attempted;
     return owned;
 }
@@ -622,6 +659,19 @@ static esp_err_t _app_runtime_stop_active_services(void)
 static esp_err_t _app_runtime_stop_app_services(void)
 {
     esp_err_t result = ESP_OK;
+    /* Stop power snapshots before App Manager tears down the charging surface;
+     * an in-flight publisher callback must not enqueue UI work into a
+     * deinitializing manager. */
+    if (s_ownership.power_subscription != EVENT_BUS_SUB_HANDLE_INVALID)
+    {
+        result = event_bus_unsubscribe_sync(s_ownership.power_subscription,
+                                            1000U);
+        if (result != ESP_OK && result != ESP_ERR_NOT_FOUND)
+        {
+            return result;
+        }
+        s_ownership.power_subscription = EVENT_BUS_SUB_HANDLE_INVALID;
+    }
     if (s_ownership.wake_requester_registered)
     {
         result = _app_runtime_unregister_wake_requester();
@@ -1163,7 +1213,6 @@ static esp_err_t _app_runtime_start_app_services(
     {
         return result;
     }
-
     if ((context->capabilities & BSP_CAPABILITY_IMU) != 0)
     {
         s_runtime_imu = bsp_hal_get_imu();
@@ -1519,6 +1568,47 @@ static esp_err_t _app_runtime_start_deferred_wifi(void)
     return ESP_OK;
 }
 
+static esp_err_t _app_runtime_start_charging_bridge(void)
+{
+    event_bus_sub_handle_t handle = EVENT_BUS_SUB_HANDLE_INVALID;
+    const esp_err_t subscribe_result = event_bus_subscribe(
+                                           POWER_SERVICE_MSG,
+                                           POWER_SERVICE_MSG_SUB_TYPE_SNAPSHOT_UPDATE,
+                                           _app_runtime_power_event, NULL,
+                                           EVENT_BUS_DISPATCH_PUBLISHER, &handle);
+    if (subscribe_result != ESP_OK)
+    {
+        LOG_W("charging bridge unavailable: %s",
+              esp_err_to_name(subscribe_result));
+        return ESP_OK;
+    }
+    s_ownership.power_subscription = handle;
+
+    /* The power worker takes its first sample asynchronously. Read the cache
+     * once after subscribing so a device already charging at boot is visible
+     * even if that sample completed before the subscription. */
+    power_service_snapshot_t snapshot;
+    if (power_service_get_snapshot(&snapshot) == ESP_OK && snapshot.valid)
+    {
+        const app_manager_charging_info_t info =
+        {
+            .battery_voltage_mv = snapshot.info.battery_voltage_mv,
+            .battery_percent = snapshot.info.battery_percent,
+            .is_charging = snapshot.info.is_charging,
+            .is_vbus_connected = snapshot.info.is_vbus_connected,
+            .valid = true,
+        };
+        const esp_err_t update_result = app_manager_charging_update(&info);
+        if (update_result != ESP_OK &&
+                update_result != ESP_ERR_INVALID_STATE)
+        {
+            LOG_W("charging initial snapshot failed: %s",
+                  esp_err_to_name(update_result));
+        }
+    }
+    return ESP_OK;
+}
+
 static esp_err_t _app_runtime_start_initial_app(
     const app_product_config_t *product)
 {
@@ -1659,6 +1749,11 @@ esp_err_t app_runtime_start(void)
     }
 
     result = app_manager_startup_commit();
+    if (result != ESP_OK)
+    {
+        goto failed;
+    }
+    result = _app_runtime_start_charging_bridge();
     if (result != ESP_OK)
     {
         goto failed;

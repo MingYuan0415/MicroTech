@@ -69,6 +69,7 @@ add_executable(test_cross_layer
     "${APP_CORE}/src/app_manager_presentation.c"
     "${APP_CORE}/src/app_manager_task_switcher.c"
     "${APP_CORE}/src/app_manager_control_center.c"
+    "${APP_CORE}/src/app_manager_charging.c"
     "${APP_THEME}/src/app_theme.c"
     "${MIDDLEWARE}/event_bus/src/event_bus.c"
     "${MIDDLEWARE}/event_bus/src/event_bus_core.c"

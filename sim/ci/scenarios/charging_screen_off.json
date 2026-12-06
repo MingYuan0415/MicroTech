@@ -1,0 +1,97 @@
+{
+  "name": "charging-screen-off",
+  "timeout_seconds": 45,
+  "checks": {
+    "overlay_visible": {
+      "description": "A charging snapshot wakes the panel and shows the system charging surface."
+    }
+  },
+  "check_coverage": [
+    "overlay_visible"
+  ],
+  "failure_evidence": {
+    "screenshot": true,
+    "tree": true
+  },
+  "steps": [
+    {
+      "cmd": "set_time",
+      "epoch": 1775000000
+    },
+    {
+      "cmd": "pm",
+      "get": true,
+      "pm_state": 0
+    },
+    {
+      "cmd": "key",
+      "button": "power",
+      "action": "click"
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 5
+    },
+    {
+      "cmd": "pm",
+      "get": true,
+      "pm_state": 2
+    },
+    {
+      "cmd": "set_power",
+      "voltage": 4020,
+      "pct": 42,
+      "charging": true
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 10
+    },
+    {
+      "cmd": "pm",
+      "get": true,
+      "pm_state": 0
+    },
+    {
+      "cmd": "wait_text",
+      "text": "充电中",
+      "timeout_ms": 3000,
+      "check": "overlay_visible",
+      "include_layers": true
+    },
+    {
+      "cmd": "screenshot",
+      "name": "charging_screen_off.png"
+    },
+    {
+      "cmd": "key",
+      "button": "power",
+      "action": "press"
+    },
+    {
+      "cmd": "key",
+      "button": "power",
+      "action": "release"
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 2
+    },
+    {
+      "cmd": "wait_tree",
+      "absent": {
+        "text": "充电中"
+      },
+      "timeout_ms": 3000,
+      "include_layers": true
+    },
+    {
+      "cmd": "pm",
+      "get": true,
+      "pm_state": 0
+    }
+  ]
+}
