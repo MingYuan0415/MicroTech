@@ -94,6 +94,7 @@ struct lv_obj_t
     int32_t pad_top;
     int32_t pad_bottom;
     int32_t pad_row;
+    int32_t pad_column;
     int32_t min_height;
     int32_t max_height;
     int32_t scroll_x;
@@ -1900,6 +1901,29 @@ lv_obj_t *lv_obj_get_parent(const lv_obj_t *object)
     return lv_obj_is_valid(object) ? object->parent : NULL;
 }
 
+void lv_obj_set_parent(lv_obj_t *object, lv_obj_t *parent)
+{
+    if (!lv_obj_is_valid(object) || !lv_obj_is_valid(parent) ||
+            object == parent)
+    {
+        return;
+    }
+    object->parent = parent;
+    object->z_order = ++s_z_order;
+}
+
+int32_t lv_obj_get_style_width(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return object == NULL || !object->live ? 0 : object->width;
+}
+
+int32_t lv_obj_get_style_pad_column(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return object == NULL || !object->live ? 0 : object->pad_column;
+}
+
 lv_display_t *lv_obj_get_display(const lv_obj_t *object)
 {
     return lv_obj_is_valid(object) ? &s_display : NULL;
@@ -2427,6 +2451,15 @@ void lv_obj_set_flex_grow(lv_obj_t *object, int grow)
     }
     object->flex_grow = grow <= 0 ? 0U :
                         (grow > UINT8_MAX ? UINT8_MAX : (uint8_t)grow);
+}
+
+void lv_obj_set_style_pad_column(lv_obj_t *object, int32_t pad, int selector)
+{
+    (void)selector;
+    if (object != NULL && object->live)
+    {
+        object->pad_column = pad;
+    }
 }
 
 void lv_obj_set_style_pad_all(lv_obj_t *object, int32_t pad, int selector)

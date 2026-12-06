@@ -604,6 +604,8 @@ bool lv_obj_has_state(const lv_obj_t *object, lv_state_t state);
 bool lv_obj_is_valid(const lv_obj_t *object);
 /** @brief Return a fake object's parent. */
 lv_obj_t *lv_obj_get_parent(const lv_obj_t *object);
+/** @brief Reparent a fake object, moving it to the top of the new siblings. */
+void lv_obj_set_parent(lv_obj_t *object, lv_obj_t *parent);
 /** @brief Return a fake object's display. */
 lv_display_t *lv_obj_get_display(const lv_obj_t *object);
 /** @brief Return a child in fake display stacking order. */
@@ -632,6 +634,10 @@ void lv_obj_set_width(lv_obj_t *object, int32_t width);
 void lv_obj_set_height(lv_obj_t *object, int32_t height);
 /** @brief Return a fake object's width. */
 int32_t lv_obj_get_width(const lv_obj_t *object);
+/** @brief Return a fake object's width style value. */
+int32_t lv_obj_get_style_width(const lv_obj_t *object, lv_part_t part);
+/** @brief Return a fake object's column gap style value. */
+int32_t lv_obj_get_style_pad_column(const lv_obj_t *object, lv_part_t part);
 /** @brief Return a fake object's content width (its width). */
 int32_t lv_obj_get_content_width(const lv_obj_t *object);
 /** @brief Coarse glyph advance: nine pixels per glyph, as lv_text_get_size. */
@@ -980,7 +986,8 @@ HOST_LV_NOOP_3(lv_obj_set_style_border_side, lv_obj_t *, int, int)
 void lv_obj_set_style_pad_all(lv_obj_t *object, int32_t pad, int selector);
 void lv_obj_set_style_pad_bottom(lv_obj_t *object, int32_t pad,
                                  int selector);
-HOST_LV_NOOP_3(lv_obj_set_style_pad_column, lv_obj_t *, int32_t, int)
+void lv_obj_set_style_pad_column(lv_obj_t *object, int32_t pad,
+                                 int selector);
 HOST_LV_NOOP_3(lv_obj_set_style_pad_gap, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_pad_left, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_pad_right, lv_obj_t *, int32_t, int)
