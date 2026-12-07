@@ -23,12 +23,15 @@ ESP32-C6 over ESP-Hosted SDIO, with the co-processor firmware in
 | `layers/app_manager/` | App registration, lifecycle, UI mailbox, theme, and display power adaptation |
 | `layers/apps/` | Built-in LVGL applications such as Home, Menu, Settings, and Setup |
 | `products/` | Product manifests that bind a board, design target and selected App set |
+| `contracts/device_link/` | BLE Device Link protocol contract, vectors, and checker |
+| `firmware/c6-cp/` | ESP32-C6 co-processor image for the P4 board |
 | `sim/` | Standalone CMake host LVGL simulator (not part of the root IDF build) |
 | `tests/` | Cross-layer host tests |
 
-The four directories under `layers/` are independent Git submodules. Publish
-layer changes in the owning repository, then pin its SHA in the parent integration
-commit. `managed_components/` is managed by ESP-IDF and is read-only.
+The four directories under `layers/` and `contracts/device_link` are independent
+Git submodules. Publish changes in the owning repository, then pin its SHA in the
+parent integration commit. `managed_components/` is managed by ESP-IDF and is
+read-only.
 
 ## Requirements
 
@@ -36,9 +39,9 @@ commit. `managed_components/` is managed by ESP-IDF and is read-only.
   (16 MB flash, 32 MB HEX PSRAM)
 - CMake 3.22+, Ninja, and a host compiler supporting C11/Pthreads (needed by the
   host tests and `sim/`)
-- The host simulator additionally needs `libsdl2-dev` and
-  `libcurl4-openssl-dev`; do **not** install the distribution `libfreetype-dev`
-  to link `sim` (in-tree FreeType 2.14.3)
+- The host simulator additionally needs `libsdl2-dev`, `libcurl4-openssl-dev`,
+  and the `libsndfile1` runtime; do **not** install the distribution
+  `libfreetype-dev` to link `sim` (in-tree FreeType 2.14.3)
 
 Initialize the submodules after the first checkout:
 
@@ -69,11 +72,29 @@ companions `sdkconfig.defaults.esp32s3` / `sdkconfig.defaults.esp32p4`
 after changing cache, DMA reservation, or resources, and check display, touch,
 screen-off, and (on ESP32-S3) standby/wake behavior on hardware.
 
+## Resources
+
+Image sources are `layers/apps/*/assets/*.svg` (the only committed form,
+rasterized at build time); fonts live in
+`layers/app_manager/app_theme/assets/`. `main` aggregates both into the `res`
+partition. Install the build dependencies first (SVG rasterization and RGB565A8
+conversion):
+
+```sh
+python -m pip install -r requirements-asset-pipeline.txt
+```
+
 ## Host tests
 
 Run the CMake/CTest suites selected by the impact surface in
-[`doc/verification.md`](doc/verification.md). Configuration, resources, and
-simulator Python tests share one entry point:
+[`doc/verification.md`](doc/verification.md):
+
+```sh
+python3 tools/agent/mt.py test <suite>
+```
+
+Configuration, resource, simulator, and contract Python tests share one entry
+point:
 
 ```sh
 python3 tests/run_python_tests.py configuration resources
@@ -97,12 +118,6 @@ python3 tests/run_python_tests.py contracts
   configured). Fetching, caching, location, and session refresh are owned by the
   background `weather_service`; see
   [`layers/middleware/README.md`](layers/middleware/README.md) for details.
-  Install the dependencies before building image resources (SVG rasterization and
-  RGB565A8 conversion):
-  `python -m pip install -r requirements-weather-assets.txt`. Image sources are
-  `layers/apps/*/assets/*.svg` (the only committed form, rasterized at build
-  time) and fonts live in `layers/app_manager/app_theme/assets/`; `main`
-  aggregates them into the `res` partition.
 - **Device Link**: the BLE contract takes the `device-link/v1` freeze candidate
   in [`contracts/device_link`](contracts/device_link/) as its normative source;
   the submodule validates protocol semantics, and the implementation boundary is
@@ -112,12 +127,10 @@ python3 tests/run_python_tests.py contracts
   level calibration, internal `/data`, and BLE bonds/CCCDs; only after everything
   converges does it clear the marker and resume advertising. The external SD card
   and recordings are unaffected.
-- **File and recording storage**: a normal mount never formats; when file service
-  initialization fails, the runtime releases the partial allocations and degrades
-  gracefully, and only cleans up ownership of services it actually obtained.
-  Stopping and restarting do not depend on deinitializing a failed instance.
-  Browsing, explicit maintenance, and recording usage-right contracts are
-  documented in the respective middleware component docs.
+- **File and recording storage**: a normal mount never formats, and file service
+  initialization failure degrades gracefully. Browsing, explicit maintenance,
+  and recording usage-right contracts are documented in the respective
+  middleware component docs.
 - **LVGL host simulator**: page debugging, JSON-RPC Agent driving, and control-tree
   regression; see [`sim/README.md`](sim/README.md).
 

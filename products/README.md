@@ -7,8 +7,9 @@ firmware image. The root `CMakeLists.txt` resolves the board first, then the
 product, then expands `layers/apps/app_catalog.cmake` into sources, include
 directories, firmware service requirements and App resource manifests. App
 capabilities are validated against the selected board and product service
-set. Host harnesses such as the simulator and integration suite reuse the
-same App sources and resource selection but keep their own service fakes.
+set. Host harnesses such as the simulator and integration suite reuse the same App
+sources; the simulator also reuses the resource selection, and each harness
+keeps its own service fakes.
 
 | Product | Board | Purpose |
 | --- | --- | --- |
@@ -18,7 +19,8 @@ same App sources and resource selection but keep their own service fakes.
 
 Each `product.cmake` declares `MT_PRODUCT_ID`, `MT_PRODUCT_BOARD`,
 `MT_PRODUCT_DESIGN_TARGET`, `MT_PRODUCT_SERVICE_CAPABILITIES`, the product
-radio policy fields, `MT_PRODUCT_APPS` and `MT_PRODUCT_REQUIRED_APPS`. The
+radio policy fields, `MT_PRODUCT_APPS`, `MT_PRODUCT_REQUIRED_APPS`, and
+`MT_PRODUCT_FIRMWARE_REQUIRES`. The
 resolver inherits panel, platform, system-PM and hosted-radio facts from the
 selected board manifest and emits them into the generated product profile;
 products never duplicate those facts. Products may add service capabilities
@@ -35,7 +37,7 @@ idf.py -DMT_PRODUCT=p4_reference build
 
 The product is part of the build identity: changing the App set changes the
 compiled sources and the packaged `res` partition. Run the product/catalog
-configuration tests after any change:
+configuration tests after any product or catalog change:
 
 ```sh
 python3 tests/run_python_tests.py configuration resources

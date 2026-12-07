@@ -48,7 +48,8 @@ subject under review, not a design standard.
 
 ## Creating a Style Variant
 
-1. Start from `neutral.json` (not `dark_sparse.json`).
+1. Start from `neutral.json` (not `dark_sparse.json`) and set `fallback` to
+   `false`; only `neutral` may set it true.
 2. Change at least three style axes; a palette-only edit is not a new style.
 3. Keep existing role names; add a role only if the schema and validator are
    updated in the same change.

@@ -49,8 +49,8 @@ Raw color values may appear only in
 `app_ui_theme.h` keeps historical names (`RAIN`=AZURE, `SUN`=AMBER,
 `WARNING`=CORAL, and so on). `APP_UI_COLOR_WARNING` is therefore the historical
 danger alias, not the semantic warning role; use `APP_UI_COLOR_SUN` for the
-amber warning role and document the mapping when a profile declares it. The old
-`WARNING_BG` is removed: warning banners are now an accent tint (see below).
+amber warning role and document the mapping when a profile declares it. Warning
+banners use an accent tint, not a background token (see below).
 
 ## Usage Rules
 

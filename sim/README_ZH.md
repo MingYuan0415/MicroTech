@@ -17,7 +17,7 @@ sudo apt install build-essential cmake ninja-build python3 python3-pip \
 # 资源与审查依赖（Pillow/PyMuPDF/pypng/lz4）建议装入 IDF 虚拟环境（系统 python3
 # 可能没有 pip 与这些包）：
 source ~/esp/esp-idf/export.sh
-python -m pip install -r requirements-weather-assets.txt
+python -m pip install -r requirements-asset-pipeline.txt
 ```
 
 `managed_components/lvgl__lvgl`、`espressif__cjson`、`espressif__freetype`、
@@ -51,15 +51,14 @@ cmake --build build/sim-p4
 cmake -S sim -B build/sim-minimal -G Ninja -DSIM_PRODUCT=minimal
 ```
 
-强制构建门禁用一条命令覆盖全部受支持配置：
+规范的多产品构建命令为：
 
 ```sh
 python3 tools/agent/mt.py build sim
 ```
 
-该命令在 `build/sim-gate/` 下构建规范产品：`s3_reference`（fake 与真实音乐）、
-`p4_reference`（fake 音乐）和 `minimal`（fake 音乐）；任一配置失败即返回失败。
-成功时写入 `build/sim-gate/build-context.json`，记录每个配置的 product、panel
+何时必须执行见 [`doc/verification.md`](../doc/verification.md)。成功时写入
+`build/sim-gate/build-context.json`，记录每个配置的 product、panel
 和二进制 SHA-256。`mt.py sim` 和 `mt.py ui` 各自只构建所选产品，在构建锁内把
 清单写在产物旁边。每次运行将该清单复制到证据目录。`--no-build` 核对产品、
 二进制与配置哈希，不会改写构建来源。若现有清单为旧版本，去掉 `--no-build`
@@ -88,11 +87,10 @@ python3 sim/dev.py
 `build/sim/instances/<port>/` 下的状态。可用 `SIM_AGENT_PORT=N` 请求固定端口；驱动自动分配的会话时，
 将该端口传给 `simctl.py` 的 `--port N`。无图形显示环境时启动自动转无头驻留。
 CI 回归与审查快照使用 `sh sim/ci/run_ci.sh [--scenario NAME]... [--log-dir DIR] [--no-build] [--jobs N] [--keep-going]`。开发会话使用不同端口和实例状态；每次 CI 执行也分配
-独立端口及 NVS/SD/数据/截图目录。`--no-build` 复用已验证的 `build/sim`；`--jobs N`
-最多并行 N 条场景；`--keep-going` 在只读断言失败后继续诊断，遇到下一个有副作用的步骤前停止。默认仍为串行、遇错停止；使用
-`--jobs` 时失败后不会再启动排队中的场景，但已运行的场景会完成。页面审查默认分配独立端口和运行目录；
+独立端口及 NVS/SD/数据/截图目录。`--no-build`、`--jobs` 与 `--keep-going`
+的语义见「回归」一节。页面审查默认分配独立端口和运行目录；
 仅在使用 `--no-launch` 有意连接现有会话，或需要固定端点时才显式传入 `--port`；可用
-`mt.py ui --pages ... --state NAME --no-build` 做定向调试，完整页面审查仍是验收必需。联网会话使用宿主机真实 HTTP/HTTPS；
+`mt.py ui --pages ... --state NAME --no-build` 只针对单个状态调试。联网会话使用宿主机真实 HTTP/HTTPS；
 离线无头会话使用 CI 时钟，不会发起天气请求。运行期间持有构建目录锁，防止采集过程中切换产品。
 
 开发入口同时记录会话启动时的 `DISPLAY`、`WAYLAND_DISPLAY`、`XDG_RUNTIME_DIR` 和
@@ -179,8 +177,8 @@ Agent 协议（TCP JSON-RPC，默认 `127.0.0.1:5002`）见
 
 **sim 不覆盖的边界**（需上板验证，宿主测试不替代）：BLE 射频/配对/GATT、
 Wi-Fi 扫描与关联/RSSI、真实音频 I2S 链路、`system_pm` 待机/深睡、SD FAT 格式化
-与挂载失败语义、RTC 闹钟、DMA/QSPI 时序、factory reset 的实际重启。CI 的
-SD 容量为固定值（见下），不代表真机 `statvfs`。
+与挂载失败语义、RTC 闹钟、DMA/QSPI 时序、factory reset 的实际重启。CI 上报
+固定的 8 GiB SD 容量（6 GiB 可用），不代表真机 `statvfs`。
 
 ## Real 音乐后端（可选）
 
@@ -197,8 +195,8 @@ SDL_VIDEODRIVER=dummy ./build/sim-real/microtech_sim --headless \
 ```
 
 该后端编译真实的 `music_service.c`、`music_catalog.c` 与 `music_auth.c`，包含真实 QQ/微信
-HTTPS 流程；仅将设备 stream 实现替换为 `sim/ports/sim_music_stream.c`：
-适配器用 libcurl 下载真实 CDN URL，用宿主 `libsndfile.so.1`（`dlopen`）
+HTTPS 流程；设备流实现替换为 `sim/ports/sim_music_stream.c`，JPEG 封面解码器替换为
+`sim/ports/sim_jpeg_dec.c`（stb_image）；适配器用 libcurl 下载真实 CDN URL，用宿主 `libsndfile.so.1`（`dlopen`）
 解码真实 MP3/FLAC，再把 PCM 写入模拟器的 fake audio service。不模拟
 扬声器、I2S、ES8311 或 PA。
 
@@ -224,7 +222,7 @@ QQ 二维码 → 已扫码 → 登录成功 → 侧边栏，全程不需要手�
   直接给 `LV_USE_STDLIB_MALLOC/STRING/SPRINTF = LV_STDLIB_CLIB`，否则 FreeType
   大块分配落在 35 KB TLSF 池上失败（表现为 `FT_New_Face error(0x40)`）。
 - `LV_FREETYPE_USE_LVGL_PORT=1` 时须像 `espressif__esp_lvgl_adapter`
-  （CMakeLists:363-386）一样从 freetype 库剔除 `ftsystem.c` 并编入 LVGL 的
+  （见其 `CMakeLists.txt`）一样从 freetype 库剔除 `ftsystem.c` 并编入 LVGL 的
   `lv_ftsystem.c`，否则 `FT_New_Face` 走宿主 `fopen("F:font.ttf")` 失败。
 - `lv_init()`（9.5）内部已调用 `lv_freetype_init`，shim 不得重复 init。
 - LVGL worker 必须经 sim 的 `xTaskCreatePinnedToCore("lvgl", ...)` 创建：
@@ -297,8 +295,12 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 `sim.hit_test {x,y}`（最上层触摸目标）、`sim.query_geometry {x,y}` 或
 `{layer,path}`（坐标、内容区、点击区、滚动和溢出状态）、`sim.touch {action,x,y}`、
 `sim.key {button,action}`
-（press/release/click）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`、
-`sim.set_time {epoch}`、`sim.set_power {voltage?,pct?,charging,vbus}`（voltage/pct 可各自省略；缺 pct 走电压回退显示）、
+（press/release/click）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
+（已注册 App 列表，另含 `active_page`、`page_stack_valid`、
+`page_stack_transitioning`、`page_stack_stable` 和完整的保留 `music_pages` 栈；
+普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤
+门控阻塞 RPC；仅当快照有效且无 transition/recovery 时 `page_stack_stable` 为真）、
+`sim.set_time {epoch,trust_time?}`（总返回 `time_quality`；`trust_time:true` 还会把 app 时钟标记为手动可信，缺省只改确定性测试时间）、`sim.set_power {voltage?,pct?,charging,vbus}`（voltage/pct 至少给一个；缺 pct 走电压回退显示）、
 `sim.set_wifi {state}`（connected/disconnected）、`sim.set_imu {pitch,roll}`（度）、
 `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 （灌 sim_http 脚本表；`retry_after_seconds` 非零时按上限内的值发出 `Retry-After`；
@@ -325,7 +327,7 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
 （connectivity_manager 与 wifi_service 状态、扫描缓存快照，以及以
 `attempt_index`/`attempt_total` 上报的回退游标）、`sim.switcher {get?|action?}`（任务切换器可见性/显示/清空）、
  `sim.control_center {get?|action: show|hide}`（控制中心可见性/打开/关闭；顶部下拉手势
- 也可用 `touch`/`drag` 复现）、
+ 也可用 `sim.touch` 的 `down`/`move`/`up` 或 CLI 的 `--swipe` 复现）、
 `sim.set_bluetooth {enabled?,bound?,active?,client_connected?,window_remaining_ms?}`、
 `sim.offer_pairing {token?,passkey?}`、`sim.exit`。客户端：
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
@@ -452,8 +454,7 @@ label 的显示规则直接读 `sim.tree` 的渲染结构（`long_mode`、`lines
 
 页面之间不共享会话：`review_pages.py` 自己拉起 sim 时每个页面用独立进程（独立
 NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`unmounted` 介质结尾
-的页面会被下一个页面继承，快照不再描述它自己的页面——这个污染曾表现为
-`recorder/files/detail` 稳定多出「存储卡或音频不可用」。代价是每页一次冷启动；
+的页面会被下一个页面继承，快照不再描述它自己的页面。代价是每页一次冷启动；
 `--no-launch` 驱动外部 sim 时保持单会话，不做此隔离。该模式还需标识被审查的
 二进制：传入 `--build-context PATH`（可以描述另一个 build），或让匹配的
 `build-context.json` 位于所选 `--build` 目录；也可以从 `--build` 观察运行身份，
@@ -465,29 +466,12 @@ product/target/panel 身份核对。若清单声明了 `config_target`，实时�
 `/tmp` 路径，因为 `sd_storage_service` 的挂载路径缓冲仅 64 字节；截图与 NVS 仍位于
 调用方指定的 `--shots` 目录。正因为会放弃这层隔离，
 它是接入本次未自建会话的唯一方式：agent 端口被占用时直接报错，而不是隐式附着，
-否则第二次审查会悄悄驱动第一次审查正在导航的会话（表现为 `settings/wifi` 的截图
-高度与失败项在多次运行间漂移）。
+否则第二次审查会悄悄驱动第一次审查正在导航的会话。
 
 每个场景独立 sim 进程 + 独立 NVS 目录（resident-app 策略与冷启动一致）。
-场景位于 `sim/ci/scenarios/`（`run_ci.sh` 遍历该目录，无单独清单）：`all_apps.json`
-（每个内置 App 主页面文本断言 + 截图）、`home_shortcuts.json`（主页「常用」快捷面板
-进入「编辑常用」行式选择页：切换 4 个槽位、满额禁用、清空与重新添加）、
-`home_navigation.json`（主页快捷面板/选择页的边缘返回与 HOME 键回根页）、
-`home_timer.json`（倒计时保留在时钟/控制中心，主页不显示计时带）、
-`smoke_pages.json`（导航/手势/多页）、
-`p4_smoke.json`（P4 版型的 home/settings/weather 产品无关冒烟；用
-`SIM_PRODUCT=p4_reference` 运行）、
-`weather_flow.json`（真 weather 管线：
-`sim_http` 脚本层灌入 `sim/ci/fixtures/*.json`，验证 location→current/hourly/
-`daily` 解析与渲染，并打开 forecast 子页）、`pm_lifecycle.json`（息屏/唤醒）、
-`scroll_persistence_pm.json`（长设置页滚动后息屏再唤醒，验证滚动偏移和内容恢复）、
-`scroll_inertia.json`（长文件列表快速拖拽，验证松手后列表继续运动并最终停稳）、
-`recorder_playback_pm.json`（播放中息屏再唤醒：详情页保持「播放中/停止」，且停止后回到
-「播放」；息屏不得终止 recorder_service 的播放）、
-`agent_contract.json`（参数错误、暂停、截图和 ping capability 契约）、
-`acceptance_contract.json`（checks/coverage 与 `wait_*`）和
-`agent_query_contract.json`（`sim.find` / `sim.inspect` / `sim.hit_test` /
-`sim.query_geometry`）。树断言为主门禁。
+场景位于 `sim/ci/scenarios/`；`run_ci.sh` 遍历该目录，目录即唯一清单。覆盖内置
+App、主页快捷方式与导航、计时器、天气、PM/滚动/录音生命周期、Flybirds、音乐、
+充电、控制中心、存储，以及 agent 与验收契约。树断言为主门禁。
 
 `flybirds.json` 的 `flybirds_restart_regression` 动作只通过实时树和触摸闭环得 1 分，随后验证重开 HUD 为 0、第二次零分结算与最高分 1；不设置种子或生产作弊入口。HUD/结算数值限定所属可见容器，隐藏祖先下的数字不参与断言。评分最多推进 360 个 33 ms 帧，每次结算最多等待 120 帧；RPC 错误、提前死亡或超时直接失败。场内触点避开系统左缘返回手势区，短 tap 不额外快进一秒；结算截图等待卡片淡入完成。
 
@@ -522,11 +506,11 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 
 - LVGL worker 独占 `lv_timer_handler`，主线程泵 SDL，Agent 线程只走锁纪律表；
 - 唯一像素路径：flush_cb → `custom_draw_bitmap` → `esp_lcd_panel_draw_bitmap`
-  （sim_bsp blit 进 368×448 RGB565 FB）→ 同步 `lv_display_flush_ready`；
+  （sim_bsp blit 进面板尺寸的 RGB565 FB：S3 为 368×448，P4 为 320×480）→ 同步 `lv_display_flush_ready`；
 - 宿主禁止 `lv_draw_sw_rgb565_swap`（真机 swap 仅服务 QSPI 面板端序）。
 
 ## 目录
 
 `apps/` 入口；`bsp/` 模拟板；`runtime/` 装配；`ports/` shim 与服务 port；
 `agent/` TCP 桥；`ci/` 检查与场景；`cmake/` 资源管线与链接脚本；`tools/`
-simctl/MCP；`stubs/` 平台桩与 CONFIG 镜像。
+simctl、场景运行器与审查工具；`stubs/` 平台桩与 CONFIG 镜像。

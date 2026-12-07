@@ -1,6 +1,6 @@
 ---
 name: codesize
-description: Analyze MicroTech firmware size from ESP-IDF maps, archives and saved build packages. Use to attribute Flash or RAM growth, compare builds, check partition headroom or evaluate a size optimization.
+description: Analyze MicroTech firmware size from ESP-IDF maps, archives and preserved build directories. Use to attribute Flash or RAM growth, compare builds, check partition headroom or evaluate a size optimization.
 ---
 
 # Analyze Firmware Size
@@ -12,7 +12,7 @@ Choose the input that answers the engineering question. Preserve the artifact pa
 | Which libraries or objects reached the final link? | `analyze-current --build-dir <build> --group-by object --show-symbols` |
 | What would be available to the linker? | `analyze-archives --build-dir <build>` |
 | Where did a regression originate? | `compare-builds --before <baseline> --after <candidate> --object-diff --symbol-diff` |
-| How much room does an image have in its slot? | `package-size --path <snapshot>` or `package-size --before <baseline> --after <candidate>` |
+| How much room does an image have in its slot? | `package-size --path <build-dir>` or `package-size --before <baseline> --after <candidate>` |
 
 - For the shipped footprint, distinguish Flash load, internal RAM, external RAM and reserved regions. Use the linked map for attribution. Inspect input sections, discarded sections and unattributed bytes before assigning a saving to an object. Archive totals include members the linker can discard.
 - Identify each target from its own build metadata. For a standalone map without matching metadata, report `unknown` even if the instruction set is recognizable. For archives, use the matching toolchain from the exported ESP-IDF environment.

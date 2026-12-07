@@ -27,8 +27,8 @@ idf.py set-target esp32c6
 idf.py build
 ```
 
-产物为 `build/microtech_c6_cp.bin` 以及 C6 bootloader、分区表。写入覆盖
-`0x0`–`0x400000`，8 MB flash 的上半区不受影响。仍带工厂 CP 镜像的设备一旦写入
+产物为 `build/microtech_c6_cp.bin` 以及 C6 bootloader、分区表。全部写入都落在 4 MB
+配置的 flash 区域内，8 MB flash 的上半区不受影响。仍带工厂 CP 镜像的设备一旦写入
 便不可恢复，需要时先备份：
 
 ```sh
@@ -61,4 +61,3 @@ esptool.py --chip esp32c6 -p /dev/ttyUSB0 read_flash 0 0x800000 c6-factory.bin
   `p4_radio_runtime` 在 Device Link 之前显式初始化传输，CP 镜像本身不依赖该
   配置。
 - hosted 初始化会在首帧之前复位 C6，CP 启动期间大约多出 1.5 秒启动时间。
-- 4 MB 分区表兼容 8 MB 的 C6H8，上半区留给后续更大的布局。

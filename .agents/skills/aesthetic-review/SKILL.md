@@ -28,7 +28,8 @@ against the current project style.
    proposed visual direction. Report the product, selection mode and sources.
 2. **Capture evidence.** Use `ui-review` or `python3 tools/agent/mt.py ui` for
    the affected pages and states. Obtain a screenshot and a `sim.tree` dump.
-   Open relevant overlays and request `include_layers: true` for that capture.
+   Open relevant overlays and request `include_layers: true` on the `sim.tree`
+   dump.
    Mark a source-only review `UNVERIFIED` and limit findings to what the source
    establishes. Recapture a failed tree dump before running the mechanical audit.
 3. **Run the mechanical audit.**

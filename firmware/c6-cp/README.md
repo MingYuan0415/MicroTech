@@ -28,8 +28,8 @@ idf.py build
 ```
 
 The image is `build/microtech_c6_cp.bin` plus the C6 bootloader and partition
-table. The write covers `0x0`-`0x400000`; the upper 4 MB of the 8 MB flash is
-left untouched. A unit that still carries the factory CP image is not
+table. All writes stay inside the 4 MB configured flash region; the upper 4 MB
+of the 8 MB flash is untouched. A unit that still carries the factory CP image is not
 recoverable once written, so dump it first when that matters:
 
 ```sh
@@ -67,5 +67,3 @@ upgrade path.
   Device Link, and the CP image does not depend on that setting.
 - The hosted bring-up resets the C6 before the first frame; expect about 1.5 s
   of additional startup while the co-processor boots.
-- The 4 MB partition table is compatible with the 8 MB C6H8; the unused upper
-  flash is left for a future larger layout.

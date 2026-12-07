@@ -1,9 +1,11 @@
 # Coding Style
 
-Applies to project-owned code (every source file under `main/`, `tests/`, and
-`layers/` except third-party libraries). Rules have three tiers:
+Applies to project-owned code (every source file under `main/`, `tests/`,
+`sim/`, `firmware/`, and `layers/` except third-party libraries). Rules have
+three tiers:
 
-- **MUST** — enforced by formatting or the build; a violation fails;
+- **MUST** — mandatory; formatting/build automation or review rejects a
+  violation;
 - **MUST NOT** — red line, the behavior is forbidden;
 - **SHOULD** — review preference; a justified exception is allowed when stated.
 
@@ -15,9 +17,10 @@ taken from real repository code.
 
 ### 1.1 Directories and Files
 
-[MUST] Directory and file names are all lowercase with words joined by `_`;
-avoid generic, high-frequency names. Examples: `bsp_audio.c`, `mt_log.h`,
-`app_runtime.c`.
+[MUST] New C source file names and component-private source directories are
+lowercase with words joined by `_`; avoid generic, high-frequency names. Board,
+product, and repository directories keep their registered names. Examples:
+`bsp_audio.h`, `mt_log.h`, `app_runtime.c`.
 
 ### 1.2 Macros and Constants
 
@@ -73,17 +76,18 @@ static esp_err_t _app_runtime_rtc_alarm_configure(void);
 ```
 
 [MUST] A header is self-contained: it includes its own dependencies and compiles
-on its own. It holds only types, constants, and API declarations — no function
-bodies and no static variables. Wrap the content in `extern "C"` (an
-`#ifdef __cplusplus` guard) so C++ host tests can include it.
+on its own. It holds types, constants, and API declarations; it does not define
+non-inline function bodies or mutable static variables. Internal headers may use
+`static inline` helpers. Wrap the content in `extern "C"` (an `#ifdef
+__cplusplus` guard) so C++ host tests can include it.
 
 [MUST NOT] Define `DBG_TAG` in a header (see the logging section) or implement a
-function body there.
+non-inline function body there.
 
 ### 2.2 Source Files
 
-[MUST] Define `DBG_TAG` and `DBG_LVL` at the top of a `.c` file before including
-`mt_log.h` (see the logging section).
+[MUST] A `.c` file that uses logging defines `DBG_TAG` at the top before
+including `mt_log.h`. `DBG_LVL` is optional and follows the logging section.
 
 ### 2.3 Module Boundaries
 
@@ -155,8 +159,9 @@ for (size_t i = 0; i < n; ++i)
 
 ## 4. Comments
 
-[SHOULD] New code defaults to Chinese; mixing Chinese and English in one project is
-not forbidden, but a single file MUST stay consistent.
+[SHOULD] New comments are written in English. Existing Chinese comments may stay
+until the file is touched, but a single file MUST NOT mix the two languages in
+prose comments. Quoted product strings keep their shipped language.
 
 [MUST] A comment explains what or why, it does not translate the code line by
 line. Statement comments go above or to the right of the statement; do not
@@ -195,8 +200,8 @@ column.
 ## 5. Logging
 
 [MUST] All logging goes through `LOG_E`, `LOG_W`, `LOG_I`, `LOG_D`, and `LOG_V`
-from `mt_log.h`. Define `DBG_TAG` at the top of every `.c` file; `DBG_LVL` is
-optional and falls back to the Kconfig global default
+from `mt_log.h`. Define `DBG_TAG` at the top of every `.c` file that logs;
+`DBG_LVL` is optional and falls back to the Kconfig global default
 `CONFIG_MT_LOG_DEFAULT_LEVEL` when undefined — set it explicitly only in files
 that need a lower level than the global ceiling (for example the BLE runtime):
 
@@ -307,7 +312,8 @@ Read-only check (no file changes, for CI or review): append
 regress continuation-line indentation inside `extern "C"` blocks.
 
 [MUST] Exclude build-generated files (such as `main/mmap_generate_*.h`) and
-third-party code: ESP-IDF, `managed_components/`, `layers/bsp/XPowersLib/`. Do not
+third-party code: ESP-IDF, `managed_components/`, `layers/bsp/XPowersLib/`,
+and `sim/third_party/`. Do not
 add file-level exclusions or `INDENT-OFF` markers to work around a stable
 formatting result.
 

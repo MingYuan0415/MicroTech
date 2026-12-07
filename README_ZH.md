@@ -14,16 +14,18 @@ MicroTech 是面向 Waveshare ESP32-S3 Touch AMOLED 1.8 以及第二版型 Waves
 | `layers/app_manager/` | 应用注册、生命周期、UI mailbox、主题和显示电源适配 |
 | `layers/apps/` | Home、Menu、Settings、Setup 等内置 LVGL 应用 |
 | `products/` | 产品清单：绑定板卡、设计 target 与所选 App 集合 |
+| `contracts/device_link/` | BLE Device Link 协议契约、向量与校验器 |
+| `firmware/c6-cp/` | P4 版型使用的 ESP32-C6 协处理器镜像 |
 | `sim/` | 独立 CMake 宿主 LVGL 模拟器（不接入根 IDF 构建） |
 | `tests/` | 跨层宿主测试 |
 
-`layers/` 下的四个目录是独立 Git 子模块。先在所属子模块发布变更，再由父仓集成提交固定其 SHA。`managed_components/` 由 ESP-IDF Component Manager 管理，为只读目录。
+`layers/` 下的四个目录与 `contracts/device_link` 是独立 Git 子模块。先在所属子模块发布变更，再由父仓集成提交固定其 SHA。`managed_components/` 由 ESP-IDF Component Manager 管理，为只读目录。
 
 ## 环境要求
 
 - ESP-IDF 6.1.x；目标芯片 ESP32-S3（16 MB Flash、Octal PSRAM）或 ESP32-P4（16 MB Flash、32 MB HEX PSRAM）
 - CMake 3.22+、Ninja 和支持 C11/Pthreads 的宿主编译器（宿主测试与 `sim/` 需要）
-- 宿主模拟器另需 `libsdl2-dev`、`libcurl4-openssl-dev`；**不要**安装发行版 `libfreetype-dev` 链接 sim（树内 FreeType 2.14.3）
+- 宿主模拟器另需 `libsdl2-dev`、`libcurl4-openssl-dev` 和 `libsndfile1` 运行库；**不要**安装发行版 `libfreetype-dev` 链接 sim（树内 FreeType 2.14.3）
 
 首次检出后初始化子模块：
 
@@ -45,9 +47,23 @@ P4 版型还需烧录 [`firmware/c6-cp/`](firmware/c6-cp/README_ZH.md) 中的 ES
 
 配置改动落在 `sdkconfig.defaults` 及其按 target 的伴随文件 `sdkconfig.defaults.esp32s3` / `sdkconfig.defaults.esp32p4`（`idf.py save-defconfig`），不手改 `sdkconfig`。修改缓存、DMA 预留或资源后运行 `idf.py size`，并在真机检查显示、触摸、熄屏，以及（仅 ESP32-S3）待机和唤醒。
 
+## 资源
+
+图片源文件是 `layers/apps/*/assets/*.svg`（唯一入库形态，构建期栅格化），字体在 `layers/app_manager/app_theme/assets/`，两者都由 `main` 聚合打包进 `res` 分区。构建前安装依赖（SVG 栅格化与 RGB565A8 转换）：
+
+```sh
+python -m pip install -r requirements-asset-pipeline.txt
+```
+
 ## 宿主测试
 
-按 [`doc/verification.md`](doc/verification.md) 中的改动影响面选择并运行对应的 CMake/CTest 套件。配置、资源和模拟器 Python 测试使用统一入口：
+按 [`doc/verification.md`](doc/verification.md) 中的改动影响面选择并运行对应的 CMake/CTest 套件：
+
+```sh
+python3 tools/agent/mt.py test <suite>
+```
+
+配置、资源、模拟器和契约 Python 测试使用统一入口：
 
 ```sh
 python3 tests/run_python_tests.py configuration resources
@@ -58,10 +74,10 @@ python3 tests/run_python_tests.py contracts
 ## 功能
 
 - **无线**：S3 版型使用芯片自带的 Wi-Fi/BLE 控制器；P4 版型作为 ESP-Hosted 主机经 SDIO slot 1 工作（hosted 版本以 `main/idf_component.yml` 的 pin 为准），`esp_wifi_*` 控制路径走 `esp_wifi_remote`，NimBLE 经 `esp_hosted_bt_host_stack` 的 hosted HCI 通道访问 C6 的 BT controller。C6 镜像位于 `firmware/c6-cp/` 独立工程。hosted 链路启动失败时 P4 保留显示与本地服务，降级为离线 UI。
-- **天气**：menuconfig `MicroTech product integration` 中设置 `Weather server base URL` 与 `Weather device token`（不含 `Bearer ` 前缀）；任一为空时天气页显示“服务未配置”。获取、缓存、定位与会话刷新由后台 `weather_service` 负责，细节见 [`layers/middleware/README_ZH.md`](layers/middleware/README_ZH.md)。构建图片资源（SVG 栅格化与 RGB565A8 转换）前安装依赖：`python -m pip install -r requirements-weather-assets.txt`；图片源文件是 `layers/apps/*/assets/*.svg`（唯一入库形态，构建期栅格化），字体在 `layers/app_manager/app_theme/assets/`，由 main 聚合打包进 `res` 分区。
+- **天气**：menuconfig `MicroTech product integration` 中设置 `Weather server base URL` 与 `Weather device token`（不含 `Bearer ` 前缀）；任一为空时天气页显示“服务未配置”。获取、缓存、定位与会话刷新由后台 `weather_service` 负责，细节见 [`layers/middleware/README_ZH.md`](layers/middleware/README_ZH.md)。
 - **Device Link**：BLE 契约以 [`contracts/device_link`](contracts/device_link/) 的 `device-link/v1` freeze candidate 为规范源；协议语义由该子模块校验，实现边界见对应 middleware README。
 - **恢复出厂**：持久化 reset marker 后重启，启动阶段幂等清除 Wi-Fi、引导状态、显示/待机偏好、水平仪校准、内部 `/data` 及 BLE bond/CCCD；全部收敛后才清除 marker 并恢复广告。外置 SD 卡及录音不受影响。
-- **文件与录音存储**：普通挂载不格式化；文件服务初始化失败时释放部分分配并降级启动，runtime 只清理成功取得的服务所有权，停止与重启不依赖失败实例的反初始化。浏览、显式维护和录音使用权契约见各 middleware 组件文档。
+- **文件与录音存储**：普通挂载不格式化；文件服务初始化失败时降级启动。浏览、显式维护和录音使用权契约见各 middleware 组件文档。
 - **LVGL 宿主模拟器**：页面调试、JSON-RPC Agent 驱动与控件树回归，见 [`sim/README_ZH.md`](sim/README_ZH.md)。
 
 ## 开发约束

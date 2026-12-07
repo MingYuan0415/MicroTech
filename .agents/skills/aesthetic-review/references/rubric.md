@@ -25,7 +25,8 @@ Every finding names a rule, an evidence location and a fix. Use severity:
 - Are there at most two type families and one clear hierarchy?
 - Is body text readable at the target's physical size?
 - Do line lengths and line heights fit the content?
-- Do headings wrap without orphan tails?
+- Do body and prose lines wrap without orphan tails? T1 page titles and section
+  headings must stay single-line (`lvgl-ui-layout`).
 - Are numbers and units typeset consistently?
 - Are labels, buttons and values in the right hierarchy level?
 - Is any required text clipped, dotted or shrunk to fit?

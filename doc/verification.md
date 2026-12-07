@@ -1,7 +1,7 @@
 # Build and Verification
 
-This document owns the build constraints, the simulator build gate, host-suite
-selection, and the minimal verification tiers. [`doc/agent-workflow.md`](agent-workflow.md)
+This document owns the build constraints, the firmware and simulator build
+gates, host-suite selection, and the minimal verification tiers. [`doc/agent-workflow.md`](agent-workflow.md)
 documents `mt.py` command behavior and logs; each suite's `CMakeLists.txt` is
 authoritative for its build options.
 
@@ -24,9 +24,30 @@ may hold private deployment values: back it up before switching targets.
 source-file discovery run `idf.py reconfigure` instead of editing the generated
 Ninja/CMake state.
 
+## Firmware Build Gate
+
+A change that affects the firmware build must compile for the active target:
+
+```sh
+python3 tools/agent/mt.py build idf
+```
+
+The command builds the configured ESP-IDF target and product and writes
+`build/build-context.json` and a full log. Build-affecting inputs are C/C++
+firmware sources and headers under `main/` and `layers/` (excluding host-test
+directories), root and component CMake/Kconfig files, `cmake/` helpers,
+`products/`, `sdkconfig.defaults*`, dependency manifests and locks, resource
+manifests/assets, and the asset pipeline scripts under `tools/asset_pipeline/`.
+Documentation, Markdown, host-test, simulator-only, and comment-only changes do
+not trigger this gate. When a change affects another
+target or product, configure and build that composition as well. Changes to the
+standalone `firmware/c6-cp/` project use its own `idf.py build`.
+
+Keep the log and `build/build-context.json` as evidence for the commit.
+
 ## Simulator Build Gate
 
-Every change must leave the host simulator buildable. The explicit commit/acceptance gate is:
+Every change must leave the host simulator buildable. The gate command is:
 
 ```sh
 python3 tools/agent/mt.py build sim
@@ -77,13 +98,15 @@ are documented in [`doc/agent-workflow.md`](agent-workflow.md).
 **Tiers** (matching "minimal verification"):
 
 - L0 editing: format the task's C/C++ files with `mt.py fmt <paths>`. A standalone host build is optional for intermediate feedback.
-- L1 task: run `mt.py test <suite>` once per affected suite; it already builds. Use `--no-build` only after a known-current build. For documentation or tool-only changes, run the directly affected Python groups instead.
-- L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. Neither command builds the four-configuration matrix.
-- L3 explicit commit/acceptance: run `mt.py fmt --check` for the C baseline, `git diff --check` (also `--cached` for staged changes, in the owning repositories), affected host suites, and `mt.py build sim` once. Preserve full logs on disk; read relevant evidence without replaying unrelated output.
+- L1 task: run `mt.py test <suite>` once per affected suite; it already builds. Add the firmware build gate when the change affects the firmware build (see above). Use `--no-build` only after a known-current build. For documentation or tool-only changes, run the directly affected Python groups instead.
+- L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. `ui --state` is for targeted debugging; a full page review is required before acceptance. Neither command builds the four-configuration matrix.
+- L3 explicit commit/acceptance: run `mt.py fmt --check` for the C baseline, `git diff --check` (also `--cached` for staged changes, in the owning repositories), affected host suites, the simulator build gate, and the firmware build gate when applicable.
 
-`--no-build` verifies or reuses a selected artifact, not its freshness against edited sources. A Python test-group pass is not simulator build evidence. Full-repository CTest, sanitizer matrices, IDF builds/size and hardware checks are not routine task checks.
+`--no-build` verifies or reuses a selected artifact, not its freshness against edited sources. A Python test-group pass is not simulator build evidence. Full-repository CTest, sanitizer matrices, IDF `size` and hardware checks are not routine task checks.
 
-Do not re-run a gate when the artifact under test did not change; validating a flaky fix means one serial run plus one parallel run. When a gate fails, read the summary first, then `python3 tools/agent/mt.py log --last --grep 'error:|FAILED'`; do not rerun only to see output. A `[LOOP]` line means the same command and suite produced the same normalized failure before: read the referenced prior log before retrying, and use `python3 tools/agent/mt.py stats --failures --since YYYY-MM-DD` to review recurring failures.
+A successful gate run is valid for the working tree it checked; a commit does not change build inputs, so do not repeat a gate at commit time when its inputs are unchanged. Re-run it only after a later build-affecting input change. For a flaky fix, one serial and one parallel run are enough.
+
+When a gate fails, read the summary first, then `python3 tools/agent/mt.py log --last --grep 'error:|FAILED'`; do not rerun only to see output. A `[LOOP]` line means the same command and suite produced the same normalized failure before: read the referenced prior log before retrying, and use `python3 tools/agent/mt.py stats --failures --since YYYY-MM-DD` to review recurring failures.
 
 ## Device Faults
 

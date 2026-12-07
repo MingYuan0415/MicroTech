@@ -2193,7 +2193,7 @@ def _doctor_checks() -> list[dict[str, object]]:
         "pillow",
         "pass" if importlib.util.find_spec("PIL") is not None else "fail",
         "Pillow importable" if importlib.util.find_spec("PIL") is not None
-        else "pip install -r requirements-weather-assets.txt",
+        else "pip install -r requirements-asset-pipeline.txt",
     ))
 
     for module, required in (("esp_idf_monitor", True),
@@ -2398,7 +2398,7 @@ def _cmd_sim(args: argparse.Namespace) -> int:
 def _cmd_ui(args: argparse.Namespace) -> int:
     if importlib.util.find_spec("PIL") is None:
         raise UsageError(
-            "Pillow is missing; install requirements-weather-assets.txt"
+            "Pillow is missing; install requirements-asset-pipeline.txt"
         )
     started = time.monotonic()
     _prune_run_dirs("*-ui-shots", 5)

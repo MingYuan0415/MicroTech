@@ -9,8 +9,8 @@ Read the Application Development Contract in `layers/app_manager/README.md`, the
 
 ## Define the Page
 
-1. Give each Page a stable, App-local ID, an immutable definition and a static route. For a new App, register its descriptor, sources, capabilities, resources and persistence reset hook as applicable through the catalog and the intended product manifests. Distinguish a hidden App from one excluded at build time. Check every entry point into an optional App in both compositions.
-2. Choose typed Page ops for a new Page. Size its arena allocation to its instance state, check the declared bound, and allocate variable payloads under an explicit owner. Use the examples as starting points. [Page skeletons](assets/page-skeletons.md)
+1. Give each Page a stable, App-local ID, an immutable definition and a static route. For a new App, register its descriptor, sources, capabilities, resources and persistence reset hook as applicable through the catalog and the intended product manifests. Distinguish a hidden App from one excluded at build time. Check every entry point into an optional App with the App included in and excluded from the product manifest.
+2. Choose typed Page ops for a new Page. Set `memory_size = sizeof(state)` in its page definition and keep it within `APP_MANAGER_PAGE_STATE_BYTES`; allocate variable payloads under an explicit owner. Use the examples as starting points. [Page skeletons](assets/page-skeletons.md)
 3. Validate Typed Blob type, version and exact length before copying it. Treat lifecycle context and arguments as borrowed for the callback. Handle NEWINTENT as a complete replacement, including an absent or invalid value. Apply it immediately if mounted and retain the inputs needed for the next mount otherwise.
 
 ## Assign Each Resource a Lifetime

@@ -332,8 +332,8 @@ context yourself when `app_manager_navigate_async()` returns an error.
 Existing Apps declare their catalog entry in `layers/apps/app_catalog.cmake` and
 their sources, dependencies, resources and capabilities in the owning
 `app.cmake`. A new App also needs a stable `APP_MANAGER_ID_<APP>` in
-`app_manager_ids.h`, a matching `app_id` to `<app>_app` mapping in
-`mt_app_dir_name()`, and a product-manifest selection. Define the complete
+`app_manager_ids.h`, its ID in `MT_APP_CATALOG_IDS`, and a product-manifest
+selection. `mt_app_dir_name()` derives `<app>_app` automatically. Define the complete
 `app.cmake` field set and write `""` for intentional empties. `mt_app_read()`
 requires nonempty `MT_APP_ID`, `MT_APP_SOURCES`, and `MT_APP_REQUIRED`; explicit
 empty values keep the remaining fields unambiguous:

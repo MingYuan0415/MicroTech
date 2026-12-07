@@ -30,7 +30,8 @@ Load only the document that matches the task; do not preload unrelated topic doc
 
 - Change only code directly related to the task; analysis tasks are read-only; do not change code outside the plan, but report the problems you find. Conclusions come from code, tests, or documentation — never from guesses.
 - Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md).
-- **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The simulator build gate in [`doc/verification.md`](doc/verification.md) is the sole exception because it enforces the required host-build contract.
+- A change that affects the firmware build must pass the firmware build gate in [`doc/verification.md`](doc/verification.md) for each affected target/product. A build already passed on the unchanged working tree satisfies the commit gate; do not rebuild it at commit time.
+- **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The firmware and simulator build gates in [`doc/verification.md`](doc/verification.md) are the only exceptions because they enforce the required build contracts.
 - Flash or erase only when the user explicitly asks.
 
 ## Coding Style
@@ -39,7 +40,7 @@ Follow [`doc/code-style.md`](doc/code-style.md) for C/C++ changes; `python3 tool
 
 ## Documentation Style
 
-Reference documentation states implementation facts; it does not describe the implementation process or unimplemented content. A document covers only the module it owns and must not explain unrelated modules.
+Reference documentation states current implementation facts; it does not narrate the implementation process or present unimplemented behavior as current. A document covers only the module it owns and does not explain unrelated modules.
 
 Language: agent-facing documents (`AGENTS.md`, `.agents/skills/`, `doc/`) and tool documents under `tests/` are English only. Every module `README.md` ships with a Simplified Chinese `README_ZH.md` twin, and both carry a language switcher on line 1: `**English** | [简体中文](README_ZH.md)` in the English file and `[English](README.md) | **简体中文**` in the Chinese one. A `README.md` edit and its `README_ZH.md` counterpart change in the same commit. Quoted product strings that appear on screen stay in their shipped language.
 
@@ -68,4 +69,4 @@ Load `.agents/skills/` on demand; do not preload everything:
 
 The general build, debugging, and verification workflow is defined in [`doc/verification.md`](doc/verification.md); configuration contracts are in [`doc/configuration-governance.md`](doc/configuration-governance.md). Do not load a skill for either.
 
-Priority: this file and `doc/code-style.md` > current code, lock files, and topic documents > skill summaries; never override the current implementation with a constant from a skill.
+Priority: this file and `doc/code-style.md` override topic documents and skill summaries; current code, lock files, and tests define behavior. Never replace a verified implementation fact with a constant from a skill.

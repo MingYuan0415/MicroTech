@@ -56,8 +56,9 @@ two.
   loops.
 - Do not simulate spring physics on the MCU. If a gesture needs momentum, use
   the platform's scroll behavior, not a custom spring.
-- No infinite or looping animation. It burns power, prevents idle, and breaks
-  `sim.wait_idle`.
+- No decorative infinite or looping animation. An indeterminate progress
+  spinner is the only allowed loop; mark a review state containing one
+  `"animated": true`.
 - No scroll-linked choreography or staggered list entrances.
 - A transition must not block input or delay the next action.
 - If the target profile has no motion budget, all interactions are instant.

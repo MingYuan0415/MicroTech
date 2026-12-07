@@ -38,6 +38,7 @@ python3 tools/agent/mt.py ui --pages settings/wifi
 python3 tools/agent/mt.py ui --pages settings/wifi --state scan_truncated --no-build
 python3 tools/agent/mt.py doctor --json
 python3 tools/agent/mt.py inspect --last
+python3 tools/agent/mt.py build idf
 python3 tools/agent/mt.py build idf --coredump
 python3 tools/agent/mt.py device status
 python3 tools/agent/mt.py device logs --snapshot --seconds 10
@@ -46,13 +47,15 @@ python3 tools/agent/mt.py device crash
 python3 tools/agent/mt.py device smoke
 ```
 
-`build` accepts a suite alias, `idf`, or `sim`. `build sim` is the mandatory
-simulator build gate defined in [`doc/verification.md`](verification.md): it
-configures every canonical simulator product and derives each configuration's
-panel geometry from its product's board manifest. `build idf --coredump`
-optionally applies `sdkconfig.coredump.defaults` for crash capture; it is not
-part of the committed baseline and keeps its generated configuration in
-`build/sdkconfig.coredump` so a later plain build is unaffected. `test` builds
+`build` accepts a suite alias, `idf`, or `sim`. `build sim` configures every
+canonical simulator product and derives each configuration's panel geometry
+from its product's board manifest. `build idf` compiles the active ESP-IDF
+target and product into `build/`; [`doc/verification.md`](verification.md)
+defines when the firmware build gate applies. `build idf --coredump` optionally
+applies `sdkconfig.coredump.defaults` for crash capture; it is not part of the
+committed baseline and keeps its
+generated configuration in `build/sdkconfig.coredump` so a later plain build is
+unaffected. `test` builds
 first, then runs CTest. `test --no-build` reuses the existing suite build and
 runs CTest only; it requires a prior `build` or `test` for the same suite and
 profile. The suite lock covers cleanup, configure, build, reuse checks, and CTest
@@ -81,10 +84,7 @@ read-only assertion failures for diagnosis, stopping before the next
 side-effect step; with `--jobs`, a hard failure prevents queued
 scenarios from starting while already-running scenarios finish. These are
 development-loop options: `sim` and `ui` each build only their selected product.
-Scripts that formerly relied on `sim` for the matrix must call `mt.py build sim`
-explicitly for acceptance. `ui --state` restricts
-a page review to named states for targeted debugging; a full page review is
-still required before acceptance.
+`ui --state` restricts a page review to named states for targeted debugging.
 
 ## Suites
 
@@ -94,8 +94,8 @@ Host suites are discovered from their `CMakeLists.txt`:
 - one alias per `layers/middleware/components/*/tests/host`, using the component
   directory name with `_` replaced by `-` (for example `weather-service`).
 
-A suite's sanitizer option is read from its `CMakeLists.txt`; do not guess the
-name. `mt.py list` shows the alias and option. `connectivity` needs `IDF_PATH`.
+A suite's sanitizer option is read from its `CMakeLists.txt`; `mt.py list` shows
+the alias and option. `connectivity` needs `IDF_PATH`.
 
 Both `mt.py py` and the direct Python runner list groups without running tests
 when given no arguments. `py all` runs the Python groups, not a simulator build.
@@ -132,15 +132,14 @@ Exit codes:
 - `124`: timeout;
 - `130`: interrupted.
 
-`--full` prints the complete log. Pass the flag explicitly; there is no
-environment override.
+`--full` prints the complete log.
 
 ## Logs and Statistics
 
 Complete output is written to `.cache/agent/logs/` (ignored by Git). Logs are
-created with mode `0600`; keep them local and do not paste them into commits or
-pull requests. `stats.jsonl` records output byte counts, duration, the exit
-code, and on failure `failure_signature`, `failure_label`, and `repeat_count`;
+created with mode `0600`; do not commit or paste them. `stats.jsonl` records
+output byte counts, duration, the exit code, and on failure `failure_signature`,
+`failure_label`, and `repeat_count`;
 passing entries store `null` signature/label and `0` repeats.
 
 ```sh
@@ -159,14 +158,14 @@ The report itself returns `0` even when it lists failures, so use the grouped
 rows rather than its exit code.
 
 When a failure is not clear from the summary, read the log with `mt.py log` or
-`rg -n -C2 'error:|FAILED' <log>`; do not rerun the gate just to see output.
-After repeated failure, inspect the retained evidence. Update the owning
-document only if the verified finding is a reusable project rule.
+`rg -n -C2 'error:|FAILED' <log>`.
 
 ## Raw Evidence
 
 Keep original reports and device logs on disk. Inspect the relevant raw patch,
-stack trace or log excerpt; use `--full` explicitly when needed.
+stack trace or log excerpt; use `--full` when needed.
+
+## Formatting
 
 `fmt <paths>` is the only mutating formatter mode; bare `fmt` returns a usage
 error. AStyle interprets `*` and `?` in paths even when quoted, so paths
@@ -235,6 +234,4 @@ to validate discovery.
 ## Boundaries
 
 The wrapper does not replace hardware validation and does not cache test
-results. Re-run a gate when its inputs
-change; do not treat a summary as evidence that an unrelated artifact is
-current.
+results.

@@ -71,7 +71,8 @@ Forbidden:
 - per-frame custom draw or `lv_timer` animation loops;
 - scroll-linked choreography;
 - staggered list-item entrances;
-- infinite or looping animation.
+- decorative infinite or looping animation; an indeterminate progress spinner
+  is the exception.
 
 ## Mechanism Choice
 

@@ -5,7 +5,7 @@ UI is a **review subject**, not a design baseline: its dimensions, colours and
 component sizes must not be copied into profiles or targets.
 
 The current target declares a 6.0 mm touch requirement. These known current-UI
-touch violations are intentionally left as UI debt in the skills-only change:
+touch violations remain UI debt:
 
 - `app_ui_page_set_action()` creates a 42 × 42 px page-header action
   (`layers/apps/common/src/app_ui.c`), which is 4.85 mm at 220 DPI.

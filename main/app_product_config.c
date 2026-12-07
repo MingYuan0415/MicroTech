@@ -19,8 +19,8 @@
  * for this long; without a completed connection it turns itself off again. */
 #define APP_PRODUCT_WIFI_NO_PROFILE_WINDOW_MS  (5U * 60U * 1000U)
 
-/* Recent-tasks keeps at most one pinned home task plus three business tasks
- * so the fixed three-slot PSRAM preview cache bounds retained thumbnails. */
+/* Recent-tasks keeps four resident Apps: Home plus three business slots.
+ * The switcher renders descriptors and icons, not retained screen pixels. */
 #define APP_PRODUCT_MAX_RESIDENT_APPS          4U
 
 #define APP_PRODUCT_PRIORITY_VALID(priority) \

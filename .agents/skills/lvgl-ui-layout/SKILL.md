@@ -19,8 +19,10 @@ fixing visible symptoms with additional coordinates.
 3. Read [references/lvgl9-layout-patterns.md](references/lvgl9-layout-patterns.md)
    when budgeting a page against the viewport, selecting a label policy,
    or changing event and scroll propagation.
-4. Optionally run `scripts/audit_lvgl_layout.py <paths>` to locate suspicious
-   absolute positioning, truncation, label setup order, and clickable labels.
+4. Optionally run
+   `.agents/skills/lvgl-ui-layout/scripts/audit_lvgl_layout.py <paths>` to locate
+   suspicious absolute positioning, truncation, label setup order, and clickable
+   labels.
    Treat findings as review prompts, not proof of defects. The script does not
    see through project helpers: `BUTTON_CHILD_INPUT` is usually cleared by
    `app_ui_make_passive()`, and `FONT_ROLE_REVIEW`/`MISSING_EXPLICIT_FONT` are

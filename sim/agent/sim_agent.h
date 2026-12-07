@@ -5,7 +5,7 @@
  * written with write(2) on the socket fd (not FILE*) because POSIX forbids
  * switching from fgets to fputs on an r+ stream without an intervening seek.
  *
- * Lock discipline (design doc "线程模型"):
+ * Lock discipline (thread model):
  *  - read-only LVGL inspection (tree, screenshot copy): hold
  *    esp_lv_adapter_lock, never wait for the worker while holding it;
  *  - step / wait_idle / navigate / set_*: never take the LVGL lock except

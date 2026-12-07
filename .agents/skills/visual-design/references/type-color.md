@@ -3,7 +3,8 @@
 ## Use Roles, Not Values
 
 `design-contract` resolves a profile into semantic roles and relative scales.
-The design plan names roles, never literals:
+The design plan names roles, never literals. The resolved profile is
+authoritative; the current schema groups are:
 
 - surfaces: `canvas`, `surface_1`, `surface_2`, `surface_pressed`, `surface_low`;
 - lines: `border`, `track`, `focus`;

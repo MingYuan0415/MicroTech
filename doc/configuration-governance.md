@@ -63,9 +63,9 @@ governance):
    `*` (the test checks the literal `""`/`"*"` per entry; bounded ranges are
    allowed).
 2. A registry dependency name declared in `idf_component.yml` must exist in the
-   matching per-target `dependencies.lock.<target>`; version consistency is
-   guaranteed by the component manager resolving against the lock, the test does
-   not compare versions entry by entry.
+   matching per-target `dependencies.lock.<target>`. The component manager
+   resolves versions against that lock; the test does not compare versions
+   entry by entry.
 3. Every dependency in the root `requirements*.txt` must be pinned exactly
    (`name==version`); range specifiers are forbidden.
 
@@ -91,4 +91,4 @@ baseline, and dependency pins; the `contracts` group runs
 the contract submodule's own protocol and vector tests (host implementation
 agreement with the golden vectors is covered by
 `layers/middleware/components/device_link/tests/host`). They are local and review
-entry points; they add no CMake `FATAL_ERROR` and no CI gate.
+entry points.

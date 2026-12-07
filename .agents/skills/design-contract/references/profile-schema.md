@@ -2,7 +2,8 @@
 
 Profiles are JSON documents under `doc/design/profiles/`. Targets are JSON
 documents under `doc/design/targets/`. The validator in
-`scripts/design_profile.py` is the executable schema.
+`.agents/skills/design-contract/scripts/design_profile.py` is the executable
+schema.
 
 ## Style Profile
 
@@ -106,3 +107,6 @@ source/asset review; they are not a complete automatic gate.
 | `COLOR_DRIFT` / `METRIC_DRIFT` / `ALIAS_DRIFT` | `check-current` found a difference between profile, C header or app alias. |
 | `DUPLICATE_PROFILE` / `DUPLICATE_TARGET` | Two files declare the same stable id. |
 | `INVALID_SELECT_MODE` | `select` was asked for a mode other than `design` or `current`. |
+| `INVALID_BUILD_CONTEXT` | The build-context manifest is missing, malformed, or lacks target data. |
+| `TARGET_MISMATCH` | The build-context target or panel does not match the selected target. |
+| `INVALID_MOTION_LEVEL` | A profile or target declares an unknown motion level. |

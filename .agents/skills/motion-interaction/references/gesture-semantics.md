@@ -34,7 +34,8 @@
 
 - Use the platform's scroll/momentum behavior for scrolling; do not implement a
   custom spring.
-- A sheet follows the finger; if released, settle with the target's allowed
+- A control-center sheet follows the finger; app-private `app_ui_sheet_*`
+  confirm sheets are static. If released, settle with the target's allowed
   duration, not a spring simulation.
 - Interruptible means the new input reads the current visual value, not the
   logical target.

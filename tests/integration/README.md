@@ -60,10 +60,9 @@ ctest --test-dir /tmp/mt-cross-p4 --output-on-failure
 Use `-DMT_PRODUCT=minimal` with the default S3 target and board for the
 minimal product fixture.
 
-`CROSS_LAYER_SANITIZER=address` or `thread` is an additional profile for
-memory-ownership or concurrency changes. Select the profile matching the risk
-and use a separate build directory; both profiles are not required by default.
+`CROSS_LAYER_SANITIZER=address` or `thread` selects the sanitizer profile; use a
+separate build directory for each.
 
-These host checks do not replace ESP32-S3 validation for LVGL rendering,
-driver timing, SD card insertion/removal, IMU and audio behavior, radio and RTC
-behavior, screen-off/standby wake paths, or resource measurements.
+These host checks do not replace hardware validation for rendering, driver
+timing, SD/IMU/audio/radio/RTC behavior, screen-off/standby wake, or resource
+measurements; see [`doc/verification.md`](../../doc/verification.md).

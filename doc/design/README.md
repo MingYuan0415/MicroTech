@@ -101,7 +101,7 @@ python3 tests/run_python_tests.py design-skills docs skill-tools
 current colours and metrics. It fails on drift.
 
 Behavioural evaluation cases live in `evals/cases/`; their scoring rubric is
-`evals/rubric.md`, and the 25-run complete style/target matrix is
+`evals/rubric.md`, and the 30-run complete style/target matrix is
 `evals/matrix.json`. Each run declares `expect` as `ok`, `warning`, or an
 expected error code, plus `expect_codes` for warning runs. Warnings are
 capability downgrades, not harness failures. `evals/check_output.py` checks a
@@ -130,8 +130,7 @@ masked before that dimension check.
   `max_image_bytes`, shadow and gradient provenance remain review budgets; the
   tree does not expose enough provenance to prove them automatically.
 - Runtime theme switching is not implemented. The skills work at design-time
-  and review-time; a later, separately approved change may add a compile-time
-  profile preview.
+  and review-time.
 - `supported: true` means the implementation can render the target; it does
   not mean the current pages are visually compliant. `style_audit` findings on
   current pages are review evidence, not exceptions to the universal floor.

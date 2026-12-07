@@ -23,7 +23,7 @@ sudo apt install build-essential cmake ninja-build python3 python3-pip \
 # (Pillow/PyMuPDF/pypng/lz4) are best installed into the IDF virtualenv (the
 # system python3 may lack pip and these packages):
 source ~/esp/esp-idf/export.sh
-python -m pip install -r requirements-weather-assets.txt
+python -m pip install -r requirements-asset-pipeline.txt
 ```
 
 `managed_components/lvgl__lvgl`, `espressif__cjson`, `espressif__freetype`, and
@@ -62,18 +62,16 @@ cmake --build build/sim-p4
 cmake -S sim -B build/sim-minimal -G Ninja -DSIM_PRODUCT=minimal
 ```
 
-The mandatory build gate covers every supported configuration in one command:
+The canonical multi-product build is:
 
 ```sh
 python3 tools/agent/mt.py build sim
 ```
 
-It builds the canonical products under `build/sim-gate/`: `s3_reference` with
-fake and real music, `p4_reference` and `minimal` with fake music; any
-configuration failure fails the command. A successful gate writes
-`build/sim-gate/build-context.json` with each configuration's product, panel,
-and binary SHA-256. `mt.py sim` and `mt.py ui` build only their selected
-product. Its manifest is written beside the artifact under the build lock.
+See [`doc/verification.md`](../doc/verification.md) for when it is required.
+It writes `build/sim-gate/build-context.json` with each configuration's
+product, panel, and binary SHA-256. `mt.py sim` and `mt.py ui` build only their
+selected product. Its manifest is written beside the artifact under the build lock.
 Each run copies that manifest into its evidence directory. `--no-build`
 validates the product, binary and config hash without rewriting provenance.
 With a legacy manifest, run the same command once without `--no-build` to
@@ -111,17 +109,9 @@ when driving an automatically allocated session. When there is no graphical
 display environment, starting automatically falls back to headless residency.
 For CI regression and review snapshots, use
 `sh sim/ci/run_ci.sh [--scenario NAME]... [--log-dir DIR] [--no-build] [--jobs N] [--keep-going]`.
-The script also accepts `--no-build` (reuse the verified `build/sim`), `--jobs N`
-(run up to eight scenarios concurrently; each scenario keeps its own sim,
-NVS/SD/data, port, and log), and `--keep-going` (continue after read-only
-assertion failures for diagnosis, stopping before a side-effect step). The
-default remains a serial, fail-fast run. With `--jobs`, a hard
-failure prevents queued scenarios from starting, while already-running
-scenarios finish; `mt.py sim --no-build` validates the cached build against
-`SIM_PRODUCT` (default `s3_reference`). `mt.py build sim` remains the mandatory
-build gate. Page review can use
-`mt.py ui --pages ... --state NAME --no-build` for targeted debugging; a full
-page review is still required before acceptance.
+The Regression section documents `--no-build`, `--jobs`, and `--keep-going`.
+`mt.py ui --pages ... --state NAME --no-build` targets a single state for
+debugging.
 Development sessions allocate distinct ports and per-instance state; CI runs
 allocate per-invocation ports and private NVS/SD/data/screenshot directories.
 Runs hold a build-directory lock to prevent product switches during capture. Page
@@ -250,8 +240,8 @@ difference.
 substitute): BLE radio/pairing/GATT, Wi-Fi scan and association/RSSI, the real
 audio I2S path, `system_pm` standby/deep sleep, SD FAT formatting and
 mount-failure semantics, the RTC alarm, DMA/QSPI timing, the actual reboot of a
-factory reset. CI's SD capacity is a fixed value (see below) and does not
-represent hardware `statvfs`.
+factory reset. CI reports a fixed 8 GiB SD capacity (6 GiB free), which does
+not represent hardware `statvfs`.
 
 ## Real Music Backend (opt-in)
 
@@ -268,9 +258,10 @@ SDL_VIDEODRIVER=dummy ./build/sim-real/microtech_sim --headless \
 ```
 
 This backend compiles the production `music_service.c`, `music_catalog.c`, and `music_auth.c`,
-including the real QQ/WeChat HTTPS flow. It replaces only the device stream
-implementation with `sim/ports/sim_music_stream.c`: the adapter downloads the
-real CDN URL with libcurl, decodes the real MP3/FLAC stream with the host
+including the real QQ/WeChat HTTPS flow. It replaces the device stream
+implementation with `sim/ports/sim_music_stream.c` and the JPEG cover decoder
+with `sim/ports/sim_jpeg_dec.c` (stb_image): the adapter downloads the real CDN
+URL with libcurl, decodes the real MP3/FLAC stream with the host
 `libsndfile.so.1` (loaded with `dlopen`), and writes PCM to the simulator's fake
 audio service. No speaker/I2S/ES8311/PA path is simulated.
 
@@ -303,7 +294,7 @@ correctness for the device path remains a hardware check.
   `FT_New_Face error(0x40)`).
 - With `LV_FREETYPE_USE_LVGL_PORT=1`, `ftsystem.c` must be removed from the
   freetype library and LVGL's `lv_ftsystem.c` compiled in, exactly as
-  `espressif__esp_lvgl_adapter` does (CMakeLists:363-386); otherwise
+  `espressif__esp_lvgl_adapter` does in its `CMakeLists.txt`; otherwise
   `FT_New_Face` goes through the host `fopen("F:font.ttf")` and fails.
 - `lv_init()` (9.5) already calls `lv_freetype_init` internally; the shim must
   not init it again.
@@ -402,10 +393,11 @@ queries the UI worker synchronously, while CI refreshes a UI-worker capture
 after each step and idle wait so step gating never blocks the RPC; `page_stack_stable`
 is true only when the snapshot is valid and no transition or recovery is running),
 `sim.set_time {epoch,trust_time?}`
-(setting `trust_time:true` also marks the app clock as manually trusted and
-returns `time_quality`; the default only changes deterministic test time),
-`sim.set_power {voltage?,pct?,charging,vbus}` (voltage/pct may each be omitted;
-a missing pct falls back to the voltage-derived display),
+(always returns `time_quality`; setting `trust_time:true` also marks the app
+clock as manually trusted, while the default only changes deterministic test
+time), `sim.set_power {voltage?,pct?,charging,vbus}` (at least one of
+voltage/pct is required; a missing pct falls back to the voltage-derived
+display),
 `sim.set_wifi {state}` (connected/disconnected), `sim.set_imu {pitch,roll}`
 (degrees), `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 (loads the sim_http script table, emits `Retry-After` when the bounded seconds
@@ -443,7 +435,8 @@ snapshot, and the fallback cursor as `attempt_index`/`attempt_total`),
 `sim.switcher {get?|action?}` (task switcher
 visibility/display/clear), `sim.control_center {get?|action: show|hide}`
 (control center visibility/open/close; the top pull-down gesture can also be
-reproduced with `touch`/`drag`), `sim.set_bluetooth
+reproduced with `sim.touch` `down`/`move`/`up` or the `--swipe` CLI option),
+`sim.set_bluetooth
 {enabled?,bound?,active?,client_connected?,window_remaining_ms?}`,
 `sim.offer_pairing {token?,passkey?}`, `sim.exit`. Client:
 `python3 sim/tools/simctl.py <command>`; the query client also accepts
@@ -614,16 +607,15 @@ Pages do not share a session: when `review_pages.py` launches sim itself, each
 page uses an independent process (independent NVS and SD directories) and
 rebuilds the folder fixture after starting. Otherwise a page that ends with a
 `faulted`/`unmounted` medium would be inherited by the next page, and the
-snapshot would no longer describe its own page — this pollution once manifested
-as `recorder/files/detail` consistently gaining an extra "storage card or audio
-unavailable". The cost is one cold start per page; when driving an external sim
-with `--no-launch` a single session is kept and this isolation is not applied.
-That mode must also identify the reviewed binary: pass `--build-context PATH`
-(it may describe a build other than the selected `--build` directory), keep the
-matching `build-context.json` in the selected `--build` directory, or let the
-harness observe runtime identity from `--build` without recording Git build provenance. The live process is checked against
-the manifest artifact hash through the `sim.ping` pid when the platform exposes
-`/proc/<pid>/exe`; otherwise the check falls back to the live
+snapshot would no longer describe its own page. The cost is one cold start per
+page. When driving an external sim with `--no-launch`, a single session is kept
+and this isolation is not applied. That mode must also identify the reviewed
+binary: pass `--build-context PATH` (it may describe a build other than the
+selected `--build` directory), keep the matching `build-context.json` in the
+selected `--build` directory, or let the harness observe runtime identity from
+`--build` without recording Git build provenance. The live process is checked
+against the manifest artifact hash through the `sim.ping` pid when the platform
+exposes `/proc/<pid>/exe`; otherwise the check falls back to the live
 product/target/panel identity. If the manifest declares a `config_target`, the
 live value must match; when an older simulator omits it, a matching live binary
 hash is required instead. The external simulator must be started with
@@ -634,34 +626,14 @@ NVS remain under the requested `--shots` directory.
 Because that mode gives up the isolation, it is the only way to reach a sim
 this run did not launch: a busy agent port is an error rather than an implicit
 attach, so a second review run cannot quietly drive the session a first run is
-navigating (that showed up as `settings/wifi` captures whose height and failures
-moved between runs).
+navigating.
 
-Every scenario gets an independent sim process + independent NVS directory (the
-resident-app policy matches a cold start). Scenarios live in `sim/ci/scenarios/`
-(`run_ci.sh` walks that directory, there is no separate manifest):
-`all_apps.json` (text assertions for each built-in App's main page +
-screenshots), `home_shortcuts.json` (Home `常用` quick panel → `编辑常用` row
-picker: toggle the four slots, full-state disable, empty and re-add),
-`home_navigation.json` (Home quick panel/picker edge-back and HOME-key return
-to root), `home_timer.json` (countdown remains in Clock/Control Center; Home
-has no timer band), `smoke_pages.json` (navigation/gestures/multiple pages),
-`p4_smoke.json` (product-neutral home/settings/weather smoke for the P4
-variant; run with `SIM_PRODUCT=p4_reference`),
-`weather_flow.json` (the real weather pipeline: the `sim_http` script layer is
-fed `sim/ci/fixtures/*.json`, validating location→current/hourly/`daily` parsing
-and rendering, and opening the forecast subpage), `pm_lifecycle.json` (screen
-off/wake), `scroll_persistence_pm.json` (scroll a long settings page, screen
-off/wake, verify the same scroll offset and content are restored),
-`scroll_inertia.json` (fast drag on a long file list; verify the list continues
-to move after release and then settles),
-`recorder_playback_pm.json` (screen off then wake during playback:
-the detail page keeps "playing/stopped", and returns to "play" after stopping;
-screen off must not terminate recorder_service playback),
-`agent_contract.json` (parameter errors, pause, screenshot, and ping capability
-contracts), `acceptance_contract.json` (checks/coverage and `wait_*`), and
-`agent_query_contract.json` (`sim.find` / `sim.inspect` / `sim.hit_test` /
-`sim.query_geometry`). Tree assertions are the primary gate.
+Every scenario gets an independent sim process and NVS directory, matching the
+resident-app policy of a cold start. Scenarios live in `sim/ci/scenarios/`;
+`run_ci.sh` walks that directory, so it is the only manifest. They cover the
+built-in Apps, Home shortcuts and navigation, timers, weather, PM/scroll/
+recorder lifecycle, Flybirds, Music, charging, control center, storage, and the
+agent and acceptance contracts. Tree assertions are the primary gate.
 
 The `flybirds_restart_regression` action in `flybirds.json` only scores 1
 through the live tree and the touch closed loop, then verifies that reopening
@@ -678,7 +650,6 @@ screenshot waits for the card fade-in to finish.
 Determinism relies on frozen data: the scenario's first step is
 `set_time/set_power/set_imu/set_wifi`, and the UI stability criterion is the
 frame hash unchanged for two consecutive steps + `lv_anim_count_running()==0`.
-The PNG auxiliary gate is off by default.
 
 TSan (WSL2 requires `setarch -R`, same as
 app_core/tests/host/README.md):
@@ -715,7 +686,8 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 - The LVGL worker owns `lv_timer_handler` exclusively, the main thread pumps
   SDL, and the agent thread only follows the lock discipline table;
 - The only pixel path: flush_cb → `custom_draw_bitmap` →
-  `esp_lcd_panel_draw_bitmap` (sim_bsp blits into the 368×448 RGB565 FB) →
+  `esp_lcd_panel_draw_bitmap` (sim_bsp blits into the panel-sized RGB565 FB:
+  368×448 on S3, 320×480 on P4) →
   synchronous `lv_display_flush_ready`;
 - The host must not use `lv_draw_sw_rgb565_swap` (the on-device swap only serves
   QSPI panel endianness).
@@ -724,5 +696,5 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 
 `apps/` entry; `bsp/` simulated board; `runtime/` assembly; `ports/` shims and
 service ports; `agent/` TCP bridge; `ci/` checks and scenarios; `cmake/`
-resource pipeline and link scripts; `tools/` simctl/MCP; `stubs/` platform
-stubs and the CONFIG mirror.
+resource pipeline and link scripts; `tools/` simctl, scenario runner, and review
+harness; `stubs/` platform stubs and the CONFIG mirror.

@@ -90,7 +90,9 @@ python3 tools/agent/mt.py sim --jobs 4 --no-build
 Match the review to the selected product and its compiled Apps. Use the actual
 run's state counts and evidence paths. For a design review, keep the session's
 verified `build-context.json` with the screenshots and trees. For an external
-session, verify the process identity and seed before reusing its evidence.
+session, verify the process identity and build context before reusing its
+evidence; external mode skips fixture seeding, so state seeds must be
+self-sufficient.
 Use `sim/README.md` for build selection, session ownership and raw commands.
 
 A lint failure requires understanding the violated contract. Snapshots are

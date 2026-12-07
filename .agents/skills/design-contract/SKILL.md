@@ -55,8 +55,9 @@ values or pixel values from the current theme into a page or another skill.
    scales, minimum touch size, motion budget, effect permissions and any
    downgrade findings. Treat the resolved values as the design input.
 3. **Author a new style when needed.** Follow `references/switching.md`, copy
-   `neutral.json`, change the style axes and roles, keep the schema version,
-   run `validate`, then run `diff` against an existing profile. A new style
+   `neutral.json`, set `fallback` to `false` (only `neutral` may set it true),
+   change the style axes and roles, keep the schema version, run `validate`,
+   then run `diff` against an existing profile. A new style
    that only changes colours is not a new style; at least three style axes
    must differ.
 4. **Validate changes to the contract, profiles or targets.** An ordinary page
