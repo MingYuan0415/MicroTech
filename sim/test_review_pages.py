@@ -249,7 +249,7 @@ class ReviewPagesTest(unittest.TestCase):
                 '#define MT_PRODUCT_DEVICE_PLATFORM "esp32s3"\n'
                 '#define MT_PRODUCT_DEVICE_PANEL "368x448"\n',
                 encoding='utf-8')
-            config = build / 'config'
+            config = build / 'gen_inc'
             config.mkdir()
             (config / 'sdkconfig.h').write_text(
                 '#define CONFIG_IDF_TARGET "esp32s3"\n', encoding='utf-8')
@@ -269,6 +269,10 @@ class ReviewPagesTest(unittest.TestCase):
         ping = {'product': 's3_reference', 'target': 'esp32-s3',
                 'panel': {'width': 368, 'height': 448}}
         self.assertIsNone(review._context_ping_error(context, ping))
+        self.assertIsNone(review._context_ping_error(
+            dict(context, config_target='esp32p4'), dict(ping, config_target='esp32p4')))
+        self.assertIn('config_target mismatch', review._context_ping_error(
+            dict(context, config_target='esp32p4'), dict(ping, config_target='esp32s3')))
         self.assertIn('product', review._context_ping_error(
             context, dict(ping, product='p4_reference')))
         self.assertIn('target', review._context_ping_error(
@@ -285,6 +289,23 @@ class ReviewPagesTest(unittest.TestCase):
             review._viewport_from_ping({'width': 320})
         with self.assertRaises(RuntimeError):
             review._viewport_from_ping({'width': 0, 'height': 480})
+
+    def test_missing_live_config_target_requires_independent_identity(self):
+        ping = {'product': 'p4_reference', 'target': 'esp32p4',
+                'panel': {'width': 320, 'height': 480}}
+        context = dict(ping, config_target='esp32s3', artifact_sha256='abc')
+        self.assertIsNone(review._context_ping_error(dict(ping), ping))
+        self.assertIn('no config_target', review._context_ping_error(context, ping))
+        live = dict(ping, pid=123)
+        with patch.object(review.os.path, 'exists', return_value=False):
+            self.assertIn('no config_target', review._context_ping_error(context, live))
+        with patch.object(review.os.path, 'exists', return_value=True), \
+                patch.object(review, '_sha256_file', return_value='abc'):
+            self.assertIsNone(review._context_ping_error(context, live))
+            self.assertIn('binary mismatch', review._context_ping_error(
+                dict(context, artifact_sha256='def'), live))
+            self.assertIn('config_target mismatch', review._context_ping_error(
+                context, dict(live, config_target='esp32p4')))
 
     def test_product_overrides_skip_pages_and_adjust_expectations(self):
         spec = {

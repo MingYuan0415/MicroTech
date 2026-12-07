@@ -3,7 +3,7 @@
 ## Map
 
 - `main/`: firmware entry, runtime, storage/network assembly. Resources declared by `layers/apps/resource_manifest.cmake` (which aggregates each app's `resource_manifest.cmake`) and `layers/app_manager/app_theme/resource_manifest.cmake` are staged from their `assets/` directories and packaged into the `res` partition.
-- `layers/`: `bsp`, `middleware`, `app_manager`, `apps` — four independent Git submodules. `bsp` owns board backends, `middleware` owns services, `app_manager` owns app lifecycle/theme/display power, and `apps` owns the built-in LVGL applications; each layer's `README.md` documents its components. Changes inside a layer are committed and pushed in the submodule; the parent repository updates the pointer in the same commit.
+- `layers/`: `bsp`, `middleware`, `app_manager`, `apps` — four independent Git submodules. `bsp` owns board backends, `middleware` owns services, `app_manager` owns app lifecycle/theme/display power, and `apps` owns the built-in LVGL applications; each layer's `README.md` documents its components. Publish a layer change in the owning submodule first; the parent integration commit then pins that published SHA.
 - `products/`: board/product/design-target composition manifests, see [`products/README.md`](products/README.md). Product selection uses `MT_PRODUCT` (empty selects the board's default product); board selection uses `MT_BOARD` (empty selects the target's only registered board).
 - `sim/`: standalone host LVGL simulator, see [`sim/README.md`](sim/README.md). Bind loopback only; interactive sessions default to port 5002 and isolated reviews allocate a free port.
 - `doc/`: build/verification, agent workflow, code style, configuration governance, design, colour, and audio-session guides; select by task below.
@@ -45,7 +45,7 @@ Language: agent-facing documents (`AGENTS.md`, `.agents/skills/`, `doc/`) and to
 
 ## Commits
 
-Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer `Refs:` or `BREAKING CHANGE:`; a PR lists changes, tests, and resource impact. A submodule pointer update must land in the same commit as the content change; pointer-only bumps are forbidden. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
+Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer `Refs:` or `BREAKING CHANGE:`; a PR lists changes, tests, and resource impact. Include the updated gitlink with the related parent integration changes and their verification evidence; pointer-only bumps are forbidden. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
 
 ## Skills
 

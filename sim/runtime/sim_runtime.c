@@ -518,37 +518,40 @@ esp_err_t sim_runtime_boot(void)
                 esp_err_to_name(result));
         return result;
     }
-    result = music_service_set_network_ready(true);
+#endif
+
+    if (product->radio_enabled)
+    {
+        result = weather_service_init(&product->weather);
+        if (result != ESP_OK)
+        {
+            fprintf(stderr, "sim boot: weather_service_init failed %s\n",
+                    esp_err_to_name(result));
+            return result;
+        }
+        result = network_runtime_init();
+        if (result == ESP_OK && network_runtime_is_ready())
+        {
+            result = connectivity_manager_init(&product->connectivity);
+        }
+        if (result != ESP_OK)
+        {
+            fprintf(stderr, "sim boot: connectivity_manager_init failed %s\n",
+                    esp_err_to_name(result));
+            return result;
+        }
+#ifdef SIM_MUSIC_REAL
+        (void)time_service_set_network_ready(true);
+        (void)time_service_request_sync();
+#endif
+    }
+    result = music_service_set_network_ready(network_runtime_is_ready());
     if (result != ESP_OK)
     {
         fprintf(stderr, "sim boot: music_service_set_network_ready failed %s\n",
                 esp_err_to_name(result));
         return result;
     }
-#endif
-
-    result = weather_service_init(&product->weather);
-    if (result != ESP_OK)
-    {
-        fprintf(stderr, "sim boot: weather_service_init failed %s\n",
-                esp_err_to_name(result));
-        return result;
-    }
-    result = network_runtime_init();
-    if (result == ESP_OK && network_runtime_is_ready())
-    {
-        result = connectivity_manager_init(&product->connectivity);
-    }
-    if (result != ESP_OK)
-    {
-        fprintf(stderr, "sim boot: connectivity_manager_init failed %s\n",
-                esp_err_to_name(result));
-        return result;
-    }
-#ifdef SIM_MUSIC_REAL
-    (void)time_service_set_network_ready(true);
-    (void)time_service_request_sync();
-#endif
 
     int discovered = app_manager_builtin_discover();
     if (discovered <= 0)
@@ -558,12 +561,27 @@ esp_err_t sim_runtime_boot(void)
     }
 
     onboarding_service_state_t onboarding = ONBOARDING_SERVICE_PENDING;
-    if (onboarding_service_get_state(&onboarding) != ESP_OK)
+    result = onboarding_service_get_state(&onboarding);
+    if (result != ESP_OK)
     {
-        onboarding = ONBOARDING_SERVICE_COMPLETED;
+        return result;
     }
     const bool setup_available =
         app_manager_builtin_has_app(APP_MANAGER_ID_SETUP);
+    if (onboarding == ONBOARDING_SERVICE_PENDING &&
+            (!product->radio_enabled || !setup_available))
+    {
+        result = onboarding_service_defer();
+        if (result == ESP_OK)
+        {
+            onboarding = ONBOARDING_SERVICE_DEFERRED;
+        }
+        else
+        {
+            fprintf(stderr, "sim boot: onboarding defer failed %s\n",
+                    esp_err_to_name(result));
+        }
+    }
     const app_manager_nav_request_t request =
     {
         .operation = APP_MANAGER_NAV_OP_RUN,

@@ -60,27 +60,62 @@ def _field(text: str, name: str) -> str:
     return match.group(1) if match else ""
 
 
-def _config_path(build_dir: Path) -> Path:
-    for relative in ("config/sdkconfig.h", "gen_inc/sdkconfig.h"):
-        candidate = build_dir / relative
-        if candidate.is_file():
-            return candidate
-    return build_dir / "config/sdkconfig.h"
-
-
-def _target(build_dir: Path, profile_text: str) -> str:
+def _target(profile_text: str, config_target: str) -> str:
     platform = _field(profile_text, "MT_PRODUCT_DEVICE_PLATFORM")
     if platform:
         normalized = re.sub(r"[^a-z0-9]", "", platform.lower())
         if normalized.startswith("esp32"):
             return normalized
-    config = _config_path(build_dir)
-    if not config.is_file():
-        return ""
-    match = re.search(r'^#define CONFIG_IDF_TARGET "([^"]+)"',
-                      config.read_text(encoding="utf-8", errors="replace"),
-                      re.MULTILINE)
-    return match.group(1) if match else ""
+    return config_target
+
+
+def _flash_inventory(build_dir: Path, target: str) -> dict[str, object]:
+    images = []
+    issues = []
+    inventory = {"images": images, "issues": issues}
+    try:
+        manifest = json.loads((build_dir / "flasher_args.json").read_text())
+        files = manifest.get("flash_files") if isinstance(manifest, dict) else None
+        if not isinstance(files, dict) or not files:
+            raise ValueError("missing flash_files")
+    except (ValueError, OSError):
+        issues.append("flasher_args.json: missing or unreadable flash_files")
+        files = {}
+    for offset, name in files.items():
+        try:
+            address = int(offset, 0)
+            if address < 0 or not isinstance(name, str) or not name:
+                raise ValueError
+            path = (build_dir / name).resolve()
+            relative = path.relative_to(build_dir).as_posix()
+        except (ValueError, OSError, RuntimeError):
+            issues.append(f"flasher_args.json: invalid image entry at {offset}")
+            continue
+        image = {"offset": address, "path": relative}
+        images.append(image)
+        try:
+            size = path.stat().st_size
+            image.update(size=size, sha256=_sha256(path))
+        except OSError:
+            issues.append(f"{relative}: missing or unreadable image")
+    images.sort(key=lambda image: image["offset"])
+    if target == "esp32p4":
+        lock = ROOT / "dependencies.lock.esp32p4"
+        version = None
+        try:
+            import yaml
+            try:
+                version = yaml.safe_load(lock.read_text())["dependencies"]["espressif/esp_hosted"]["version"]
+            except yaml.YAMLError:
+                pass
+        except (ImportError, OSError, KeyError, TypeError, UnicodeError):
+            pass
+        if not isinstance(version, str) or not version:
+            issues.append(f"{lock.name}: missing or unreadable espressif/esp_hosted version")
+            version = None
+        inventory["expected_esp_hosted_version"] = version
+    inventory["complete"] = not issues
+    return inventory
 
 
 def _idf_version() -> str:
@@ -117,15 +152,21 @@ def collect(build_dir: Path, artifact: Path, kind: str) -> dict[str, object]:
     panel_match = re.search(r"(\d+)\s*[xX]\s*(\d+)", panel_text)
     if not product or panel_match is None:
         raise ValueError(f"incomplete product profile: {profile}")
-    config_path = _config_path(build_dir)
+    config_path = build_dir / "config/sdkconfig.h"
+    if kind == "sim" or (kind == "runtime" and (
+            artifact.name == "microtech_sim" or not config_path.is_file())):
+        config_path = build_dir / "gen_inc/sdkconfig.h"
     if not config_path.is_file():
         raise FileNotFoundError(config_path)
+    config_target = _field(config_path.read_text(encoding="utf-8", errors="replace"),
+                           "CONFIG_IDF_TARGET") or "unknown"
     context: dict[str, object] = {
         "schema": SIM_BUILD_SCHEMA if kind == "sim" else 1,
         "kind": kind,
         "generated_at": datetime.now().astimezone().isoformat(
             timespec="seconds"),
-        "target": _target(build_dir, profile_text),
+        "target": _target(profile_text, config_target),
+        "config_target": config_target,
         "product": product,
         "design_target": _field(profile_text, "MT_PRODUCT_DESIGN_TARGET"),
         "panel": {
@@ -143,6 +184,8 @@ def collect(build_dir: Path, artifact: Path, kind: str) -> dict[str, object]:
     if kind != "runtime":
         context["git_head"], context["git_dirty"] = _git_state()
         context["idf_version"] = _idf_version()
+    if kind == "idf":
+        context["flash_inventory"] = _flash_inventory(build_dir, config_target)
     return context
 
 

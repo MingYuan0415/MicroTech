@@ -87,7 +87,6 @@ static sim_music_state_t s_music =
         .generation = SIM_MUSIC_FIXTURE_GENERATION,
         .state = MUSIC_SERVICE_STATE_LOGGED_OUT,
         .failure = MUSIC_SERVICE_FAILURE_NONE,
-        .network_ready = true,
         .time_ready = true,
         .logged_in = false,
         .audio_available = true,
@@ -776,11 +775,12 @@ static void _apply_fixture(const sim_music_fixture_t *fixture)
     {
         s_music.generation = 1U;
     }
+    const bool network_ready = s_music.status.network_ready;
     memset(&s_music.status, 0, sizeof(s_music.status));
     s_music.status.generation = s_music.generation;
     s_music.status.state = fixture->state;
     s_music.status.failure = fixture->failure;
-    s_music.status.network_ready = true;
+    s_music.status.network_ready = network_ready;
     s_music.status.time_ready = true;
     s_music.status.audio_available = true;
     music_service_status_t *status = &s_music.status;

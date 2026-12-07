@@ -1,0 +1,99 @@
+"""Regression tests for diagnostic privacy and host build ownership."""
+import fcntl
+import multiprocessing
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mt
+
+
+class BuildSafetyTest(unittest.TestCase):
+    def test_config_drift_never_logs_either_value(self):
+        keys = ("CONFIG_MAIN_WEATHER_SERVER_BASE_URL", "CONFIG_MAIN_WEATHER_DEVICE_TOKEN")
+        private = ("https://old.invalid/test", "old-secret", "https://new.invalid/test", "new-secret")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "main").mkdir()
+            (root / "main/consumer.c").write_text("\n".join(keys))
+            (root / "sdkconfig").write_text("".join(
+                f'{key}="{value}"\n' for key, value in zip(keys, private[:2])))
+            header = root / "source.h"
+            header.write_text("".join(
+                f'#define {key} "{value}"\n' for key, value in zip(keys, private[2:])))
+            cmd = [sys.executable, str(mt.ROOT / "sim/cmake/gen_sdkconfig.py"),
+                   temp, str(header), str(root / "output.h")]
+            raw = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(raw.returncode, 1)
+            with mock.patch.object(mt, "LOG_ROOT", root):
+                log = root / "build.log"
+                self.assertEqual(mt._run(cmd, log, 10)[0], 1)
+            for output in (raw.stderr, log.read_text()):
+                for key in keys:
+                    self.assertIn(key, output)
+                self.assertIn("2 item(s)", output)
+                self.assertIn("idf.py build", output)
+            for value in private:
+                self.assertNotIn(value, raw.stdout + raw.stderr + log.read_text())
+
+    def test_clean_waits_until_ctest_releases_the_tested_build(self):
+        workers = multiprocessing.get_context("fork")
+        in_ctest, blocked, finish = (workers.Event() for _ in range(3))
+        acquisitions = workers.Value("i", 0)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            suite = mt.Suite("fixture", root, None, ())
+            build = root / "host/fixture/none"
+            marker = build / "tested-artifact"
+            real_flock = fcntl.flock
+
+            def flock(fd, mode):
+                try:
+                    real_flock(fd, mode)
+                except BlockingIOError:
+                    blocked.set()
+                    raise
+                if mode & fcntl.LOCK_EX and multiprocessing.current_process().name == "host-test":
+                    acquisitions.value += 1
+
+            def run(cmd, log, timeout, **kwargs):
+                log.touch()
+                if cmd[0] == "ctest":
+                    marker.touch()
+                    in_ctest.set()
+                    if not finish.wait(10) or not marker.exists():
+                        raise AssertionError("tested build removed during CTest")
+                    Path(cmd[cmd.index("--output-junit") + 1]).write_text(
+                        "<testsuite><testcase name='fixture'/></testsuite>")
+                else:
+                    build.mkdir(parents=True, exist_ok=True)
+                return 0, 0.0, 0
+
+            with mock.patch.object(mt, "BUILD_ROOT", root), \
+                    mock.patch.object(mt, "LOG_ROOT", root / "logs"), \
+                    mock.patch.object(mt, "_run", run), mock.patch.object(fcntl, "flock", flock):
+                test = workers.Process(name="host-test", target=mt._test_host,
+                                       args=(suite, "none", False, 10, None, None, False))
+                clean = workers.Process(target=mt._build_host,
+                                        args=(suite, "none", True, 10, False))
+                test.start()
+                try:
+                    self.assertTrue(in_ctest.wait(10))
+                    clean.start()
+                    self.assertTrue(blocked.wait(10))
+                    self.assertTrue(marker.exists())
+                finally:
+                    finish.set()
+                    for child in (test, clean):
+                        if child.pid is not None:
+                            child.join(10)
+                            if child.is_alive():
+                                child.kill()
+                                child.join()
+                self.assertEqual((test.exitcode, clean.exitcode), (0, 0))
+                self.assertEqual(acquisitions.value, 1)
+                self.assertFalse(marker.exists())

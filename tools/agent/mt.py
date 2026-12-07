@@ -629,32 +629,33 @@ def _validate_profile(suite: Suite, profile: str) -> None:
 
 def _build_host(suite: Suite, profile: str, clean: bool,
                 timeout: int, full: bool) -> tuple[int, list[str], Path, float]:
+    build = _build_dir(suite.alias, profile)
+    with _exclusive_lock(build.parent / ".lock"):
+        return _build_host_locked(suite, profile, build, clean, timeout)
+
+
+def _build_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
+                       timeout: int) -> tuple[int, list[str], Path, float]:
     _validate_profile(suite, profile)
     if "needs-idf" in suite.tags and not os.environ.get("IDF_PATH"):
         raise UsageError(
             f"{suite.alias} needs IDF_PATH; source the ESP-IDF export script"
         )
-    build = _build_dir(suite.alias, profile)
     if clean:
         shutil.rmtree(build, ignore_errors=True)
     log = _new_log(f"build-{suite.alias}-{profile}")
-    build.parent.mkdir(parents=True, exist_ok=True)
-    with _exclusive_lock(build.parent / ".lock"):
-        configure = [
-            "cmake", "-S", str(suite.source), "-B", str(build), "-G", "Ninja",
-        ]
-        if suite.sanitizer_var:
-            configure.append(f"-D{suite.sanitizer_var}={profile}")
-        rc, seconds, _ = _run(configure, log, timeout)
-        if rc != 0:
-            lines = _build_summary(suite.alias, rc, seconds, log)
-            return rc, lines, log, seconds
-        rc, build_seconds, _ = _run(
-            ["cmake", "--build", str(build), "--", "--quiet"],
-            log,
-            timeout,
-            append=True,
-        )
+    configure = [
+        "cmake", "-S", str(suite.source), "-B", str(build), "-G", "Ninja",
+    ]
+    if suite.sanitizer_var:
+        configure.append(f"-D{suite.sanitizer_var}={profile}")
+    rc, seconds, _ = _run(configure, log, timeout)
+    if rc != 0:
+        lines = _build_summary(suite.alias, rc, seconds, log)
+        return rc, lines, log, seconds
+    rc, build_seconds, _ = _run(
+        ["cmake", "--build", str(build), "--", "--quiet"], log, timeout, append=True,
+    )
     return (
         rc,
         _build_summary(suite.alias, rc, seconds + build_seconds, log),
@@ -810,7 +811,8 @@ def _build_sim_gate_locked(clean: bool, timeout: int) -> tuple[int, list[str], P
             f"[PASS] build sim gate ({len(SIM_BUILDS)} configurations, "
             f"{seconds:.1f}s)"
         ]
-        lines.extend(f"  {spec.name}: {spec.directory}" for spec in SIM_BUILDS)
+        lines.extend(f"  {spec.name}: {spec.directory} ({_context_targets(entry)})"
+                     for spec, entry in zip(SIM_BUILDS, configs))
         lines.append(f"  context: {_rel(context_path)}")
         warnings = _warning_lines(_read_body(log))
         if warnings:
@@ -871,6 +873,9 @@ def _build_idf(clean: bool, timeout: int,
                 encoding="utf-8",
             )
         lines = _build_summary("idf", rc, seconds, log)
+        inventory = entry.get("flash_inventory", {})
+        if inventory.get("complete") is False:
+            lines.extend(f"  [WARN] flash inventory: {issue}" for issue in inventory["issues"])
         if coredump:
             lines.append(f"  coredump: enabled ({_rel(build / 'sdkconfig.coredump')})")
         elif actual_coredump:
@@ -948,6 +953,14 @@ def _test_host(suite: Suite, profile: str, clean: bool, timeout: int,
                full: bool, no_build: bool = False
                ) -> tuple[int, list[str], Path, float]:
     build = _build_dir(suite.alias, profile)
+    with _exclusive_lock(build.parent / ".lock"):
+        return _test_host_locked(suite, profile, build, clean, timeout,
+                                 filter_re, repeat, no_build)
+
+
+def _test_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
+                      timeout: int, filter_re: str | None, repeat: str | None,
+                      no_build: bool) -> tuple[int, list[str], Path, float]:
     if no_build:
         if not (build / "CTestTestfile.cmake").is_file():
             raise UsageError(
@@ -955,11 +968,10 @@ def _test_host(suite: Suite, profile: str, clean: bool, timeout: int,
                 "run `mt.py build` or `mt.py test` without --no-build first"
             )
         build_lines: list[str] = []
-        build_log = _new_log(f"test-{suite.alias}-{profile}-reuse")
         build_seconds = 0.0
     else:
-        rc, build_lines, build_log, build_seconds = _build_host(
-            suite, profile, clean, timeout, full
+        rc, build_lines, build_log, build_seconds = _build_host_locked(
+            suite, profile, build, clean, timeout
         )
         if rc != 0:
             return rc, build_lines, build_log, build_seconds
@@ -973,8 +985,7 @@ def _test_host(suite: Suite, profile: str, clean: bool, timeout: int,
         cmd.extend(["-R", filter_re])
     if repeat:
         cmd.extend(["--repeat", repeat])
-    with _exclusive_lock(build.parent / ".lock"):
-        rc, seconds, _ = _run(cmd, log, timeout)
+    rc, seconds, _ = _run(cmd, log, timeout)
     summary = _test_summary(suite.alias, rc, seconds, build, xml)
     if build_lines and "0 warnings" not in build_lines[0]:
         summary.insert(1, build_lines[0])
@@ -1193,6 +1204,13 @@ def _git_show(repo: Path, rev: str, patch: bool) -> tuple[int, list[str], Path, 
     return rc, lines, log, time.monotonic() - started
 
 
+def _context_targets(context: object) -> str:
+    if not isinstance(context, dict):
+        context = {}
+    return (f"target={context.get('target', 'unknown')} "
+            f"config_target={context.get('config_target', 'unknown')}")
+
+
 def _sim_summary(rc: int, seconds: float, log: Path,
                  log_dir: Path) -> list[str]:
     text = _read_body(log)
@@ -1213,10 +1231,16 @@ def _sim_summary(rc: int, seconds: float, log: Path,
             continue
         if current and line.strip().startswith("- "):
             detail.setdefault(current, []).append(line.strip())
+    try:
+        context = json.loads((log_dir / "build-context.json").read_text())
+    except (OSError, ValueError):
+        context = {}
+    targets = _context_targets(context)
     if rc == 0 and not failed:
         return [
             f"[PASS] sim {len(passed)}/{len(passed)} scenarios "
             f"({seconds:.1f}s)",
+            targets,
             f"logs: {_rel(log_dir)}",
         ]
     lines = [
@@ -1228,7 +1252,7 @@ def _sim_summary(rc: int, seconds: float, log: Path,
         lines.extend(f"  {item}" for item in detail.get(name, [])[:8])
     if not failed:
         lines.extend(_tail(text, 20))
-    return lines + [f"logs: {_rel(log_dir)}"]
+    return lines + [targets, f"logs: {_rel(log_dir)}"]
 
 
 
@@ -1250,6 +1274,7 @@ def _ui_summary(rc: int, seconds: float, report: Path,
         if checked <= 0:
             failures.append("no states verified")
         skipped = len(data.get("hardware_only", []))
+        targets = _context_targets(data.get("build_context"))
         build_context_error = data.get("build_context_error")
         if (build_context_error and
                 not any(str(item).startswith("build-context:")
@@ -1261,6 +1286,7 @@ def _ui_summary(rc: int, seconds: float, report: Path,
             return [
                 f"[PASS] ui {checked} states (snapshots={snapshots}, "
                 f"hardware-only={skipped}, {seconds:.1f}s)",
+                targets,
                 f"shots: {_rel(shots)}",
             ]
         lines = [
@@ -1270,7 +1296,7 @@ def _ui_summary(rc: int, seconds: float, report: Path,
         lines.extend(f"  - {failure}" for failure in failures[:10])
         if len(failures) > 10:
             lines.append(f"  ... {len(failures) - 10} more failures in report")
-        return lines + [f"shots: {_rel(shots)}"]
+        return lines + [targets, f"shots: {_rel(shots)}"]
     return [
         f"[FAIL] ui rc={rc} ({seconds:.1f}s); no report produced",
         *_tail(_read_body(log), 20),

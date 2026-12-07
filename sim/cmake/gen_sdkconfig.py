@@ -97,7 +97,7 @@ def check_fresh(root, defines):
         if have is None:
             continue
         if want != have:
-            stale.append((name, want, have))
+            stale.append(name)
     return stale
 
 
@@ -130,9 +130,8 @@ def main():
               ' and %s (%d item(s)); run `idf.py build` before building the'
               ' simulator.' % (os.path.basename(source), len(stale)),
               file=sys.stderr)
-        for name, want, have in stale[:6]:
-            print('  %s: sdkconfig=%r expansion=%r' % (name, want, have),
-                  file=sys.stderr)
+        for name in stale[:6]:
+            print('  ' + name, file=sys.stderr)
         return 1
 
     with open(output, 'w') as handle:

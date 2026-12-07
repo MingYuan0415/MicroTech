@@ -55,15 +55,26 @@ part of the committed baseline and keeps its generated configuration in
 `build/sdkconfig.coredump` so a later plain build is unaffected. `test` builds
 first, then runs CTest. `test --no-build` reuses the existing suite build and
 runs CTest only; it requires a prior `build` or `test` for the same suite and
-profile.
+profile. The suite lock covers cleanup, configure, build, reuse checks, and CTest
+result collection, so a concurrent `--clean` cannot replace an artifact under test.
 `--profile none|address|thread` selects the sanitizer profile supported by that
 suite; each profile uses a separate build directory.
+
+`build idf` records `flash_inventory` in `build/build-context.json`. The entries
+follow `flasher_args.json` in numeric byte-offset order, with build-relative
+paths, byte sizes and SHA-256 hashes. Missing evidence leaves `complete: false`
+and a list of issues; it does not invalidate a successful IDF build. On P4,
+`expected_esp_hosted_version` comes from the host dependency lock, not from a
+built or flashed C6 image.
 
 `sim --no-build` reuses `build/sim` after verifying its configured product
 fixture, resources, config header, and `build-context.json`; use it for repeated
 scenario runs. Both `sim --no-build` and `ui --no-build` require a schema-2
 simulator manifest. For an older build, run the same command once without
 `--no-build`; schema 1 did not distinguish build-time provenance from a later run.
+Simulator summaries distinguish the product board (`target`) from the compiled
+configuration mirror (`config_target`). Older schema-2 manifests without
+`config_target` display `unknown` and are not restamped.
 Set `SIM_PRODUCT` when reusing a non-default product build. `sim --jobs N`
 runs up to eight scenarios concurrently and `sim --keep-going` continues after
 read-only assertion failures for diagnosis, stopping before the next

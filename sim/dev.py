@@ -429,7 +429,7 @@ def _launch_session(navigate, headless, online):
     if '--ci' in cmd:
         launch_mode = '无头离线驻留'
     elif '--headless' in cmd:
-        launch_mode = '无头联网驻留'
+        launch_mode = '无头驻留'
     else:
         launch_mode = '固定尺寸窗口'
     print('  启动会话：%s（Agent 端口 %d）' % (launch_mode, PORT))
@@ -453,15 +453,17 @@ def _launch_session(navigate, headless, online):
         return False
     mode = 'ci' if '--ci' in cmd else (
         'headless' if '--headless' in cmd else 'window')
-    network = '联网' if online else '离线'
-    print('  会话就绪 pid=%d（模式 %s，%s，日志 %s）' %
-          (proc.pid, mode, network, LOG_FILE))
     try:
         sock = _connect(timeout=3)
         try:
             reply = rpc(sock, 'sim.set_wifi',
                         {'state': 'connected' if online else 'disconnected'})
-            if MUSIC_BACKEND == 'real':
+            if (online and isinstance(reply, dict) and reply.get('ok') is False
+                    and reply.get('error') == 'ESP_ERR_NOT_SUPPORTED'):
+                print('  当前产品不支持无线，使用离线会话。')
+                online = False
+                reply = rpc(sock, 'sim.set_wifi', {'state': 'disconnected'})
+            if MUSIC_BACKEND == 'real' and online and reply.get('ok'):
                 deadline = time.time() + 5.0
                 while time.time() < deadline:
                     music = rpc(sock, 'sim.music', {'action': 'status'})
@@ -485,6 +487,9 @@ def _launch_session(navigate, headless, online):
         return False
     global LAST_NETWORK_ONLINE
     LAST_NETWORK_ONLINE = online
+    network = '联网' if online else '离线'
+    print('  会话就绪 pid=%d（模式 %s，%s，日志 %s）' %
+          (proc.pid, mode, network, LOG_FILE))
     return True
 
 

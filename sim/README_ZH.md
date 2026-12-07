@@ -63,7 +63,14 @@ python3 tools/agent/mt.py build sim
 和二进制 SHA-256。`mt.py sim` 和 `mt.py ui` 各自只构建所选产品，在构建锁内把
 清单写在产物旁边。每次运行将该清单复制到证据目录。`--no-build` 核对产品、
 二进制与配置哈希，不会改写构建来源。若现有清单为旧版本，去掉 `--no-build`
-运行一次原命令，即可在构建时记录第 2 版模拟器清单。
+运行一次原命令，即可在构建时记录第 2 版模拟器清单。`target` 标明所模拟产品的板卡，
+`config_target` 标明实际编入的配置镜像来自哪个目标；旧清单没有该字段时显示 `unknown`。
+两者不同不影响产品组合测试，两者相同也不代表已验证 IDF 固件。
+
+`SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
+检查冷启动进入 Home、首次引导已推迟，以及网络、天气和音乐均未联网。无无线能力的产品接受
+`sim.set_wifi` 的 `disconnected` 请求，拒绝 `connected`；在开发助手中选择联网也会保留离线会话。
+该产品用于验证组合，不是最低内存固件。
 
 ## 日常开发（推荐入口）
 
@@ -252,7 +259,7 @@ CMake configure 时从 `build/config/sdkconfig.h`（最近一次 `idf.py build` 
 
 新鲜度门禁：源码实际引用的 CONFIG_ 符号按值比对 `sdkconfig` ↔ 展开（sdkconfig
 里的历史残留项不参与，避免 mtime/全集比对误报）；不一致时 configure 直接失败并
-提示 `idf.py build`。
+只列出键名，不显示新旧值，并提示 `idf.py build`。生成的配置头和模拟器二进制仍是私有产物。
 
 ```sh
 python3 sim/ci/check_lv_conf.py   # lv_conf.h ↔ 生成 mirror ↔ defaults ↔ 设备 autoconf
@@ -452,7 +459,8 @@ NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`
 `build-context.json` 位于所选 `--build` 目录；也可以从 `--build` 观察运行身份，
 但不据此记录构建时的 Git 来源。若平台提供 `/proc/<pid>/exe`，工具会通过 `sim.ping` 的 pid 校验实时进程
 二进制与清单中的 artifact hash；否则回退到实时 `sim.ping` 的
-product/target/panel 身份核对。外部 sim 必须以 `--ci` 启动，审查工具会在驱动
+product/target/panel 身份核对。若清单声明了 `config_target`，实时值必须匹配；
+旧模拟器未返回该值时，则必须通过实时进程的二进制哈希核验。外部 sim 必须以 `--ci` 启动，审查工具会在驱动
 任何页面前先检查。SD 背景目录使用较短的
 `/tmp` 路径，因为 `sd_storage_service` 的挂载路径缓冲仅 64 字节；截图与 NVS 仍位于
 调用方指定的 `--shots` 目录。正因为会放弃这层隔离，

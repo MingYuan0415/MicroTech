@@ -26,9 +26,9 @@ ESP32-C6 over ESP-Hosted SDIO, with the co-processor firmware in
 | `sim/` | Standalone CMake host LVGL simulator (not part of the root IDF build) |
 | `tests/` | Cross-layer host tests |
 
-The four directories under `layers/` are independent Git submodules;
-`managed_components/` is managed by the ESP-IDF Component Manager. Do not modify
-either directly.
+The four directories under `layers/` are independent Git submodules. Publish
+layer changes in the owning repository, then pin its SHA in the parent integration
+commit. `managed_components/` is managed by ESP-IDF and is read-only.
 
 ## Requirements
 

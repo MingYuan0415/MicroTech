@@ -38,6 +38,8 @@
 #include "sd_storage_service.h"
 #include "recorder_service.h"
 #include "nv_storage.h"
+#include "network_runtime.h"
+#include "app_product_config.h"
 #include "connectivity_manager.h"
 #include "wifi_service.h"
 #include "sim_bsp.h"
@@ -366,7 +368,9 @@ static void _add_weather_status(cJSON *result)
 {
     weather_service_status_snapshot_t status = {0};
 
-    if (weather_service_get_status(&status) != ESP_OK)
+    const bool initialized = weather_service_get_status(&status) == ESP_OK;
+    cJSON_AddBoolToObject(result, "weather_initialized", initialized);
+    if (!initialized)
     {
         cJSON_AddBoolToObject(result, "network_ready", false);
         cJSON_AddNumberToObject(result, "weather_state",
@@ -513,6 +517,9 @@ static cJSON *_handle(cJSON *request, bool *ok)
         cJSON_AddNumberToObject(result, "agent_api_version", 2);
         cJSON_AddStringToObject(result, "product", MT_PRODUCT_NAME);
         cJSON_AddStringToObject(result, "target", _product_target_name());
+        cJSON_AddStringToObject(result, "config_target", CONFIG_IDF_TARGET);
+        cJSON_AddBoolToObject(result, "network_initialized",
+                              network_runtime_is_ready());
         cJSON *panel = cJSON_AddObjectToObject(result, "panel");
         if (panel != NULL)
         {
@@ -1315,8 +1322,16 @@ static cJSON *_handle(cJSON *request, bool *ok)
         else
         {
             const bool connected = (strcmp(value, "connected") == 0);
-            const esp_err_t res = weather_service_set_network_ready(
-                                      connected, connected ? 0x0A000001U : 0U);
+            esp_err_t res = ESP_OK;
+            if (app_product_config_get()->radio_enabled)
+            {
+                res = weather_service_set_network_ready(
+                          connected, connected ? 0x0A000001U : 0U);
+            }
+            else if (connected)
+            {
+                res = ESP_ERR_NOT_SUPPORTED;
+            }
             *ok = (res == ESP_OK);
             if (!*ok)
             {

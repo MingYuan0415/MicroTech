@@ -77,7 +77,17 @@ product. Its manifest is written beside the artifact under the build lock.
 Each run copies that manifest into its evidence directory. `--no-build`
 validates the product, binary and config hash without rewriting provenance.
 With a legacy manifest, run the same command once without `--no-build` to
-record a schema-2 simulator manifest at build time.
+record a schema-2 simulator manifest at build time. `target` identifies the
+simulated product's board; `config_target` identifies the device target in the
+compiled configuration mirror (`unknown` for older manifests). Different values
+are valid for composition tests. Neither value verifies an IDF build.
+
+`SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
+checks cold start on Home, deferred onboarding, and offline network, weather and
+music status. On a product without radio, `sim.set_wifi` accepts `disconnected`
+and rejects `connected`; the development launcher keeps the session offline even
+when online mode was requested. This product is a composition fixture, not a
+minimum-memory firmware.
 
 ## Daily Development (Recommended Entry)
 
@@ -335,8 +345,8 @@ change on either side regenerates it automatically on the next
 Freshness gate: the CONFIG_ symbols actually referenced by the sources are
 compared by value between `sdkconfig` and the expansion (historical leftovers in
 `sdkconfig` do not participate, avoiding mtime/full-set comparison false
-positives); on a mismatch the configure fails outright and points to
-`idf.py build`.
+positives); a mismatch reports the key names, not their values, and points to
+`idf.py build`. The generated header and simulator binary remain private.
 
 ```sh
 python3 sim/ci/check_lv_conf.py   # lv_conf.h ↔ generated mirror ↔ defaults ↔ device autoconf
@@ -614,7 +624,9 @@ matching `build-context.json` in the selected `--build` directory, or let the
 harness observe runtime identity from `--build` without recording Git build provenance. The live process is checked against
 the manifest artifact hash through the `sim.ping` pid when the platform exposes
 `/proc/<pid>/exe`; otherwise the check falls back to the live
-product/target/panel identity. The external simulator must be started with
+product/target/panel identity. If the manifest declares a `config_target`, the
+live value must match; when an older simulator omits it, a matching live binary
+hash is required instead. The external simulator must be started with
 `--ci`; the review harness verifies this before driving any page.
 The SD backing directory is a short `/tmp` path because
 `sd_storage_service` keeps its mount path in a 64-byte buffer; screenshots and

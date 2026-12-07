@@ -17,7 +17,7 @@ MicroTech 是面向 Waveshare ESP32-S3 Touch AMOLED 1.8 以及第二版型 Waves
 | `sim/` | 独立 CMake 宿主 LVGL 模拟器（不接入根 IDF 构建） |
 | `tests/` | 跨层宿主测试 |
 
-四个 `layers/` 目录是独立 Git 子模块；`managed_components/` 由 ESP-IDF Component Manager 管理，均不应直接修改。
+`layers/` 下的四个目录是独立 Git 子模块。先在所属子模块发布变更，再由父仓集成提交固定其 SHA。`managed_components/` 由 ESP-IDF Component Manager 管理，为只读目录。
 
 ## 环境要求
 

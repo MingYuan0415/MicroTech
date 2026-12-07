@@ -99,6 +99,11 @@ mkdir -p "$LOG_DIR"
 LOG_DIR="$(cd "$LOG_DIR" && pwd)"
 echo "logs: $LOG_DIR"
 
+SIM_PRODUCT="${SIM_PRODUCT:-s3_reference}"
+SCENARIO_DIR="$ROOT/sim/ci/scenarios"
+if [ "$SIM_PRODUCT" = "minimal" ]; then
+    SCENARIO_DIR="$SCENARIO_DIR/minimal"
+fi
 SCENARIO_FILES=""
 if [ -n "$SCENARIOS" ]; then
     for name in $SCENARIOS; do
@@ -111,7 +116,10 @@ if [ -n "$SCENARIOS" ]; then
                 name="${name%.json}"
                 ;;
         esac
-        scenario="$ROOT/sim/ci/scenarios/$name.json"
+        scenario="$SCENARIO_DIR/$name.json"
+        if [ ! -f "$scenario" ]; then
+            scenario="$ROOT/sim/ci/scenarios/$name.json"
+        fi
         [ -f "$scenario" ] || {
             echo "ERROR: unknown scenario: $name" >&2
             exit 2
@@ -122,7 +130,6 @@ fi
 
 # Keep the selected artifact stable while scenarios use their private data and ports.
 DEVICE_PRODUCT="$(sed -n 's/^#define MT_PRODUCT_NAME "\([^"]*\)"/\1/p' "$ROOT/build/mt_product_profile.h" 2>/dev/null | head -n 1)"
-SIM_PRODUCT="${SIM_PRODUCT:-s3_reference}"
 
 exec 9>"$BUILD/.sim-ci-build.lock"
 if [ "$NO_BUILD" -eq 1 ]; then
@@ -173,7 +180,7 @@ run_one() {
 
 failed=0
 if [ -z "$SCENARIO_FILES" ]; then
-    SCENARIO_FILES="$ROOT"/sim/ci/scenarios/*.json
+    SCENARIO_FILES="$SCENARIO_DIR"/*.json
 fi
 
 if [ "$JOBS" -eq 1 ]; then

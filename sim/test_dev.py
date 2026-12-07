@@ -147,6 +147,33 @@ class DevSessionTests(unittest.TestCase):
             self.assertFalse(dev.agent_ready())
         sock.close.assert_called_once_with()
 
+    def test_launch_keeps_radio_disabled_product_offline(self):
+        offline = {'ok': True, 'result': {'network_ready': False}}
+        unsupported = {'ok': False, 'error': 'ESP_ERR_NOT_SUPPORTED'}
+        failure = {'ok': False, 'error': 'ESP_ERR_INVALID_STATE'}
+        for online, replies, expected_states, success in (
+                (False, [offline], ['disconnected'], True),
+                (True, [unsupported, offline], ['connected', 'disconnected'], True),
+                (True, [failure], ['connected'], False),
+                (True, [unsupported, failure], ['connected', 'disconnected'], False)):
+            with self.subTest(online=online, replies=replies), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(dev, OUT_DIR=tmp, LOG_FILE=os.path.join(tmp, 'sim.log'),
+                                        PID_FILE=os.path.join(tmp, 'pid'), MUSIC_BACKEND='real',
+                                        LAST_NETWORK_ONLINE=True), \
+                    mock.patch.object(dev, 'agent_ready', return_value=False), \
+                    mock.patch.object(dev.subprocess, 'Popen', return_value=mock.Mock(pid=123)), \
+                    mock.patch.object(dev, '_wait_socket', return_value=True), \
+                    mock.patch.object(dev, '_connect') as connect, \
+                    mock.patch.object(dev, 'rpc', side_effect=replies) as rpc, \
+                    mock.patch.object(dev, '_stop_started_process') as stop:
+                self.assertIs(dev._launch_session(None, True, online), success)
+                self.assertEqual(rpc.call_args_list, [
+                    mock.call(connect.return_value, 'sim.set_wifi', {'state': state})
+                    for state in expected_states])
+                self.assertEqual(stop.called, not success)
+                if success:
+                    self.assertFalse(dev.LAST_NETWORK_ONLINE)
+
     def test_wait_socket_stops_when_process_exits(self):
         proc = mock.Mock()
         proc.poll.return_value = 1

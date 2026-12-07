@@ -166,6 +166,7 @@ class Runner:
         self.sock = socket.create_connection((self.host, self.port), timeout=60)
         self._lost_connection = False
         ping = self.call('sim.ping')
+        self.targets = {key: ping.get(key, 'unknown') for key in ('target', 'config_target')}
         self.width = int(ping.get('width', self.width))
         self.height = int(ping.get('height', self.height))
 
@@ -1102,6 +1103,7 @@ def main():
         name, failures, checks, coverage, evidence, duration = r.run(scenario)
         report[os.path.basename(path)] = {
             'ok': not failures,
+            **r.targets,
             'failures': failures,
             'checks': checks,
             'coverage': coverage,

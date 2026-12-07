@@ -863,26 +863,28 @@ def _context_artifact_path(context):
     return os.path.abspath(artifact)
 
 
-def _context_process_error(context, ping):
+def _context_process_error(context, ping, require_binary=False):
     """Check the live process binary when sim.ping exposes its pid.
 
     On Linux /proc/<pid>/exe resolves the executable actually serving the
     socket, so an external --no-launch simulator can be verified against the
     reviewed artifact even when its build directory is not --build. Platforms
-    without /proc keep the product/target/panel contract.
+    without /proc need sufficient identity from sim.ping.
     """
     pid_value = ping.get('pid')
+    unavailable = ('sim.ping has no config_target and the live binary cannot be verified'
+                   if require_binary else None)
     if isinstance(pid_value, bool) or not isinstance(pid_value, (int, float)):
-        return None
+        return unavailable
     try:
         pid = int(pid_value)
     except (TypeError, ValueError, OverflowError):
-        return None
+        return unavailable
     if pid != pid_value or pid <= 0:
-        return None
+        return unavailable
     process_path = '/proc/%d/exe' % pid
     if not os.path.exists(process_path):
-        return None
+        return unavailable
     expected = str(context.get('artifact_sha256') or '')
     if not expected:
         return 'build-context has no artifact hash'
@@ -915,6 +917,12 @@ def _context_ping_error(context, ping):
     live_target = str(ping.get('target') or '').replace('-', '').lower()
     if not target or target != live_target:
         return 'target mismatch: context=%r sim=%r' % (target, live_target)
+    config_target = context.get('config_target') or 'unknown'
+    live_config_target = ping.get('config_target') or 'unknown'
+    if (config_target != 'unknown' and live_config_target != 'unknown' and
+            config_target != live_config_target):
+        return 'config_target mismatch: context=%r sim=%r' % (
+            config_target, live_config_target)
     panel = context.get('panel')
     if not isinstance(panel, dict):
         return 'build-context has no panel identity'
@@ -929,7 +937,8 @@ def _context_ping_error(context, ping):
     if expected != actual:
         return 'panel mismatch: context=%dx%d sim=%dx%d' % (
             expected[0], expected[1], actual[0], actual[1])
-    return _context_process_error(context, ping)
+    return _context_process_error(context, ping, require_binary=(
+        config_target != 'unknown' and live_config_target == 'unknown'))
 
 
 def _load_build_context(shots, build, explicit=None):

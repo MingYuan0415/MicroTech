@@ -1,0 +1,14 @@
+{
+    "name": "minimal-offline-boot",
+    "steps": [
+        {"cmd": "step", "times": 15},
+        {"cmd": "assert_result", "method": "sim.ping", "expect": {"product": "minimal", "network_initialized": false, "weather_initialized": false}},
+        {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 1}},
+        {"cmd": "assert_result", "method": "sim.connectivity", "expect": {"available": false, "radio_available": false}},
+        {"cmd": "assert_result", "method": "sim.music", "params": {"action": "status"}, "expect": {"network_ready": false}},
+        {"cmd": "expect_error", "method": "sim.set_wifi", "params": {"state": "connected"}, "error": "ESP_ERR_NOT_SUPPORTED"},
+        {"cmd": "assert_result", "method": "sim.set_wifi", "params": {"state": "disconnected"}, "expect": {"network_ready": false, "weather_initialized": false}},
+        {"cmd": "wait_idle"},
+        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "常用"}}
+    ]
+}

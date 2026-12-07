@@ -192,6 +192,7 @@ class OutputContractTest(unittest.TestCase):
                                    Path(tmp) / "ui.log")
             self.assertTrue(lines[0].startswith("[PASS] ui 4 states"))
             self.assertIn("snapshots=4", lines[0])
+            self.assertIn("target=unknown config_target=unknown", lines)
             report.write_text(
                 '{"checked": 4, "snapshots": 2, "failures": [],'
                 ' "build_context_error": "missing"}', encoding="utf-8")
