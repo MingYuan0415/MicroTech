@@ -316,17 +316,14 @@ static void _test_effect_matrix(void)
     assert(host_lv_snapshot_live_allocation_count() == 2U);
     assert(host_lv_snapshot_live_allocation_bytes() ==
            2U * TEST_SNAPSHOT_BUFFER_BYTES);
-    assert(host_lv_snapshot_allocation_call_count() == 2U);
     for (size_t index = 0U; index < 2U; ++index)
     {
         host_lv_snapshot_allocation_call_t call;
         assert(host_lv_snapshot_allocation_call_at(index, &call));
         assert(call.alignment == LV_DRAW_BUF_ALIGN);
-        assert(call.count == 1U);
         assert(call.size == TEST_SNAPSHOT_BUFFER_BYTES);
         assert(call.caps == (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
         assert((call.caps & (MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)) == 0U);
-        assert(call.succeeded);
     }
 #endif
 

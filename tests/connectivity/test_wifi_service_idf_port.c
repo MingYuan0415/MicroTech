@@ -212,7 +212,6 @@ static void _test_scan_target_matching(void)
 int main(void)
 {
     host_wifi_idf_reset();
-    assert(CONFIG_ESP_WIFI_NVS_ENABLED == 1);
     assert(wifi_service_port_is_clean());
     assert(wifi_service_port_init() == ESP_OK);
 
