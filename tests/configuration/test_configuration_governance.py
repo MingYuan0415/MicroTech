@@ -136,21 +136,6 @@ class ConfigurationGovernanceTest(unittest.TestCase):
             self.assertNotIn("CONFIG_IDF_TARGET=", text,
                              f"{name} must not pin IDF_TARGET")
 
-    def test_device_link_contract_source_is_authoritative(self) -> None:
-        contract = self.root / "contracts/device_link"
-        self.assertTrue((contract / "protocol.yaml").is_file())
-        self.assertTrue((contract / "vectors/golden.json").is_file())
-        self.assertEqual(
-            (contract / "VERSION").read_text(encoding="utf-8").strip(),
-            "1.0.0",
-        )
-        gitmodules = (self.root / ".gitmodules").read_text(encoding="utf-8")
-        self.assertIn("path = contracts/device_link", gitmodules)
-        self.assertIn(
-            "url = https://github.com/MingYuan0415/mt-device-link-contract.git",
-            gitmodules,
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

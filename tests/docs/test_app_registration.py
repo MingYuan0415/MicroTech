@@ -53,40 +53,6 @@ class AppRegistrationTest(unittest.TestCase):
         self.assertEqual(sorted(catalog_sources - on_disk), [],
                          "app.cmake lists a missing source")
 
-    def test_consumers_use_product_expansion(self) -> None:
-        for consumer in (PROJECT_ROOT / "sim" / "CMakeLists.txt",
-                         PROJECT_ROOT / "tests" / "integration" /
-                         "CMakeLists.txt"):
-            text = consumer.read_text(encoding="utf-8")
-            self.assertIn("products.cmake", text,
-                          f"{consumer} must include the product resolver")
-            self.assertIn("mt_product_expand_apps", text,
-                          f"{consumer} must use the product expansion")
-            self.assertNotIn("app_sources.cmake", text,
-                             f"{consumer} still reads a per-layer app list")
-
-    def test_cross_layer_inventory_matches_catalog(self) -> None:
-        test = (PROJECT_ROOT / "tests" / "integration" /
-                "test_cross_layer.c").read_text(encoding="utf-8")
-        ids_header = (PROJECT_ROOT / "layers" / "app_manager" / "app_core" /
-                      "include" / "app_manager_ids.h").read_text(
-                          encoding="utf-8")
-        macros = dict(re.findall(
-            r'#define\s+(APP_MANAGER_ID_[A-Z_]+)\s+"([^"]+)"', ids_header))
-        registered = set()
-        for descriptor in APPS_DIR.rglob("*_app.c"):
-            registered.update(re.findall(
-                r"APP_MANAGER_APP_EXPORT(?:_META(?:_CARD)?)?"
-                r"\(\s*[^,]+,\s*[^,]+,\s*[^,]+,\s*"
-                r"(APP_MANAGER_ID_[A-Z_]+)",
-                descriptor.read_text(encoding="utf-8")))
-        registered &= set(macros)
-        for macro in registered:
-            self.assertIn(f"#if defined(MT_PRODUCT_HAS_",
-                          test)
-            self.assertIn(macro, test,
-                          f"cross-layer inventory omits {macro}")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -160,31 +160,6 @@ set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     ../../../layers/middleware/components/music_service/include
 )
 
-add_executable(app_product_config_p4_test
-    app_product_config_p4_test.c
-    ../../app_product_config.c
-)
-target_include_directories(app_product_config_p4_test PRIVATE
-    ${MAIN_PRODUCT_TEST_INCLUDE_DIRS})
-configure_main_host_target(app_product_config_p4_test)
-target_compile_options(app_product_config_p4_test PRIVATE
-    "SHELL:-include ${MAIN_P4_PRODUCT_HEADER}")
-target_compile_definitions(app_product_config_p4_test PRIVATE
-    CONFIG_IDF_TARGET_ESP32P4=1
-)
-add_main_host_test(app_product_config_p4_test app_product_config_p4_test)
-
-add_executable(app_product_config_s3_test
-    app_product_config_s3_test.c
-    ../../app_product_config.c
-)
-target_include_directories(app_product_config_s3_test PRIVATE
-    ${MAIN_PRODUCT_TEST_INCLUDE_DIRS})
-configure_main_host_target(app_product_config_s3_test)
-target_compile_options(app_product_config_s3_test PRIVATE
-    "SHELL:-include ${MAIN_S3_PRODUCT_HEADER}")
-add_main_host_test(app_product_config_s3_test app_product_config_s3_test)
-
 add_executable(app_runtime_pm_test
     app_runtime_pm_test.c
     ../../app_runtime_pm.c

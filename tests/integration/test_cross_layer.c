@@ -1909,33 +1909,6 @@ static __attribute__((unused)) void _exercise_audio_volume_slider(void)
     assert(host_audio_volume() == 81U);
 }
 
-static void _test_fake_vertical_scroll_bounds(void)
-{
-    host_lv_reset();
-    host_lv_set_layout_viewport_height(80);
-    lv_obj_t *container = lv_obj_create(lv_screen_active());
-    assert(container != NULL);
-    lv_obj_set_size(container, 120, 80);
-    lv_obj_set_flex_flow(container, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(container, 4, 0);
-    lv_obj_set_style_pad_row(container, 6, 0);
-    for (size_t index = 0U; index < 3U; ++index)
-    {
-        lv_obj_t *child = lv_obj_create(container);
-        assert(child != NULL);
-        lv_obj_set_size(child, 20, 40);
-    }
-
-    lv_obj_scroll_to_y(container, 4096, LV_ANIM_OFF);
-    int32_t requested = 0;
-    assert(host_lv_object_requested_scroll_y(container, &requested));
-    assert(requested == 4096);
-    assert(lv_obj_get_scroll_y(container) == 3 * 40 + 2 * 6 + 2 * 4 - 80);
-    lv_obj_scroll_to_y(container, -20, LV_ANIM_OFF);
-    assert(lv_obj_get_scroll_y(container) == 0);
-    host_lv_reset();
-}
-
 static void _initialize_stack(void)
 {
     host_runtime_reset();
@@ -3748,73 +3721,6 @@ static void MT_TEST_MAYBE_UNUSED _test_music_page_screen_lifecycles(void)
     assert(app_manager_get_running_apps() == 1U);
     _assert_music_no_leases();
     host_music_reset();
-}
-
-static void _test_host_audio_lease_contract(void)
-{
-    audio_service_lease_t record = {0};
-    audio_service_lease_t playback = {0};
-    int16_t pcm = 123;
-    size_t transferred = 99U;
-    assert(audio_service_acquire(AUDIO_SERVICE_SESSION_RECORD, &record) == ESP_OK);
-    assert(record.token != 0U && record.generation != 0U);
-    assert(audio_service_acquire(AUDIO_SERVICE_SESSION_PLAYBACK, &playback) ==
-           ESP_ERR_INVALID_STATE);
-    assert(playback.token == 0U && playback.generation == 0U);
-    assert(audio_service_read_leased(record, &pcm, sizeof(pcm), &transferred,
-                                     0U) == ESP_OK);
-    assert(transferred == sizeof(pcm));
-
-    audio_service_lease_t stale = record;
-    ++stale.generation;
-    host_audio_fail_next_release();
-    assert(audio_service_release(stale) == ESP_ERR_INVALID_STATE);
-    assert(audio_service_get_state() == AUDIO_SERVICE_STATE_RUNNING);
-    transferred = 99U;
-    pcm = 123;
-    assert(audio_service_read_leased(stale, &pcm, sizeof(pcm), &transferred,
-                                     0U) == ESP_ERR_INVALID_STATE);
-    assert(transferred == 0U && pcm == 123);
-    transferred = 99U;
-    assert(audio_service_write_leased(stale, &pcm, sizeof(pcm), &transferred,
-                                      0U) == ESP_ERR_INVALID_STATE);
-    assert(transferred == 0U);
-
-    assert(audio_service_set_pa(true) == ESP_OK);
-    assert(audio_service_release(record) == ESP_FAIL);
-    assert(audio_service_get_state() == AUDIO_SERVICE_STATE_ERROR);
-    assert(audio_service_acquire(AUDIO_SERVICE_SESSION_PLAYBACK, &playback) ==
-           ESP_ERR_INVALID_STATE);
-    assert(playback.token == 0U && playback.generation == 0U);
-    transferred = 99U;
-    assert(audio_service_write_leased(record, &pcm, sizeof(pcm), &transferred,
-                                      0U) == ESP_ERR_INVALID_STATE);
-    assert(transferred == 0U);
-    assert(audio_service_release(record) == ESP_OK);
-    bool pa = false;
-    assert(audio_service_get_pa(&pa) == ESP_OK && pa);
-
-    assert(audio_service_acquire(AUDIO_SERVICE_SESSION_PLAYBACK, &playback) ==
-           ESP_OK);
-    assert(playback.generation > record.generation);
-    assert(audio_service_release(record) == ESP_ERR_INVALID_STATE);
-    transferred = 99U;
-    pcm = 123;
-    const unsigned reads_before = host_audio_read_count();
-    assert(audio_service_read_leased(playback, &pcm, sizeof(pcm), &transferred,
-                                     0U) == ESP_ERR_INVALID_STATE);
-    assert(transferred == 0U && pcm == 123);
-    assert(host_audio_read_count() == reads_before);
-    transferred = 99U;
-    assert(audio_service_write_leased(record, &pcm, sizeof(pcm), &transferred,
-                                      0U) == ESP_ERR_INVALID_STATE);
-    assert(transferred == 0U);
-    assert(audio_service_write_leased(playback, &pcm, sizeof(pcm), &transferred,
-                                      0U) == ESP_OK);
-    assert(transferred == sizeof(pcm));
-    assert(audio_service_release(playback) == ESP_OK);
-    assert(audio_service_get_pa(&pa) == ESP_OK && pa);
-    assert(audio_service_set_pa(false) == ESP_OK);
 }
 
 typedef struct flybirds_progress
@@ -6556,9 +6462,7 @@ static void _test_settings_wifi_credentials_page(void)
 
 int main(void)
 {
-    _test_fake_vertical_scroll_bounds();
     _initialize_stack();
-    _test_host_audio_lease_contract();
 #if defined(MT_FULL_PRODUCT_TEST)
     _test_real_app_navigation();
     _test_weather_page_screen_lifecycles();

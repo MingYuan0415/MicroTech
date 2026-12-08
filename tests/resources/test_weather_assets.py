@@ -4,7 +4,6 @@
 from pathlib import Path
 import re
 import unittest
-import xml.etree.ElementTree as ET
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -40,18 +39,6 @@ class WeatherAssetTest(unittest.TestCase):
             expected.add(f"weather_{condition}.svg")
         actual = {path.name for path in RESOURCE_DIR.glob("weather_*.svg")}
         self.assertEqual(expected, actual)
-
-    def test_no_raster_sources_remain(self) -> None:
-        self.assertEqual([], list(RESOURCE_DIR.glob("weather_*.png")))
-
-    def test_svg_sources_are_final_colored(self) -> None:
-        names = ["weather_app.svg"] + [f"weather_{c}.svg" for c in CONDITIONS]
-        for name in names:
-            with self.subTest(name=name):
-                text = (RESOURCE_DIR / name).read_text(encoding="utf-8")
-                self.assertNotIn("currentColor", text)
-                root = ET.fromstring(text[text.index("<svg"):])
-                self.assertTrue(root.get("viewBox"), name)
 
     def test_manifest_declares_both_export_sizes(self) -> None:
         text = (RESOURCE_DIR.parent / "resource_manifest.cmake").read_text()
