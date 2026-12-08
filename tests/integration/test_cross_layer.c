@@ -1147,6 +1147,85 @@ static esp_err_t _back_gesture_init_on_ui(void *arg)
 }
 
 static lv_obj_t *s_modal_probe;
+static lv_obj_t *s_screen_modal_probe;
+static lv_obj_t *s_sys_modal_probe;
+
+static esp_err_t _create_screen_modal_probe_on_ui(void *arg)
+{
+    (void)arg;
+    lv_display_t *display = lv_display_get_default();
+    if (display == NULL)
+    {
+        return ESP_ERR_NOT_FOUND;
+    }
+    lv_obj_t *screen = lv_display_get_screen_active(display);
+    if (screen == NULL)
+    {
+        return ESP_ERR_NOT_FOUND;
+    }
+    s_screen_modal_probe = lv_obj_create(screen);
+    if (s_screen_modal_probe == NULL)
+    {
+        return ESP_ERR_NO_MEM;
+    }
+    lv_obj_set_pos(s_screen_modal_probe, 0, 0);
+    lv_obj_set_size(s_screen_modal_probe,
+                    lv_display_get_horizontal_resolution(display),
+                    lv_display_get_vertical_resolution(display));
+    lv_obj_set_clickable(s_screen_modal_probe, true);
+    lv_obj_set_user_flag(s_screen_modal_probe, 1U, true);
+    return ESP_OK;
+}
+
+static esp_err_t _delete_screen_modal_probe_on_ui(void *arg)
+{
+    (void)arg;
+    if (s_screen_modal_probe != NULL)
+    {
+        lv_obj_delete(s_screen_modal_probe);
+        s_screen_modal_probe = NULL;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t _create_sys_modal_probe_on_ui(void *arg)
+{
+    (void)arg;
+    lv_display_t *display = lv_display_get_default();
+    if (display == NULL)
+    {
+        return ESP_ERR_NOT_FOUND;
+    }
+    lv_obj_t *layer = lv_display_get_layer_sys(display);
+    if (layer == NULL)
+    {
+        return ESP_ERR_NOT_FOUND;
+    }
+    s_sys_modal_probe = lv_obj_create(layer);
+    if (s_sys_modal_probe == NULL)
+    {
+        return ESP_ERR_NO_MEM;
+    }
+    lv_obj_set_pos(s_sys_modal_probe, 0, 0);
+    lv_obj_set_size(s_sys_modal_probe,
+                    lv_display_get_horizontal_resolution(display),
+                    lv_display_get_vertical_resolution(display));
+    lv_obj_set_clickable(s_sys_modal_probe, true);
+    lv_obj_set_user_flag(s_sys_modal_probe, 1U, true);
+    lv_obj_move_to_index(s_sys_modal_probe, -1);
+    return ESP_OK;
+}
+
+static esp_err_t _delete_sys_modal_probe_on_ui(void *arg)
+{
+    (void)arg;
+    if (s_sys_modal_probe != NULL)
+    {
+        lv_obj_delete(s_sys_modal_probe);
+        s_sys_modal_probe = NULL;
+    }
+    return ESP_OK;
+}
 
 static esp_err_t _create_modal_probe_on_ui(void *arg)
 {
@@ -2501,6 +2580,13 @@ static esp_err_t _charging_suspend_on_ui(void *arg)
     return ESP_OK;
 }
 
+static esp_err_t _charging_resume_on_ui(void *arg)
+{
+    (void)arg;
+    app_manager_charging_screen_resume();
+    return ESP_OK;
+}
+
 static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
 {
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
@@ -2544,6 +2630,32 @@ static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
     charging.battery_percent = 77;
     charging.is_charging = true;
     assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_pause(false);
+    app_manager_mailbox_host_timer_step();
+    assert(_wait_for_text_with_timers("77%"));
+    assert(_ui_has_text("充电中"));
+
+    /* The logical show intent survives while its UI post is queued; the
+     * adapter snapshot uses this instead of the LVGL visible flag. First let
+     * the queued dismiss hide the surface so the assertion cannot be
+     * satisfied by a still-visible overlay. */
+    app_manager_mailbox_host_timer_pause(true);
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_pause(false);
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            app_manager_charging_is_visible(); ++attempt)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(!app_manager_charging_is_visible());
+
+    app_manager_mailbox_host_timer_pause(true);
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(!app_manager_charging_is_visible());
+    assert(app_manager_charging_should_restore());
     app_manager_mailbox_host_timer_pause(false);
     app_manager_mailbox_host_timer_step();
     assert(_wait_for_text_with_timers("77%"));
@@ -2652,6 +2764,63 @@ static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
     assert(!_ui_has_text("充电中"));
     assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_POWER,
                                             APP_MANAGER_KEY_EVENT_DOWN));
+
+    /* An aborted sleep restores the session that was visible before suspend. */
+    assert(app_manager_ui_call(_charging_resume_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(_ui_has_text("充电中"));
+    assert(app_manager_ui_call(_charging_suspend_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+
+    /* A failed falling-edge dismiss keeps its generation latch; the next
+     * charging snapshot retries after the mailbox drains. */
+    assert(app_manager_ui_call(_charging_resume_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(_ui_has_text("充电中"));
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    atomic_store(&s_noop_count, 0U);
+    app_manager_mailbox_host_timer_pause(true);
+    unsigned posted = 0U;
+    bool posted_full = false;
+    for (unsigned attempt = 0U;
+            attempt < CONFIG_APP_MANAGER_MAILBOX_CAPACITY * 2U; ++attempt)
+    {
+        const esp_err_t post = app_manager_ui_post(_noop_callback, NULL);
+        if (post == ESP_ERR_NO_MEM)
+        {
+            posted_full = true;
+            break;
+        }
+        assert(post == ESP_OK);
+        ++posted;
+    }
+    assert(posted_full);
+    assert(posted > 0U);
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_ERR_NO_MEM);
+    assert(app_manager_charging_is_visible());
+    assert(!app_manager_charging_should_restore());
+
+    app_manager_mailbox_host_timer_pause(false);
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            atomic_load(&s_noop_count) != posted; ++attempt)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(atomic_load(&s_noop_count) == posted);
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    app_manager_mailbox_host_timer_step();
+    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS &&
+            _ui_has_text("充电中"); ++attempt)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(!_ui_has_text("充电中"));
 
     /* Deinit tears down a visible surface on the UI worker. */
     assert(app_manager_charging_update(&charging) == ESP_OK);
@@ -5341,6 +5510,42 @@ static void MT_TEST_MAYBE_UNUSED _test_control_center_band_and_entering_toggle(v
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_control_center_is_visible());
+    assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
+    assert(_touch(TOUCH_ACTION_MOVE, 80, 220));
+    assert(_touch(TOUCH_ACTION_RELEASE, 80, 220));
+    assert(!app_manager_control_center_is_visible());
+    assert(_wait_for_active(APP_MANAGER_ID_WEATHER));
+
+    /* A page-owned modal sheet is below the system surface. With the Control
+     * Center visible, the edge gesture must close the Control Center instead
+     * of being declined by the page sheet. */
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_control_center_is_visible());
+    assert(app_manager_ui_call(_create_screen_modal_probe_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
+    assert(_touch(TOUCH_ACTION_MOVE, 80, 220));
+    assert(_touch(TOUCH_ACTION_RELEASE, 80, 220));
+    assert(!app_manager_control_center_is_visible());
+    assert(_wait_for_active(APP_MANAGER_ID_WEATHER));
+    assert(app_manager_ui_call(_delete_screen_modal_probe_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+
+    /* A Sys-layer modal (the charging barrier) is above the system surface
+     * and must own the edge press instead of dismissing the Control Center. */
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_control_center_is_visible());
+    assert(app_manager_ui_call(_create_sys_modal_probe_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
+    assert(_touch(TOUCH_ACTION_MOVE, 80, 220));
+    assert(_touch(TOUCH_ACTION_RELEASE, 80, 220));
+    assert(app_manager_control_center_is_visible());
+    assert(_wait_for_active(APP_MANAGER_ID_WEATHER));
+    assert(app_manager_ui_call(_delete_sys_modal_probe_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
     assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
     assert(_touch(TOUCH_ACTION_MOVE, 80, 220));
     assert(_touch(TOUCH_ACTION_RELEASE, 80, 220));

@@ -410,6 +410,6 @@ direct_dependencies:
 - nv_storage
 - sd_storage_service
 - wifi_service
-manifest_hash: 72e1d7513a1a1513025f884dadf575d2d0f9ef097bc6f8994698ff2b3d155f61
+manifest_hash: d77283e81354bfb98feb828e5c504d37670438d72b258e2e55a5f1f6e044ea1c
 target: esp32s3
 version: 3.0.0
