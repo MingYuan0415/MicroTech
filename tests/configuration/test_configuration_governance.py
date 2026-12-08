@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import re
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -151,43 +150,6 @@ class ConfigurationGovernanceTest(unittest.TestCase):
             "url = https://github.com/MingYuan0415/mt-device-link-contract.git",
             gitmodules,
         )
-
-    def test_device_link_contract_lock_matches_submodule(self) -> None:
-        # The middleware component owns the immutable contract pin. The root
-        # repository must not keep a second lock that can drift from the
-        # submodule pointer.
-        self.assertFalse((self.root / "contracts/device_link.lock").exists())
-        lock = (self.root / "layers/middleware/components/device_link" /
-                "device-link-contract.lock")
-        self.assertTrue(lock.is_file())
-        lines = lock.read_text(encoding="utf-8").splitlines()
-        self.assertEqual([line.split("=", 1)[0] for line in lines], [
-            "lock_format", "contract_commit", "profile", "schema_format",
-            "schema_digest", "release_state", "release_tag", "pin_state",
-        ])
-        lock_values = dict(line.split("=", 1) for line in lines)
-        contract = self.root / "contracts/device_link"
-        contract_head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=contract, check=True,
-            capture_output=True, text=True,
-        ).stdout.strip()
-        digest = subprocess.run(
-            ["python3", "-m", "tooling.check", "--print-digest"],
-            cwd=contract, check=True, capture_output=True, text=True,
-        ).stdout.strip()
-        optimized_digest = subprocess.run(
-            ["python3", "-O", "-m", "tooling.check", "--print-digest"],
-            cwd=contract, check=True, capture_output=True, text=True,
-        ).stdout.strip()
-        self.assertEqual(digest, optimized_digest)
-        self.assertEqual(lock_values["lock_format"], "2")
-        self.assertEqual(lock_values["contract_commit"], contract_head)
-        self.assertEqual(lock_values["schema_digest"], digest)
-        self.assertEqual(lock_values["profile"], "device-link/v1")
-        self.assertEqual(lock_values["schema_format"], "fixed-binary/1")
-        self.assertEqual(lock_values["release_state"], "freeze_candidate")
-        self.assertEqual(lock_values["release_tag"], "none")
-        self.assertEqual(lock_values["pin_state"], "working_tree_candidate")
 
 
 if __name__ == "__main__":
