@@ -2261,10 +2261,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_service_state(WEATHER_SERVICE_STATE_AUTH_ERROR, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("认证失败 · 实况过期 · 沿用位置"));
+    assert(_ui_has_text("认证失败 · 实况过期"));
+    assert(!_ui_has_text("认证失败 · 实况过期 · 沿用位置"));
     host_weather_set_current_freshness(false, false);
-    host_weather_set_location_reused(false);
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("沿用位置"));
+    host_weather_set_location_reused(false);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
 
