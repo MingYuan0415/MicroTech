@@ -333,6 +333,43 @@ void host_weather_set_alert_freshness(bool stale, bool expired)
     s_weather_snapshots[index].alerts.meta.expired = expired;
 }
 
+void host_weather_set_alert_type_name(const char *type_name)
+{
+    unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
+                                          memory_order_acquire);
+    weather_service_snapshot_t *snapshot = &s_weather_snapshots[index];
+    if (snapshot->alerts.count == 0U)
+    {
+        return;
+    }
+    (void)snprintf(snapshot->alerts.items[0].type_name,
+                   sizeof(snapshot->alerts.items[0].type_name), "%s",
+                   type_name == NULL ? "" : type_name);
+}
+
+void host_weather_set_alert_truncated(bool truncated)
+{
+    unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
+                                          memory_order_acquire);
+    s_weather_snapshots[index].alerts.truncated = truncated;
+}
+
+void host_weather_set_hourly_freshness(bool stale, bool expired)
+{
+    unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
+                                          memory_order_acquire);
+    s_weather_snapshots[index].hourly.meta.stale = stale;
+    s_weather_snapshots[index].hourly.meta.expired = expired;
+}
+
+void host_weather_set_daily_freshness(bool stale, bool expired)
+{
+    unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
+                                          memory_order_acquire);
+    s_weather_snapshots[index].daily.meta.stale = stale;
+    s_weather_snapshots[index].daily.meta.expired = expired;
+}
+
 void host_weather_set_city(const char *city)
 {
     unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
@@ -364,8 +401,16 @@ void host_weather_set_layout_extremes(bool enabled)
         (void)snprintf(snapshot->current.condition_text,
                        sizeof(snapshot->current.condition_text), "%s",
                        enabled ? "雷阵雨伴有冰雹和大风" : "多云");
+        (void)snprintf(snapshot->current.wind_scale,
+                       sizeof(snapshot->current.wind_scale), "%s",
+                       enabled ? "12 级" : "3 级");
 
         snapshot->hourly.items[11].temperature_tenths_c = enabled ? -1000 : 287;
+        snapshot->hourly.items[11].precipitation_chance_percent =
+            enabled ? 100U : 33U;
+        snapshot->hourly.items[11].humidity_percent = enabled ? 100U : 76U;
+        snapshot->hourly.items[11].wind_speed_tenths_kmh =
+            enabled ? 10000U : 144U;
         weather_service_day_t *today = &snapshot->daily.items[0];
         today->maximum_temperature_tenths_c = enabled ? 1000 : 340;
         today->minimum_temperature_tenths_c = enabled ? -1000 : 270;

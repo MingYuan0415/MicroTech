@@ -61,6 +61,14 @@ void host_weather_set_available_mask(uint32_t available_mask);
 void host_weather_set_current_freshness(bool stale, bool expired);
 /** @brief Select alert-dataset freshness on the active snapshot. */
 void host_weather_set_alert_freshness(bool stale, bool expired);
+/** @brief Replace the first alert's display type name on the active snapshot. */
+void host_weather_set_alert_type_name(const char *type_name);
+/** @brief Select whether the active weather snapshot's alert list is truncated. */
+void host_weather_set_alert_truncated(bool truncated);
+/** @brief Select hourly-forecast freshness on the active snapshot. */
+void host_weather_set_hourly_freshness(bool stale, bool expired);
+/** @brief Select daily-forecast freshness on the active snapshot. */
+void host_weather_set_daily_freshness(bool stale, bool expired);
 /** @brief Replace the active weather snapshot's display city. */
 void host_weather_set_city(const char *city);
 /** @brief Replace the active weather snapshot's display district. */

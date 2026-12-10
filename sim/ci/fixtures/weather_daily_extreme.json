@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "source": {
+    "id": "qweather"
+  },
+  "location": {
+    "city": "内蒙古自治区呼伦贝尔市鄂温克族自治旗巴彦",
+    "district": "鄂温克族自治旗巴彦托海镇",
+    "region": "内蒙古自治区",
+    "country": "CN",
+    "timezone": "Asia/Shanghai",
+    "source": "ip",
+    "provider": "fixture",
+    "precision": "coarse",
+    "location_key": "9f4a2b3c8d1e5f06"
+  },
+  "fetched_at": "2026-08-05T00:00:00Z",
+  "updated_at": "2026-08-05T07:55:00+08:00",
+  "valid_until": "2027-08-05T08:20:00+08:00",
+  "stale": false,
+  "data": {
+    "days": [
+      {
+        "date": "2026-08-05",
+        "temperature_min_c": -100.0,
+        "temperature_max_c": 100.0,
+        "condition_day_code": "302",
+        "condition_night_code": "302",
+        "condition_day_text": "雷阵雨伴有冰雹和大风",
+        "condition_night_text": "雷阵雨伴有冰雹和大风",
+        "humidity_percent": 100,
+        "precipitation_mm": 6553.5,
+        "visibility_km": 1000.0,
+        "uv_index": 100
+      },
+      {
+        "date": "2026-08-06",
+        "temperature_min_c": 21,
+        "temperature_max_c": 31,
+        "condition_day_code": "302",
+        "condition_night_code": "302",
+        "condition_day_text": "雷阵雨伴有冰雹和大风",
+        "condition_night_text": "雷阵雨伴有冰雹和大风",
+        "humidity_percent": 100,
+        "precipitation_mm": 6553.5,
+        "visibility_km": 1000.0,
+        "uv_index": 100
+      },
+      {
+        "date": "2026-08-07",
+        "temperature_min_c": 22,
+        "temperature_max_c": 32,
+        "condition_day_code": "101",
+        "condition_night_code": "101",
+        "condition_day_text": "多云",
+        "condition_night_text": "多云",
+        "humidity_percent": 72,
+        "precipitation_mm": 1.2,
+        "visibility_km": 18,
+        "uv_index": 5
+      },
+      {
+        "date": "2026-08-08",
+        "temperature_min_c": 23,
+        "temperature_max_c": 33,
+        "condition_day_code": "100",
+        "condition_night_code": "150",
+        "condition_day_text": "晴",
+        "condition_night_text": "晴",
+        "humidity_percent": 70,
+        "precipitation_mm": 0,
+        "visibility_km": 20,
+        "uv_index": 8
+      },
+      {
+        "date": "2026-08-09",
+        "temperature_min_c": 24,
+        "temperature_max_c": 34,
+        "condition_day_code": "100",
+        "condition_night_code": "150",
+        "condition_day_text": "晴",
+        "condition_night_text": "晴",
+        "humidity_percent": 70,
+        "precipitation_mm": 0,
+        "visibility_km": 20,
+        "uv_index": 8
+      },
+      {
+        "date": "2026-08-10",
+        "temperature_min_c": 25,
+        "temperature_max_c": 35,
+        "condition_day_code": "100",
+        "condition_night_code": "150",
+        "condition_day_text": "晴",
+        "condition_night_text": "晴",
+        "humidity_percent": 70,
+        "precipitation_mm": 0,
+        "visibility_km": 20,
+        "uv_index": 8
+      },
+      {
+        "date": "2026-08-11",
+        "temperature_min_c": 26,
+        "temperature_max_c": 36,
+        "condition_day_code": "100",
+        "condition_night_code": "150",
+        "condition_day_text": "晴",
+        "condition_night_text": "晴",
+        "humidity_percent": 70,
+        "precipitation_mm": 0,
+        "visibility_km": 20,
+        "uv_index": 8
+      }
+    ]
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "source": {
+    "id": "qweather"
+  },
+  "location": {
+    "city": "内蒙古自治区呼伦贝尔市鄂温克族自治旗巴彦",
+    "district": "鄂温克族自治旗巴彦托海镇",
+    "region": "内蒙古自治区",
+    "country": "CN",
+    "timezone": "Asia/Shanghai",
+    "source": "ip",
+    "provider": "fixture",
+    "precision": "coarse",
+    "location_key": "9f4a2b3c8d1e5f06"
+  },
+  "fetched_at": "2026-08-05T00:00:00Z",
+  "updated_at": "2026-08-05T07:55:00+08:00",
+  "valid_until": "2027-08-05T08:20:00+08:00",
+  "stale": false,
+  "data": {
+    "hours": [
+      {
+        "forecast_at": "2026-08-05T00:00:00+08:00",
+        "temperature_c": -100.0,
+        "condition_code": "302",
+        "condition_text": "雷阵雨伴有冰雹和大风",
+        "wind_speed_kmh": 1000.0,
+        "wind_direction": "东北偏东",
+        "humidity_percent": 100,
+        "precipitation_chance_percent": 100,
+        "precipitation_mm": 6553.5
+      },
+      {
+        "forecast_at": "2026-08-05T01:00:00+08:00",
+        "temperature_c": 30,
+        "condition_code": "100",
+        "condition_text": "晴",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T02:00:00+08:00",
+        "temperature_c": 29,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T03:00:00+08:00",
+        "temperature_c": 28,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T04:00:00+08:00",
+        "temperature_c": 27,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T05:00:00+08:00",
+        "temperature_c": 27,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T06:00:00+08:00",
+        "temperature_c": 26,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T07:00:00+08:00",
+        "temperature_c": 26,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T08:00:00+08:00",
+        "temperature_c": 27,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T09:00:00+08:00",
+        "temperature_c": 28,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T10:00:00+08:00",
+        "temperature_c": 29,
+        "condition_code": "101",
+        "condition_text": "多云",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      },
+      {
+        "forecast_at": "2026-08-05T11:00:00+08:00",
+        "temperature_c": 30,
+        "condition_code": "100",
+        "condition_text": "晴",
+        "wind_speed_kmh": 10,
+        "wind_direction": "东南风",
+        "humidity_percent": 65,
+        "precipitation_chance_percent": 0,
+        "precipitation_mm": 0
+      }
+    ]
+  }
+}
