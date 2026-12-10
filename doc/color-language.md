@@ -13,7 +13,7 @@ target profile.
 
 ## Single Source
 
-Raw color values may appear only in
+In C source, raw color values may appear only in
 `layers/app_manager/app_theme/include/app_theme_colors.h`
 (`APP_THEME_COLOR_*`). Mapping inside the layers:
 
@@ -28,23 +28,37 @@ Raw color values may appear only in
   pins the language invariants such as a true-black canvas and a monotonic
   lightness ramp. Run it before adjusting the palette to predict a mismatch.
 
+The built-in `*.svg` assets are a non-code exception: the rasterizer requires
+final colors and rejects `currentColor`, so each file bakes the same hex values
+as the token set. When a token changes, refresh every built-in SVG in the same
+change. Shared `ui_*.svg` glyphs remain runtime-recolored through
+`app_ui_icon_set_color`; App icons and weather icons keep their multi-color
+relationships.
+
 ## Palette
+
+`dark_sparse` v2 uses the **Aurora Violet** palette: a cool violet primary
+accent on a deep violet-grey tonal surface ramp, with gold time, teal success
+and rose danger signals. The `AZURE` macro name is historical and kept for
+source compatibility; its current value is violet.
 
 | Role | Token (`APP_THEME_COLOR_*`) | Value | Notes |
 | --- | --- | --- | --- |
 | Canvas | `VOID` | `#000000` | Full-screen background; pixels off, mean luminance is power |
-| Card | `PLUME` | `#161B20` | Sparse dark layer, only where grouping is needed |
-| Pressed/selected base | `PLUME_HI` | `#222A31` | Press **brightens**, never darkens |
-| Icon recess | `SUNKEN` | `#0B0F12` | Icon-chip base below PLUME |
-| Hairline | `HAIRLINE` | `#242C33` | 1 px dividers, non-semantic graphics, gesture-indicator base |
-| Primary text | `INK` | `#EAF0F2` | 18.2:1 on VOID; deliberately below pure white to control bloom |
-| Secondary text | `INK_SOFT` | `#A9B6BC` | 10.1:1 on VOID |
-| Tertiary text | `INK_FAINT` | `#76838A` | 5.4:1 on VOID; 4.4:1 on PLUME |
-| Text on accent | `ON_ACCENT` | `#04141A` | Text and icons on any bright accent fill |
-| Primary accent (cyan) | `AZURE` | `#43C6DB` | Actions, active state, charging; 10.3:1 |
-| Time/standby (amber) | `AMBER` | `#FFB454` | Sun, waiting, time semantics; 11.9:1 |
-| Success | `MINT` | `#4FDD8B` | Success, target met; 12.0:1 |
-| Danger | `CORAL` | `#FF6B6B` | Destructive actions, faults; 7.6:1 |
+| Card | `PLUME` | `#1E1B2E` | Sparse dark layer, only where grouping is needed |
+| Sheet | `SHEET` | `#221F34` | Modal sheet; above PLUME |
+| Pressed base | `PLUME_HI` | `#2C2740` | Press **brightens**, never darkens; selected chips use `RAIN_TINT` + outline |
+| Control track / icon well | `TRACK` | `#36304D` | Slider/switch tracks; home quick app icon wells |
+| Reserved recess | `SUNKEN` | `#0F0D17` | No current C consumer; reserved for deeper recess |
+| Hairline | `HAIRLINE` | `#2E2844` | 1 px dividers and non-semantic graphics; back-gesture indicator uses `PLUME_HI` |
+| Primary text | `INK` | `#EDEAF6` | 17.7:1 on VOID; deliberately below pure white to control bloom |
+| Secondary text | `INK_SOFT` | `#B0AAC2` | 9.4:1 on VOID |
+| Tertiary text | `INK_FAINT` | `#8E86A3` | 6.1:1 on VOID; 4.9:1 on PLUME; 4.6:1 on SHEET; 4.1:1 on PLUME_HI |
+| Text on accent | `ON_ACCENT` | `#0D081A` | Text and icons on any bright accent fill; 7.2:1 on AZURE |
+| Primary accent (violet; historical token name `AZURE`) | `AZURE` | `#A78BFA` | Actions, active state, charging; 7.7:1 |
+| Time/standby (gold) | `AMBER` | `#FFC857` | Sun, waiting, time semantics; 13.7:1 |
+| Success | `MINT` | `#5EEAD4` | Success, target met; 14.2:1 |
+| Danger | `CORAL` | `#FF7A9C` | Destructive actions, faults; 8.5:1 |
 
 `app_ui_theme.h` keeps historical names (`RAIN`=AZURE, `SUN`=AMBER,
 `WARNING`=CORAL, and so on). `APP_UI_COLOR_WARNING` is therefore the historical
@@ -54,12 +68,12 @@ banners use an accent tint, not a background token (see below).
 
 ## Usage Rules
 
-1. **Two depth steps**: VOID → PLUME → PLUME_HI plus hairline outlines; never
-   introduce a third gray background level.
-2. **Selected = tint + outline**: use the accent as `bg_color` with a low
-   `bg_opa` (≈20%), optionally with a 1 px accent border (`LV_OPA_40`). Do not use
-   a solid gray block for selection (the weather alert banner uses exactly this
-   form).
+1. **Use the profile ramp**: VOID → PLUME → SHEET/PLUME_HI → TRACK, with
+   HAIRLINE for separators; do not invent a grey outside the profile.
+2. **Selected = tint + outline**: use a pre-mixed accent tint (`*_TINT`) at
+   `LV_OPA_COVER` with a 1 px accent border at `LV_OPA_COVER`; never use a solid
+   gray block for selection. The weather alert banner is a separate tinted alert
+   surface with a leading glyph, not an accent-bordered chip.
 3. **Press brightens**: the press state takes the brighter step (`PLUME` →
    `PLUME_HI`); on an emissive panel the feedback is "lit up".
 4. **On accent, use only `ON_ACCENT`**: switch knobs in the checked state,

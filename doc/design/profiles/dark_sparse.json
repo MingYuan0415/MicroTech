@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "dark_sparse",
-  "version": 1,
+  "version": 2,
   "display_name": "Dark Sparse",
   "style_axes": {
     "surface_model": "tonal",
@@ -17,25 +17,25 @@
   },
   "roles": {
     "canvas": "#000000",
-    "surface_1": "#161B20",
-    "surface_2": "#1A2026",
-    "surface_pressed": "#222A31",
-    "border": "#242C33",
-    "ink": "#EAF0F2",
-    "ink_muted": "#A9B6BC",
-    "ink_faint": "#76838A",
-    "accent": "#43C6DB",
-    "on_accent": "#04141A",
-    "success": "#4FDD8B",
-    "warning": "#FFB454",
-    "danger": "#FF6B6B",
-    "focus": "#7DD8E7",
-    "track": "#2C353D",
-    "surface_low": "#0B0F12",
-    "accent_tint": "#0B2024",
-    "success_tint": "#0D2416",
-    "warning_tint": "#291D0E",
-    "danger_tint": "#291111"
+    "surface_1": "#1E1B2E",
+    "surface_2": "#221F34",
+    "surface_pressed": "#2C2740",
+    "border": "#2E2844",
+    "ink": "#EDEAF6",
+    "ink_muted": "#B0AAC2",
+    "ink_faint": "#8E86A3",
+    "accent": "#A78BFA",
+    "on_accent": "#0D081A",
+    "success": "#5EEAD4",
+    "warning": "#FFC857",
+    "danger": "#FF7A9C",
+    "focus": "#C4B5FD",
+    "track": "#36304D",
+    "surface_low": "#0F0D17",
+    "accent_tint": "#1B1628",
+    "success_tint": "#0F2522",
+    "warning_tint": "#29200E",
+    "danger_tint": "#291419"
   },
   "scales": {
     "space": [
@@ -85,6 +85,21 @@
       {
         "foreground": "ink_faint",
         "background": "canvas",
+        "floor": "faint"
+      },
+      {
+        "foreground": "ink_faint",
+        "background": "surface_1",
+        "floor": "faint"
+      },
+      {
+        "foreground": "ink_faint",
+        "background": "surface_2",
+        "floor": "faint"
+      },
+      {
+        "foreground": "ink_faint",
+        "background": "surface_pressed",
         "floor": "faint"
       },
       {

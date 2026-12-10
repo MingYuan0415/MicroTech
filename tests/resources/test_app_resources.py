@@ -8,7 +8,9 @@ import xml.etree.ElementTree as ET
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = PROJECT_ROOT / "layers" / "apps"
+APP_THEME_DIR = PROJECT_ROOT / "layers" / "app_manager" / "app_theme"
 APP_CATALOG = APPS_DIR / "app_catalog.cmake"
+THEME_HEADER = APP_THEME_DIR / "include" / "app_theme_colors.h"
 
 
 def _app_dir_names():
@@ -53,6 +55,12 @@ def _assert_final_colored_svg(path: Path) -> None:
     assert root.get("viewBox"), f"{path} needs a viewBox"
 
 
+def _theme_palette() -> set[str]:
+    values = re.findall(r"0x([0-9A-Fa-f]{6})",
+                        THEME_HEADER.read_text(encoding="utf-8"))
+    return {f"#{value.lower()}" for value in values}
+
+
 class AppResourceTest(unittest.TestCase):
     def test_app_icons_are_svg_sources(self) -> None:
         """Every App declares exactly one SVG app icon."""
@@ -92,6 +100,18 @@ class AppResourceTest(unittest.TestCase):
             token = "APP_IMAGE_UI_" + glyph[len("ui_"):].upper()
             self.assertIn(token, defined)
             self.assertIn(f"{glyph}.svg|{glyph}.png|{token}|28|28|SVG", manifest)
+
+    def test_builtin_svg_colors_are_palette_tokens(self) -> None:
+        """Every built-in SVG bakes colors from the theme palette."""
+        palette = _theme_palette()
+        svgs = sorted(APPS_DIR.rglob("*.svg")) + sorted(
+            (APP_THEME_DIR / "assets").glob("*.svg"))
+        self.assertGreaterEqual(len(svgs), 60)
+        for path in svgs:
+            text = path.read_text(encoding="utf-8")
+            for color in re.findall(r"#[0-9A-Fa-f]{6}", text):
+                self.assertIn(color.lower(), palette,
+                              f"{path}: {color} is not a theme token")
 
     def test_manifests_are_explicit_and_have_records(self) -> None:
         manifests = [
