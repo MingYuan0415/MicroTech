@@ -238,15 +238,23 @@ MIN_REACHABLE_TRAVEL = 10
 MODAL_EDGE_BAND = 36
 
 
-def _modal_surface(tree, vw, vh):
-    """Return whether the tree is owned by a full-screen modal surface."""
-    for node in _walk_on_screen(tree):
+def _modal_scope(tree, vw, vh):
+    """Return the full-screen modal surface node, if any.
+
+    A modal scrim is a full-screen floating clickable object. The page content
+    behind it may also be scrollable, so full-page capture must search only the
+    modal surface: dragging the page behind the scrim cannot move the visible
+    surface and would truncate the capture.
+    """
+    for node, _ancestors, in_hidden in _walk_annotated(tree):
+        if in_hidden:
+            continue
         flags = node.get('flags') or {}
         box = node.get('coords') or {}
         if (flags.get('floating') and flags.get('clickable') and
                 box.get('w', 0) >= vw and box.get('h', 0) >= vh):
-            return True
-    return False
+            return node
+    return None
 
 
 def _review_tree(runner):
@@ -330,8 +338,10 @@ def _capture_full_page(runner, name, vw, vh, wait_idle=True):
                             'wait_idle': wait_idle})['path']
 
     tree = _review_tree(runner)
-    modal = _modal_surface(tree, vw, vh)
-    owner = _scroll_owner(tree, vw, vh, allow_embedded=modal)
+    modal_scope = _modal_scope(tree, vw, vh)
+    modal = modal_scope is not None
+    owner = _scroll_owner(modal_scope if modal else tree, vw, vh,
+                          allow_embedded=modal)
     if owner is None:
         if modal:
             return _shot(name + '.png'), 'modal surface: single frame'
