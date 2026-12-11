@@ -6,7 +6,7 @@
 - `layers/`: `bsp`, `middleware`, `app_manager`, `apps` — four independent Git submodules. `bsp` owns board backends, `middleware` owns services, `app_manager` owns app lifecycle/theme/display power, and `apps` owns the built-in LVGL applications; each layer's `README.md` documents its components. Publish a layer change in the owning submodule first; the parent integration commit then pins that published SHA.
 - `products/`: board/product/design-target composition manifests, see [`products/README.md`](products/README.md). Product selection uses `MT_PRODUCT` (empty selects the board's default product); board selection uses `MT_BOARD` (empty selects the target's only registered board).
 - `sim/`: standalone host LVGL simulator, see [`sim/README.md`](sim/README.md). Bind loopback only; interactive sessions default to port 5002 and isolated reviews allocate a free port.
-- `doc/`: build/verification, agent workflow, code style, configuration governance, design, colour, and audio-session guides; select by task below.
+- `doc/`: build/verification, agent workflow, code style, documentation standard, configuration governance, design, colour, and audio-session guides; select by task below.
 - `tests/`: cross-layer host tests under `connectivity/` and `integration/`, plus repository guard tests under `tests/docs/`, `tests/configuration/`, `tests/resources/`, and `tests/sim-build/`. `managed_components/` is read-only.
 - `tools/agent/`: agent-facing command wrapper, see [`doc/agent-workflow.md`](doc/agent-workflow.md).
 
@@ -20,6 +20,7 @@ Load only the document that matches the task; do not preload unrelated topic doc
 | Build, test, verify, or triage a device fault | [`doc/verification.md`](doc/verification.md) |
 | Run agent commands (`mt.py`) or inspect logs | [`doc/agent-workflow.md`](doc/agent-workflow.md) |
 | Write or review C/C++ | [`doc/code-style.md`](doc/code-style.md) |
+| Write or review documentation, a skill, or a module README | [`doc/documentation-standard.md`](doc/documentation-standard.md) |
 | Change Kconfig, runtime policy, dependency pins, or board/product contracts | [`doc/configuration-governance.md`](doc/configuration-governance.md) |
 | Work on a layer or component | the owning `layers/<layer>/README.md` and its component READMEs |
 | Work on the simulator, Agent Bridge, or page review | [`sim/README.md`](sim/README.md) |
@@ -43,6 +44,8 @@ Follow [`doc/code-style.md`](doc/code-style.md) for C/C++ changes; `python3 tool
 Reference documentation states current implementation facts; it does not narrate the implementation process or present unimplemented behavior as current. A document covers only the module it owns and does not explain unrelated modules.
 
 Language: agent-facing documents (`AGENTS.md`, `.agents/skills/`, `doc/`) and tool documents under `tests/` are English only. Every module `README.md` ships with a Simplified Chinese `README_ZH.md` twin, and both carry a language switcher on line 1: `**English** | [简体中文](README_ZH.md)` in the English file and `[English](README.md) | **简体中文**` in the Chinese one. A `README.md` edit and its `README_ZH.md` counterpart change in the same commit. Quoted product strings that appear on screen stay in their shipped language.
+
+The full standard — document tiers, routing, templates, the skill package contract, review evidence and machine checks — is [`doc/documentation-standard.md`](doc/documentation-standard.md).
 
 ## Commits
 
