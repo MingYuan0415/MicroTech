@@ -509,6 +509,14 @@ static esp_err_t _prepare_catalog(const char *name,
         _release_fixture(fixture);
         return ESP_ERR_NO_MEM;
     }
+    if (strcmp(name, "catalog_long_titles") == 0)
+    {
+        music_playlist_t *daily = &fixture->home->recommended[0];
+        (void)snprintf(daily->title, sizeof(daily->title), "晨光里的吉他与钢琴合奏集");
+        music_song_t *song = &fixture->playlist->songs[1];
+        (void)snprintf(song->title, sizeof(song->title), "海边的清晨与远处的汽笛声");
+        (void)snprintf(song->album, sizeof(song->album), "海边音乐节不插电现场录音");
+    }
     _copy_queue(fixture, fixture->playlist, 0U);
     _set_player_from_queue(fixture, player_state, position_ms, failure);
     return ESP_OK;
@@ -523,7 +531,8 @@ static esp_err_t _prepare_fixture(const char *name,
                            MUSIC_SERVICE_FAILURE_NONE);
         return ESP_OK;
     }
-    if (strcmp(name, "catalog_playing") == 0)
+    if (strcmp(name, "catalog_playing") == 0 ||
+            strcmp(name, "catalog_long_titles") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE,
                                 MUSIC_PLAYBACK_PLAYING,

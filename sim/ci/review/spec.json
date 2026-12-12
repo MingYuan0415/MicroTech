@@ -6552,7 +6552,8 @@
           ],
           "single_line": [
             "QQ 音乐",
-            "暂无播放"
+            "暂无播放",
+            "从侧边栏选择歌单开始播放"
           ],
           "allow_disabled_types": [
             "lv_button"
@@ -6697,14 +6698,39 @@
             "模拟用户",
             "个性电台",
             "每日推荐",
+            "模拟晨间歌单",
             "喜欢",
+            "我喜欢的音乐",
             "自建歌单",
             "退出登录",
             "收藏歌单"
           ],
           "single_line": [
             "QQ 音乐",
-            "模拟用户"
+            "模拟用户",
+            "每日推荐",
+            "模拟晨间歌单",
+            "我喜欢的音乐"
+          ]
+        },
+        {
+          "name": "long_titles",
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_titles"
+            }
+          ],
+          "expect_visible": [
+            "每日推荐",
+            "晨光里的吉他与钢琴合奏集",
+            "我喜欢的音乐",
+            "自建歌单"
+          ],
+          "single_line": [
+            "每日推荐",
+            "喜欢"
           ]
         },
         {
@@ -6850,10 +6876,40 @@
           "expect_visible": [
             "歌单",
             "模拟晨间歌单",
-            "共 5 首"
+            "共 5 首",
+            "确定性乐队 · 模拟现场"
           ],
           "expect_image": [
             "dynamic"
+          ],
+          "single_line": [
+            "歌单",
+            "确定性乐队 · 模拟现场"
+          ]
+        },
+        {
+          "name": "long_titles",
+          "fresh": true,
+          "navigate_args": {
+            "playlist_ref": {
+              "id": 1001,
+              "dirid": 0,
+              "tid": 1001,
+              "kind": 2
+            }
+          },
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_titles"
+            }
+          ],
+          "expect_visible": [
+            "晨光里的吉他与钢琴合奏集",
+            "海边的清晨与远处的汽笛声",
+            "确定性乐队 · 海边音乐节不插电现场录音",
+            "模拟曲目 03"
           ],
           "single_line": [
             "歌单"
@@ -7186,13 +7242,17 @@
           "expect_visible": [
             "QQ 音乐",
             "QQ 扫码登录",
+            "使用手机 QQ 扫一扫",
             "微信扫码登录",
+            "使用微信扫一扫",
             "登录后同步歌单与收藏"
           ],
           "single_line": [
             "QQ 音乐",
             "QQ 扫码登录",
-            "微信扫码登录"
+            "使用手机 QQ 扫一扫",
+            "微信扫码登录",
+            "使用微信扫一扫"
           ]
         },
         {
