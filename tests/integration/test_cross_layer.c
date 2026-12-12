@@ -2859,6 +2859,75 @@ static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
     }
     assert(!_ui_has_text("充电中"));
 
+    /* A falling edge with no visible surface queues nothing: the generation
+     * bump already cancels queued work, so a paused UI worker cannot
+     * accumulate one dismiss retry per power snapshot until the mailbox fills
+     * (screen-off unplug or charge termination). */
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(app_manager_ui_call(_charging_suspend_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+    app_manager_mailbox_host_timer_pause(true);
+    charging.is_charging = false;
+    for (unsigned step = 0U; step < 6U; ++step)
+    {
+        assert(app_manager_charging_update(&charging) == ESP_OK);
+    }
+    atomic_store(&s_noop_count, 0U);
+    posted = 0U;
+    while (app_manager_ui_post(_noop_callback, NULL) == ESP_OK)
+    {
+        ++posted;
+    }
+    assert(posted == CONFIG_APP_MANAGER_MAILBOX_CAPACITY);
+    assert(!app_manager_charging_should_restore());
+    app_manager_mailbox_host_timer_pause(false);
+    for (unsigned step = 0; step < WAIT_ATTEMPTS &&
+            atomic_load(&s_noop_count) != posted; ++step)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(atomic_load(&s_noop_count) == posted);
+    assert(!_ui_has_text("充电中"));
+
+    /* A dismiss that already entered the mailbox is not re-posted by every
+     * later not-charging snapshot. */
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    app_manager_mailbox_host_timer_pause(true);
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    for (unsigned step = 0U; step < 4U; ++step)
+    {
+        assert(app_manager_charging_update(&charging) == ESP_OK);
+    }
+    atomic_store(&s_noop_count, 0U);
+    posted = 0U;
+    while (app_manager_ui_post(_noop_callback, NULL) == ESP_OK)
+    {
+        ++posted;
+    }
+    assert(posted == CONFIG_APP_MANAGER_MAILBOX_CAPACITY - 1U);
+    app_manager_mailbox_host_timer_pause(false);
+    for (unsigned step = 0; step < WAIT_ATTEMPTS &&
+            atomic_load(&s_noop_count) != posted; ++step)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(atomic_load(&s_noop_count) == posted);
+    for (unsigned step = 0; step < WAIT_ATTEMPTS &&
+            _ui_has_text("充电中"); ++step)
+    {
+        app_manager_mailbox_host_timer_step();
+        _sleep_one_ms();
+    }
+    assert(!_ui_has_text("充电中"));
+
     /* Deinit tears down a visible surface on the UI worker. */
     assert(app_manager_charging_update(&charging) == ESP_OK);
     /* The session was already shown, so explicitly unplug/replug to get a new
