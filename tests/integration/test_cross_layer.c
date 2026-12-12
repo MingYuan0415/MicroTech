@@ -6287,6 +6287,23 @@ static void _test_control_center_card_provider_order(void)
 #endif
 
 #if defined(MT_PRODUCT_HAS_MUSIC_APP)
+static void _assert_music_card_back_to_home(void)
+{
+    _tap_action("测试曲目 1");
+    assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_PLAYER));
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    app_manager_page_stack_t stack;
+    assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) == ESP_OK);
+    assert(stack.page_count == 1U);
+    assert(strcmp(stack.page_ids[0], MUSIC_PAGE_PLAYER) == 0);
+    assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
+    assert(_touch(TOUCH_ACTION_MOVE, GESTURE_TRIGGER_DISTANCE, 220));
+    assert(_touch(TOUCH_ACTION_RELEASE, GESTURE_TRIGGER_DISTANCE, 220));
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) ==
+           ESP_ERR_NOT_FOUND);
+}
+
 static void _test_control_center_app_card(void)
 {
     host_music_reset();
@@ -6335,6 +6352,23 @@ static void _test_control_center_app_card(void)
     _step_cc_poll();
     assert(_ui_has_text("测试曲目 1"));
     assert(_ui_has_text("正在播放 · 0:42 / 3:00"));
+
+    app_manager_page_stack_t stack;
+    assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) ==
+           ESP_ERR_NOT_FOUND);
+    _assert_music_card_back_to_home();
+
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
+    assert(app_page_is_actived(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_OK);
+    assert(app_manager_is_page_present(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    _assert_music_card_back_to_home();
+
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("测试曲目 1"));
 
     /* A service-owned card disappears on the next poll when its source is no
      * longer active, without waiting for the surface to close. */
