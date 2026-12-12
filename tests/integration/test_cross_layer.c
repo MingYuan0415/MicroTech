@@ -6287,9 +6287,45 @@ static void _test_control_center_card_provider_order(void)
 #endif
 
 #if defined(MT_PRODUCT_HAS_MUSIC_APP)
-static void _assert_music_card_back_to_home(void)
+static void _finish_music_card_with_full_mailbox(void *arg)
 {
-    _tap_action("测试曲目 1");
+    (void)arg;
+    assert(app_manager_is_transitioning());
+    esp_err_t result;
+    do
+    {
+        result = app_manager_ui_post(_noop_callback, NULL);
+    }
+    while (result == ESP_OK);
+    assert(result == ESP_ERR_NO_MEM);
+    app_manager_navigation_finish_transition();
+    assert(!app_manager_is_transitioning());
+    assert(!app_manager_is_page_present(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
+}
+
+static esp_err_t _open_music_card_with_pressure_on_ui(void *arg)
+{
+    (void)arg;
+    assert(_tap_action_on_ui("测试曲目 1") == ESP_OK);
+    return app_manager_ui_post(_finish_music_card_with_full_mailbox, NULL);
+}
+
+static esp_err_t _open_music_card_then_start_on_ui(void *arg)
+{
+    (void)arg;
+    assert(_tap_action_on_ui("测试曲目 1") == ESP_OK);
+    const app_manager_nav_request_t request =
+    {
+        .operation = APP_MANAGER_NAV_OP_OPEN_PAGE,
+        .app_id = APP_MANAGER_ID_MUSIC,
+        .page_id = MUSIC_PAGE_START,
+        .transition = { .effect = APP_MANAGER_TRANSITION_NONE },
+    };
+    return app_manager_navigate_async(&request, NULL, NULL);
+}
+
+static void _assert_music_player_back_to_home(void)
+{
     assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_PLAYER));
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     app_manager_page_stack_t stack;
@@ -6302,6 +6338,39 @@ static void _assert_music_card_back_to_home(void)
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) ==
            ESP_ERR_NOT_FOUND);
+}
+
+static void _assert_music_card_from_login(bool open_qr)
+{
+    assert(music_service_logout() == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_OPEN_PAGE, APP_MANAGER_ID_MUSIC,
+                     MUSIC_PAGE_LOGIN_METHOD) == ESP_OK);
+    if (open_qr)
+    {
+        _tap_action("QQ 扫码登录");
+        assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_LOGIN));
+        assert(_wait_for_music_lease(HOST_MUSIC_RESOURCE_QR, 1U));
+        _click_back();
+        assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC,
+                                     MUSIC_PAGE_LOGIN_METHOD));
+        _tap_action("QQ 扫码登录");
+        assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_LOGIN));
+        assert(_wait_for_music_lease(HOST_MUSIC_RESOURCE_QR, 1U));
+    }
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_OK);
+    assert(app_manager_is_page_present(APP_MANAGER_ID_MUSIC,
+                                       MUSIC_PAGE_LOGIN_METHOD));
+    assert(app_manager_is_page_present(APP_MANAGER_ID_MUSIC,
+                                       MUSIC_PAGE_LOGIN) == open_qr);
+    _assert_music_no_leases();
+    host_music_reset();
+    host_music_seed_success();
+    host_music_set_player_state(MUSIC_PLAYBACK_PLAYING,
+                                MUSIC_SERVICE_FAILURE_NONE);
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action("测试曲目 1");
+    _assert_music_player_back_to_home();
 }
 
 static void _test_control_center_app_card(void)
@@ -6356,7 +6425,8 @@ static void _test_control_center_app_card(void)
     app_manager_page_stack_t stack;
     assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) ==
            ESP_ERR_NOT_FOUND);
-    _assert_music_card_back_to_home();
+    _tap_action("测试曲目 1");
+    _assert_music_player_back_to_home();
 
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
     assert(app_page_is_actived(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
@@ -6364,7 +6434,27 @@ static void _test_control_center_app_card(void)
     assert(app_manager_is_page_present(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    _assert_music_card_back_to_home();
+    assert(app_manager_ui_call(_open_music_card_with_pressure_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    _assert_music_player_back_to_home();
+
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_OK);
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_open_music_card_then_start_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) == ESP_OK);
+    assert(stack.page_count == 2U);
+    assert(strcmp(stack.page_ids[0], MUSIC_PAGE_PLAYER) == 0);
+    assert(strcmp(stack.page_ids[1], MUSIC_PAGE_START) == 0);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+
+    _assert_music_card_from_login(false);
+    _assert_music_card_from_login(true);
 
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
