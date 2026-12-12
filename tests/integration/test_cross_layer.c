@@ -2756,6 +2756,22 @@ static void MT_TEST_MAYBE_UNUSED _test_charging_overlay_lifecycle(void)
     assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_HOME,
                                             APP_MANAGER_KEY_EVENT_DOWN));
 
+    /* A sampling gap can end a press with UP alone. A new DOWN starts
+     * a fresh sequence even when the previous CLICK never arrived. */
+    charging.is_charging = false;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    charging.is_charging = true;
+    assert(app_manager_charging_update(&charging) == ESP_OK);
+    assert(_wait_for_text_with_timers("42%"));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER, APP_MANAGER_KEY_EVENT_DOWN));
+    assert(app_manager_charging_handle_key(APP_MANAGER_KEY_POWER, APP_MANAGER_KEY_EVENT_UP));
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("充电中"));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_HOME, APP_MANAGER_KEY_EVENT_DOWN));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_POWER, APP_MANAGER_KEY_EVENT_DOWN));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_POWER, APP_MANAGER_KEY_EVENT_UP));
+    assert(!app_manager_charging_handle_key(APP_MANAGER_KEY_POWER, APP_MANAGER_KEY_EVENT_CLICK));
+
     /* A long press owns DOWN/LONG_PRESS/UP and must release its key latch so
      * the next HOME sequence is not swallowed. */
     charging.is_charging = false;
