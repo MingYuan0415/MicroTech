@@ -8,6 +8,7 @@
 #include "connectivity_manager.h"
 #include "audio_service.h"
 #include "ble_nimble_port.h"
+#include "ble_nimble_port_revoke_journal.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
 #include "bsp_hal.h"
@@ -38,6 +39,7 @@ typedef enum
     TEST_EVENT_NV_INIT,
     TEST_EVENT_FACTORY_RESET_INIT,
     TEST_EVENT_FACTORY_RESET_RECOVERY_PENDING,
+    TEST_EVENT_PHONE_CLEAR,
     TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE,
     TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE,
     TEST_EVENT_APPS_RESET_PERSISTED_STATE,
@@ -118,6 +120,7 @@ typedef struct test_runtime
     bool file_participant;
     bool weather_network_ready;
     bool factory_reset_marker_durable;
+    bool revoke_pending;
     bool device_link_started_gated;
     uint32_t weather_ipv4_address;
     bool sd_mounted;
@@ -775,6 +778,29 @@ esp_err_t chore_service_deinit(uint32_t timeout_ms)
 {
     assert(timeout_ms == CHORE_SERVICE_WAIT_FOREVER);
     return _test_result(TEST_EVENT_CHORE_DEINIT);
+}
+
+esp_err_t ble_nimble_port_revoke_journal_begin(void)
+{
+    s_test.revoke_pending = true;
+    return ESP_OK;
+}
+
+esp_err_t ble_nimble_port_revoke_journal_pending(bool *pending)
+{
+    *pending = s_test.revoke_pending;
+    return ESP_OK;
+}
+
+esp_err_t weather_service_set_phone_location(bool set, int16_t lat, int16_t lon)
+{
+    assert(!set && lat == 0 && lon == 0);
+    return _test_result(TEST_EVENT_PHONE_CLEAR);
+}
+
+void ble_runtime_set_weather_location_handler(ble_runtime_weather_location_fn_t handler)
+{
+    assert(handler == weather_service_set_phone_location);
 }
 
 esp_err_t weather_service_init(const weather_service_config_t *config)
@@ -1631,6 +1657,8 @@ static void _test_factory_reset_recovery_order(void)
     assert(_test_event_seen(TEST_EVENT_FACTORY_RESET_COMPLETE));
     assert(_test_event_seen(TEST_EVENT_DEVICE_LINK_RELEASE_GATE));
     assert(_test_event_index(TEST_EVENT_FACTORY_RESET_RECOVERY_PENDING) <
+           _test_event_index(TEST_EVENT_PHONE_CLEAR));
+    assert(_test_event_index(TEST_EVENT_PHONE_CLEAR) <
            _test_event_index(TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE));
     assert(_test_event_index(TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE) <
            _test_event_index(TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE));
@@ -1659,6 +1687,7 @@ static void _test_factory_reset_recovery_order(void)
     {
         TEST_EVENT_FACTORY_RESET_INIT,
         TEST_EVENT_FACTORY_RESET_RECOVERY_PENDING,
+        TEST_EVENT_PHONE_CLEAR,
         TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE,
         TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE,
         TEST_EVENT_APPS_RESET_PERSISTED_STATE,
@@ -1960,6 +1989,11 @@ int main(void)
     _test_onboarding_start_order();
     _test_fatal_start_failures();
     _test_factory_reset_recovery_order();
+    _test_reset();
+    s_test.revoke_pending = true;
+    assert(app_runtime_start() == ESP_OK);
+    assert(_test_event_index(TEST_EVENT_PHONE_CLEAR) < _test_event_index(TEST_EVENT_BLE_INIT));
+    assert(app_runtime_stop() == ESP_OK);
     _test_cleanup_retry_before_restart();
     _test_every_cleanup_failure_is_retryable();
     _test_degradable_connectivity_failures();

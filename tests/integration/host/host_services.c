@@ -71,6 +71,7 @@ static atomic_int s_audio_read_peak;
 static atomic_bool s_audio_fail_next_volume;
 static atomic_uint s_weather_snapshot_index;
 static atomic_uint s_weather_snapshot_acquires;
+static atomic_bool s_weather_previous;
 static atomic_uint s_weather_snapshot_leases;
 static atomic_uint s_weather_refresh_count;
 static atomic_int s_weather_refresh_result;
@@ -125,6 +126,7 @@ void host_runtime_reset(void)
     atomic_store(&s_nv_volume_set_count, 0U);
     atomic_store(&s_weather_snapshot_index, 0U);
     atomic_store(&s_weather_snapshot_acquires, 0U);
+    atomic_store(&s_weather_previous, false);
     atomic_store(&s_weather_snapshot_leases, 0U);
     atomic_store(&s_weather_refresh_count, 0U);
     atomic_store(&s_weather_refresh_result, ESP_OK);
@@ -370,6 +372,19 @@ void host_weather_set_daily_freshness(bool stale, bool expired)
     s_weather_snapshots[index].daily.meta.expired = expired;
 }
 
+void host_weather_set_region(const char *region)
+{
+    unsigned index = atomic_load_explicit(&s_weather_snapshot_index, memory_order_acquire);
+    weather_service_snapshot_t *snapshot = &s_weather_snapshots[index];
+    (void)snprintf(snapshot->location.region, sizeof(snapshot->location.region),
+                   "%s", region == NULL ? "" : region);
+}
+
+void host_weather_set_previous_location(bool previous)
+{
+    atomic_store(&s_weather_previous, previous);
+}
+
 void host_weather_set_city(const char *city)
 {
     unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
@@ -479,6 +494,16 @@ esp_err_t weather_service_snapshot_acquire(
     atomic_fetch_add_explicit(&s_weather_snapshot_leases, 1U,
                               memory_order_relaxed);
     return ESP_OK;
+}
+
+esp_err_t weather_service_display_acquire(const weather_service_snapshot_t **snapshot,
+        bool *previous_location)
+{
+    if (previous_location != NULL)
+    {
+        *previous_location = atomic_load(&s_weather_previous);
+    }
+    return weather_service_snapshot_acquire(snapshot);
 }
 
 void weather_service_snapshot_release(

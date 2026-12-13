@@ -19,31 +19,24 @@
 #include <time.h>
 
 #define TEST_TIMEOUT_MS 5000U
-/* Storage width for one persisted profile record. The v4 saved-network
- * record reserves five entry slots, so tests must not assume the
- * previous 168-byte single-entry layout. */
 #define TEST_PROFILE_BYTES 1024U
 
-/* v4 saved-network record layout: fixed header, then five entry slots. */
+/* Fixed header followed by five saved networks. */
 enum
 {
     PROFILE_VERSION_OFFSET = 4U,
     PROFILE_COUNT_OFFSET = 6U,
     PROFILE_ACTIVE_OFFSET = 7U,
-    PROFILE_AUTO_CONNECT_OFFSET = 8U,
+    PROFILE_ENABLED_OFFSET = 8U,
     PROFILE_RESERVED_OFFSET = 9U,
     PROFILE_REVISION_OFFSET = 16U,
-    PROFILE_SYNC_ID_OFFSET = 24U,
-    PROFILE_SYNC_DIGEST_OFFSET = 32U,
-    PROFILE_SYNC_VALID_OFFSET = 64U,
-    PROFILE_SYNC_RESERVED_OFFSET = 65U,
-    PROFILE_ENTRIES_OFFSET = 72U,
+    PROFILE_ENTRIES_OFFSET = 24U,
     PROFILE_ENTRY_BYTES = 103U,
     PROFILE_ENTRY_RESERVED_OFFSET = PROFILE_ENTRIES_OFFSET + 3U,
     PROFILE_ENTRY_SSID_OFFSET = PROFILE_ENTRIES_OFFSET + 4U,
     PROFILE_ENTRY_PASSWORD_OFFSET = PROFILE_ENTRIES_OFFSET + 36U,
     PROFILE_ENTRY_TRAILING_OFFSET = PROFILE_ENTRIES_OFFSET + 101U,
-    PROFILE_RECORD_BYTES = 592U,
+    PROFILE_RECORD_BYTES = 544U,
 };
 #define UI_TIMEOUT_MS   2000U
 #define STATUS_STATE_COUNT \
@@ -85,7 +78,6 @@ typedef struct terminal_record
     esp_err_t result;
     bool scan;
     bool operation_canceled;
-    bool operation_conflict;
     connectivity_manager_failure_t failure;
 } terminal_record_t;
 
@@ -124,7 +116,7 @@ static void _terminal_observer_reset(void)
 static void _terminal_observer_record(
     connectivity_manager_operation_id_t operation_id, uint64_t generation,
     esp_err_t result, bool scan, bool operation_canceled,
-    bool operation_conflict, connectivity_manager_failure_t failure)
+    connectivity_manager_failure_t failure)
 {
     if (operation_id == 0U)
     {
@@ -139,7 +131,6 @@ static void _terminal_observer_record(
         record->result = result;
         record->scan = scan;
         record->operation_canceled = operation_canceled;
-        record->operation_conflict = operation_conflict;
         record->failure = failure;
     }
     (void)pthread_mutex_unlock(&s_terminals.lock);
@@ -163,7 +154,6 @@ static void _terminal_status_event(
                                       snapshot->generation,
                                       snapshot->last_error, false,
                                       snapshot->operation_canceled,
-                                      snapshot->operation_conflict,
                                       snapshot->failure);
         }
     }
@@ -185,7 +175,7 @@ static void _terminal_scan_event(
             _terminal_observer_record(snapshot->operation_id,
                                       snapshot->generation,
                                       snapshot->last_error, true,
-                                      snapshot->operation_canceled, false,
+                                      snapshot->operation_canceled,
                                       CONNECTIVITY_MANAGER_FAILURE_NONE);
         }
     }
@@ -914,7 +904,6 @@ static bool _test_cancel_failure_terminal(void)
     CHECK(terminal.result == ESP_FAIL);
     CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_RADIO_UNAVAILABLE);
     CHECK(!terminal.operation_canceled);
-    CHECK(!terminal.operation_conflict);
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     CHECK(host_wifi_port_is_clean_snapshot());
@@ -985,7 +974,6 @@ static bool _test_missing_profile_terminals(void)
         CHECK(_terminal_observer_copy(operations[index], false, &terminal));
         CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_NONE);
         CHECK(!terminal.operation_canceled);
-        CHECK(!terminal.operation_conflict);
     }
     CHECK(host_nv_storage_erase_count() == 0U);
     CHECK(connectivity_manager_deinit(
@@ -1219,8 +1207,8 @@ static bool _test_hex_psk_recovery(void)
         .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
     };
     connectivity_manager_operation_id_t operation_id = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &credentials, UINT64_C(0xfeed), &operation_id) == ESP_OK);
+    CHECK(connectivity_manager_request_connect(
+              &credentials, &operation_id) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
     wifi_service_port_credentials_t driver_credentials;
     CHECK(_wait_driver_credentials(&driver_credentials));
@@ -1280,7 +1268,6 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     CHECK(_terminal_observer_copy(missing_operation, false, &terminal));
     CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_NONE);
     CHECK(!terminal.operation_canceled);
-    CHECK(!terminal.operation_conflict);
     CHECK(connectivity_manager_request_wifi_disable(
               &missing_operation) == ESP_OK);
     CHECK(_wait_terminal(missing_operation, ESP_ERR_NOT_FOUND, false));
@@ -1356,7 +1343,6 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     CHECK(_wait_terminal(connect_operation, ESP_ERR_NOT_FINISHED, false));
     CHECK(_terminal_observer_copy(connect_operation, false, &terminal));
     CHECK(terminal.operation_canceled);
-    CHECK(!terminal.operation_conflict);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
     CHECK(_run_on_ui(_ui_barrier, NULL));
 
@@ -1378,7 +1364,7 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     CHECK(*saved_size > 0U);
     CHECK(_run_on_ui(_ui_barrier, NULL));
 
-    const connectivity_manager_credentials_t sync_credentials =
+    const connectivity_manager_credentials_t replacement_credentials =
     {
         .ssid = "Current AP",
         .ssid_length = sizeof("Current AP") - 1U,
@@ -1386,31 +1372,21 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
         .password_length = sizeof("password1") - 1U,
         .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
     };
-    const unsigned sync_connect_before =
+    const unsigned replacement_connect_before =
         host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    connectivity_manager_operation_id_t sync_operation = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &sync_credentials, UINT64_C(0x1234), &sync_operation) == ESP_OK);
-    CHECK(sync_operation != 0U);
+    connectivity_manager_operation_id_t replacement_operation = 0U;
+    CHECK(connectivity_manager_request_connect(
+              &replacement_credentials, &replacement_operation) == ESP_OK);
+    CHECK(replacement_operation != 0U);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
     CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    sync_connect_before + 1U,
+                                    replacement_connect_before + 1U,
                                     TEST_TIMEOUT_MS));
     CHECK(_complete_connection(UINT32_C(0x0120a8c0)));
-    CHECK(_wait_terminal(sync_operation, ESP_OK, false));
+    CHECK(_wait_terminal(replacement_operation, ESP_OK, false));
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IP_READY, &status));
     CHECK(status.profile_revision == 2U);
-    CHECK(status.applied_client_sync_id == UINT64_C(0x1234));
     CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
-
-    const unsigned idempotent_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    connectivity_manager_operation_id_t repeat_sync_operation = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &sync_credentials, UINT64_C(0x1234), &repeat_sync_operation) == ESP_OK);
-    CHECK(_wait_terminal(repeat_sync_operation, ESP_OK, false));
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          idempotent_connects);
 
     connectivity_manager_operation_id_t window_auto_off = 0U;
     CHECK(connectivity_manager_request_wifi_disable(
@@ -1419,15 +1395,6 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     CHECK(_wait_wifi_enabled(false));
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
     CHECK(status.profile_revision == 3U);
-    connectivity_manager_operation_id_t repeat_after_auto = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &sync_credentials, UINT64_C(0x1234), &repeat_after_auto) == ESP_OK);
-    CHECK(_wait_terminal(repeat_after_auto, ESP_OK, false));
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(!status.wifi_enabled);
-    CHECK(status.profile_revision == 3U);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          idempotent_connects);
     connectivity_manager_operation_id_t window_auto_on = 0U;
     CHECK(connectivity_manager_request_wifi_enable(
               &window_auto_on) == ESP_OK);
@@ -1445,35 +1412,6 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     CHECK(status.profile_revision == 4U);
     CHECK(host_nv_storage_set_count() == policy_writes);
     CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
-
-    const connectivity_manager_credentials_t conflicting_sync =
-    {
-        .ssid = "Current AP",
-        .ssid_length = sizeof("Current AP") - 1U,
-        .password = "different1",
-        .password_length = sizeof("different1") - 1U,
-        .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
-    };
-    connectivity_manager_operation_id_t conflict_operation = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &conflicting_sync, UINT64_C(0x1234), &conflict_operation) == ESP_OK);
-    CHECK(_wait_terminal(conflict_operation, ESP_ERR_INVALID_STATE, false));
-    CHECK(_terminal_observer_count(
-              conflict_operation, ESP_ERR_INVALID_STATE, false) == 1U);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          idempotent_connects);
-
-    connectivity_manager_operation_id_t auto_conflict_operation = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &sync_credentials, UINT64_C(0x1234), &auto_conflict_operation) == ESP_OK);
-    CHECK(_wait_terminal(auto_conflict_operation, ESP_ERR_INVALID_STATE,
-                         false));
-    CHECK(_terminal_observer_copy(auto_conflict_operation, false, &terminal));
-    CHECK(terminal.operation_conflict);
-    CHECK(!terminal.operation_canceled);
-    CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_NONE);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          idempotent_connects);
 
     CHECK(_run_on_ui(_ui_disconnect, &adapter));
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
@@ -1965,6 +1903,10 @@ static bool _test_invalid_profile(const uint8_t saved_record[],
     corrupted[PROFILE_VERSION_OFFSET] ^= UINT8_C(0x7f);
     CHECK(_test_invalid_profile_record(corrupted, saved_size));
 
+    memcpy(corrupted, saved_record, saved_size);
+    corrupted[PROFILE_ENABLED_OFFSET] = 2U;
+    CHECK(_test_invalid_profile_record(corrupted, saved_size));
+
     /* A saved slot whose SSID is empty must be rejected. */
     memcpy(corrupted, saved_record, saved_size);
     corrupted[PROFILE_ENTRY_SSID_OFFSET] = 0U;
@@ -2007,18 +1949,6 @@ static bool _test_invalid_profile(const uint8_t saved_record[],
            sizeof(uint64_t));
     CHECK(_test_invalid_profile_record(corrupted, saved_size));
 
-    memcpy(corrupted, saved_record, saved_size);
-    memset(corrupted + PROFILE_SYNC_DIGEST_OFFSET, 0, 32U);
-    CHECK(_test_invalid_profile_record(corrupted, saved_size));
-
-    memcpy(corrupted, saved_record, saved_size);
-    corrupted[PROFILE_SYNC_VALID_OFFSET] = 2U;
-    CHECK(_test_invalid_profile_record(corrupted, saved_size));
-
-    memcpy(corrupted, saved_record, saved_size);
-    corrupted[PROFILE_SYNC_RESERVED_OFFSET] = 1U;
-    CHECK(_test_invalid_profile_record(corrupted, saved_size));
-
     host_nv_storage_seed(saved_record, saved_size - 1U);
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
@@ -2040,225 +1970,6 @@ static bool _test_invalid_profile(const uint8_t saved_record[],
                                CONNECTIVITY_MANAGER_FAILURE_INTERNAL,
                                &status));
     CHECK(!status.saved_profile);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    return true;
-}
-
-static bool _test_sync_window_restart(const uint8_t saved_record[],
-                                      size_t saved_size)
-{
-    uint8_t profile[TEST_PROFILE_BYTES];
-
-    CHECK(saved_size == PROFILE_RECORD_BYTES);
-    memcpy(profile, saved_record, saved_size);
-    /* This is the persisted state after SetAutoConnect(false): policy
-     * changes while the last SetCredentials identity remains intact. */
-    profile[PROFILE_AUTO_CONNECT_OFFSET] = 0U;
-    memset(&profile[PROFILE_REVISION_OFFSET], 0, sizeof(uint64_t));
-    profile[PROFILE_REVISION_OFFSET] = 7U;
-    host_nv_storage_reset();
-    host_nv_storage_seed(profile, saved_size);
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    connectivity_manager_status_snapshot_t status;
-
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(!status.wifi_enabled);
-    CHECK(status.applied_client_sync_id == UINT64_C(0x1234));
-    const unsigned connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    const connectivity_manager_credentials_t credentials =
-    {
-        .ssid = "Current AP",
-        .ssid_length = sizeof("Current AP") - 1U,
-        .password = "password1",
-        .password_length = sizeof("password1") - 1U,
-        .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
-    };
-    connectivity_manager_operation_id_t repeat = 0U;
-
-    CHECK(connectivity_manager_request_sync_profile(
-              &credentials, UINT64_C(0x1234), &repeat) == ESP_OK);
-    CHECK(_wait_terminal(repeat, ESP_OK, false));
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects);
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(!status.wifi_enabled);
-
-    connectivity_manager_operation_id_t conflict = 0U;
-    CHECK(connectivity_manager_request_sync_profile(
-              &credentials, UINT64_C(0x1234), &conflict) == ESP_OK);
-    CHECK(_wait_terminal(conflict, ESP_ERR_INVALID_STATE, false));
-    terminal_record_t terminal;
-    CHECK(_terminal_observer_copy(conflict, false, &terminal));
-    CHECK(terminal.operation_conflict);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    return true;
-}
-
-/* Legacy single-profile record offsets. v1/v2/v3 share the header and payload
- * layout; v2 appends the revision and sync id, v3 appends the sync window. */
-enum
-{
-    LEGACY_MAGIC_OFFSET = 0U,
-    LEGACY_VERSION_OFFSET = 4U,
-    LEGACY_SECURITY_OFFSET = 6U,
-    LEGACY_AUTO_CONNECT_OFFSET = 7U,
-    LEGACY_SSID_LENGTH_OFFSET = 8U,
-    LEGACY_PASSWORD_LENGTH_OFFSET = 9U,
-    LEGACY_RESERVED_OFFSET = 10U,
-    LEGACY_SSID_OFFSET = 12U,
-    LEGACY_PASSWORD_OFFSET = 44U,
-    LEGACY_TRAILING_OFFSET = 109U,
-    LEGACY_REVISION_OFFSET = 112U,
-    LEGACY_SYNC_ID_OFFSET = 120U,
-    LEGACY_SYNC_DIGEST_OFFSET = 128U,
-    LEGACY_SYNC_VALID_OFFSET = 160U,
-    LEGACY_SYNC_RESERVED_OFFSET = 161U,
-    LEGACY_V1_BYTES = 112U,
-    LEGACY_V2_BYTES = 128U,
-    LEGACY_V3_BYTES = 168U,
-};
-
-/* Build a legacy single-profile record for the given version. */
-static void _build_legacy_record(uint8_t *record, size_t size, uint16_t version)
-{
-    static const char ssid[] = "Legacy AP";
-    static const char password[] = "password1";
-    const size_t ssid_length = sizeof(ssid) - 1U;
-    const size_t password_length = sizeof(password) - 1U;
-
-    memset(record, 0, size);
-    record[LEGACY_MAGIC_OFFSET] = 0x31U;
-    record[LEGACY_MAGIC_OFFSET + 1U] = 0x50U;
-    record[LEGACY_MAGIC_OFFSET + 2U] = 0x46U;
-    record[LEGACY_MAGIC_OFFSET + 3U] = 0x57U;
-    record[LEGACY_VERSION_OFFSET] = (uint8_t)(version & 0xffU);
-    record[LEGACY_VERSION_OFFSET + 1U] = (uint8_t)(version >> 8);
-    record[LEGACY_SECURITY_OFFSET] = (uint8_t)CONNECTIVITY_MANAGER_SECURITY_PERSONAL;
-    record[LEGACY_AUTO_CONNECT_OFFSET] = 1U;
-    record[LEGACY_SSID_LENGTH_OFFSET] = (uint8_t)ssid_length;
-    record[LEGACY_PASSWORD_LENGTH_OFFSET] = (uint8_t)password_length;
-    memcpy(&record[LEGACY_SSID_OFFSET], ssid, ssid_length);
-    memcpy(&record[LEGACY_PASSWORD_OFFSET], password, password_length);
-    if (version >= 2U)
-    {
-        /* profile_revision = 4 */
-        record[LEGACY_REVISION_OFFSET] = 0x04U;
-    }
-}
-
-static bool _test_legacy_profile_migration(const uint8_t saved_record[],
-        size_t saved_size)
-{
-    (void)saved_record;
-    uint8_t legacy[LEGACY_V3_BYTES];
-    uint8_t retained[TEST_PROFILE_BYTES];
-    size_t retained_size = 0U;
-    connectivity_manager_status_snapshot_t status;
-
-    CHECK(saved_size == PROFILE_RECORD_BYTES);
-
-    /* v1 (112 bytes) migrates to one v4 entry with revision 1. */
-    _build_legacy_record(legacy, LEGACY_V1_BYTES, 1U);
-    host_nv_storage_reset();
-    host_nv_storage_seed(legacy, LEGACY_V1_BYTES);
-    host_wifi_port_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, &status));
-    CHECK(status.saved_profile);
-    CHECK(status.profile_count == 1U);
-    CHECK(host_nv_storage_set_count() == 1U);
-    CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == saved_size);
-    CHECK(retained[PROFILE_COUNT_OFFSET] == 1U);
-    CHECK(retained[PROFILE_ACTIVE_OFFSET] == 0U);
-    CHECK(retained[PROFILE_SYNC_VALID_OFFSET] == 0U);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    /* A refused migration write keeps the original bytes and reports storage. */
-    host_nv_storage_reset();
-    host_nv_storage_seed(legacy, LEGACY_V1_BYTES);
-    host_nv_storage_fail_next_set(ESP_FAIL);
-    host_wifi_port_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_STORAGE,
-                               &status));
-    CHECK(!status.saved_profile);
-    CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == LEGACY_V1_BYTES);
-    CHECK(memcmp(retained, legacy, LEGACY_V1_BYTES) == 0);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    /* An inconsistent legacy payload is rejected without touching flash. */
-    uint8_t invalid[LEGACY_V3_BYTES];
-    _build_legacy_record(invalid, sizeof(invalid), 1U);
-    invalid[LEGACY_PASSWORD_LENGTH_OFFSET] = 1U;
-    memset(invalid + LEGACY_PASSWORD_OFFSET + 1U, 0,
-           sizeof(invalid) - LEGACY_PASSWORD_OFFSET - 1U);
-    host_nv_storage_reset();
-    host_nv_storage_seed(invalid, LEGACY_V1_BYTES);
-    host_wifi_port_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_INTERNAL,
-                               &status));
-    CHECK(!status.saved_profile);
-    CHECK(host_nv_storage_set_count() == 0U);
-    CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == LEGACY_V1_BYTES);
-    CHECK(memcmp(retained, invalid, LEGACY_V1_BYTES) == 0);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    /* v2 (128 bytes) migrates with its revision and no sync identity. */
-    _build_legacy_record(legacy, LEGACY_V2_BYTES, 2U);
-    host_nv_storage_reset();
-    host_nv_storage_seed(legacy, LEGACY_V2_BYTES);
-    host_wifi_port_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, &status));
-    CHECK(status.saved_profile);
-    CHECK(status.profile_count == 1U);
-    CHECK(status.applied_client_sync_id == 0U);
-    CHECK(host_nv_storage_set_count() == 1U);
-    CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == saved_size);
-    CHECK(retained[PROFILE_SYNC_VALID_OFFSET] == 0U);
-    for (size_t index = 0U; index < sizeof(uint64_t); ++index)
-    {
-        CHECK(retained[PROFILE_SYNC_ID_OFFSET + index] == 0U);
-    }
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    /* v3 (168 bytes) keeps its revision and empty sync window. */
-    _build_legacy_record(legacy, LEGACY_V3_BYTES, 3U);
-    host_nv_storage_reset();
-    host_nv_storage_seed(legacy, LEGACY_V3_BYTES);
-    host_wifi_port_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, &status));
-    CHECK(status.saved_profile);
-    CHECK(status.profile_count == 1U);
-    CHECK(status.profile_revision == UINT64_C(4));
-    CHECK(status.applied_client_sync_id == 0U);
-    CHECK(host_nv_storage_set_count() == 1U);
-    CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == saved_size);
-    CHECK(retained[PROFILE_COUNT_OFFSET] == 1U);
-    CHECK(retained[PROFILE_ACTIVE_OFFSET] == 0U);
-    CHECK(retained[PROFILE_SYNC_VALID_OFFSET] == 0U);
-    for (size_t index = 0U; index < sizeof(uint64_t); ++index)
-    {
-        CHECK(retained[PROFILE_SYNC_ID_OFFSET + index] == 0U);
-    }
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     return true;
@@ -2554,64 +2265,6 @@ static bool _test_control_completion_generation(void)
     return true;
 }
 
-static bool _test_pending_sync_profile(bool active_connect, bool block_outbox)
-{
-    host_nv_storage_reset();
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    connectivity_manager_operation_id_t first = 0U;
-    if (active_connect)
-    {
-        CHECK(_request_personal_connect("Preempt A", "password1", &first));
-        CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    }
-    else
-    {
-        CHECK(connectivity_manager_request_scan(&first) == ESP_OK);
-        CHECK(_wait_scan_operation(first, true));
-    }
-    atomic_store_explicit(&s_block_ui_dispatch, block_outbox, memory_order_release);
-    const connectivity_manager_credentials_t credentials =
-    {
-        .ssid = "Pending sync B", .ssid_length = 14U,
-        .password = "password2", .password_length = 9U,
-        .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
-    };
-    connectivity_manager_operation_id_t sync = 0U;
-    CHECK(connectivity_manager_request_sync_profile(&credentials, UINT64_C(0x6789), &sync) == ESP_OK);
-    if (block_outbox)
-    {
-        CHECK(_wait_scan_operation(first, false));
-        CHECK(_terminal_observer_count(first, ESP_ERR_NOT_FINISHED, true) == 0U);
-        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == 0U);
-        atomic_store_explicit(&s_block_ui_dispatch, false, memory_order_release);
-    }
-    CHECK(_wait_terminal(first, ESP_ERR_NOT_FINISHED, !active_connect));
-    /* No new command/event may be needed to start B after terminal drain. */
-    CHECK(_wait_driver_ssid("Pending sync B"));
-    CHECK(host_nv_storage_set_count() == 0U);
-    CHECK(_complete_connection(UINT32_C(0x0A020304)));
-    CHECK(_wait_terminal(sync, ESP_OK, false));
-    CHECK(_terminal_observer_count(first, ESP_ERR_NOT_FINISHED, !active_connect) == 1U);
-    CHECK(_terminal_observer_count(sync, ESP_OK, false) == 1U);
-    connectivity_manager_status_snapshot_t status;
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.applied_client_sync_id == UINT64_C(0x6789) && status.wifi_enabled);
-    CHECK(host_nv_storage_set_count() == 1U);
-    const unsigned connects = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    connectivity_manager_operation_id_t repeat = 0U;
-    CHECK(connectivity_manager_request_sync_profile(&credentials, UINT64_C(0x6789), &repeat) == ESP_OK);
-    CHECK(_wait_terminal(repeat, ESP_OK, false));
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects);
-    CHECK(host_nv_storage_set_count() == 1U);
-    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    printf("pending sync: preempt=%s outbox=%u id=%llu committed once with sync identity\n",
-           active_connect ? "CONNECT" : "SCAN", block_outbox,
-           (unsigned long long)sync);
-    return true;
-}
-
 static bool _wait_radio_terminal(wifi_service_operation_id_t operation,
                                  wifi_service_status_snapshot_t *output)
 {
@@ -2839,7 +2492,7 @@ static bool _test_candidate_restart_failure_preserves_profile(void)
 }
 
 /* Exercise the public manager contract, retaining only hardware-boundary IDs. */
-static bool _test_candidate_suspend_resume(bool sync, bool waiting_ip,
+static bool _test_candidate_suspend_resume(bool waiting_ip,
         bool stop_error, bool resume_error)
 {
     host_nv_storage_reset();
@@ -2854,15 +2507,7 @@ static bool _test_candidate_suspend_resume(bool sync, bool waiting_ip,
         .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
     };
     connectivity_manager_operation_id_t operation = 0U;
-    if (sync)
-    {
-        CHECK(connectivity_manager_request_sync_profile(&credentials,
-                UINT64_C(0x987654), &operation) == ESP_OK);
-    }
-    else
-    {
-        CHECK(connectivity_manager_request_connect(&credentials, &operation) == ESP_OK);
-    }
+    CHECK(connectivity_manager_request_connect(&credentials, &operation) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
     CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
     if (waiting_ip)
@@ -2929,38 +2574,15 @@ static bool _test_candidate_suspend_resume(bool sync, bool waiting_ip,
     connectivity_manager_status_snapshot_t status;
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
     CHECK(status.saved_profile && strcmp(status.ssid, "Parked candidate") == 0);
-    if (sync)
-    {
-        CHECK(status.applied_client_sync_id == UINT64_C(0x987654));
-        CHECK(status.wifi_enabled);
-        connectivity_manager_operation_id_t repeat = 0U;
-        CHECK(connectivity_manager_request_sync_profile(&credentials,
-                UINT64_C(0x987654), &repeat) == ESP_OK);
-        CHECK(_wait_terminal(repeat, ESP_OK, false));
-        CHECK(host_nv_storage_set_count() == 1U);
-        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects + 1U);
-    }
     CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    if (sync)
-    {
-        CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-        CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-        CHECK(status.saved_profile && status.wifi_enabled);
-        CHECK(status.applied_client_sync_id == UINT64_C(0x987654));
-        connectivity_manager_operation_id_t persisted_repeat = 0U;
-        CHECK(connectivity_manager_request_sync_profile(&credentials,
-                UINT64_C(0x987654), &persisted_repeat) == ESP_OK);
-        CHECK(_wait_terminal(persisted_repeat, ESP_OK, false));
-        CHECK(host_nv_storage_set_count() == 1U);
-        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects + 1U);
-        CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
-        CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
-        CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects + 1U);
-        CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    }
+    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
+    CHECK(status.saved_profile && status.wifi_enabled);
+    CHECK(host_nv_storage_set_count() == 1U);
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects + 1U);
+    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     printf("candidate recovery: %s/%s id=%llu radio=%llu->%llu stop_error=%u resume_error=%u unique success, one commit\n",
-           sync ? "SYNC" : "CONNECT", waiting_ip ? "WAITING_IP" : "CONNECTING",
+           "CONNECT", waiting_ip ? "WAITING_IP" : "CONNECTING",
            (unsigned long long)operation, (unsigned long long)old_radio.operation_id,
            (unsigned long long)new_radio.operation_id, stop_error, resume_error);
     return true;
@@ -3583,12 +3205,9 @@ static bool _run_pipeline(void)
     CHECK(_test_radio_suspend_releases_without_terminal());
     CHECK(_test_ipv4_renewal_preserves_operation());
     CHECK(_test_candidate_restart_failure_preserves_profile());
-    CHECK(_test_pending_sync_profile(false, false));
-    CHECK(_test_pending_sync_profile(true, false));
-    CHECK(_test_pending_sync_profile(false, true));
-    CHECK(_test_candidate_suspend_resume(false, false, false, false));
-    CHECK(_test_candidate_suspend_resume(false, true, false, false));
-    CHECK(_test_candidate_suspend_resume(false, false, true, false));
+    CHECK(_test_candidate_suspend_resume(false, false, false));
+    CHECK(_test_candidate_suspend_resume(true, false, false));
+    CHECK(_test_candidate_suspend_resume(false, true, false));
     CHECK(_test_suspended_candidate_preemption(true, false));
     CHECK(_test_suspended_candidate_preemption(false, false));
     CHECK(_test_suspended_candidate_preemption(false, true));
@@ -3604,6 +3223,18 @@ static bool _run_pipeline(void)
     CHECK(_test_idle_window_suspend_resume());
     CHECK(_test_scan_with_policy_off_stops_radio());
     CHECK(_test_profile_read_failure_classification());
+    host_nv_storage_reset();
+    host_wifi_port_reset();
+    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
+    connectivity_manager_operation_id_t save = 0U;
+    CHECK(_save_profile("Example", "testpass", &save));
+    CHECK(_wait_terminal(save, ESP_OK, false));
+    uint8_t saved[TEST_PROFILE_BYTES];
+    size_t size = 0U;
+    CHECK(host_nv_storage_copy(saved, sizeof(saved), &size));
+    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(_test_invalid_profile(saved, size));
     CHECK(_test_hex_psk_recovery());
     CHECK(_test_manager_deinit_terminal());
     CHECK(_test_terminal_outbox_deinit_barrier());

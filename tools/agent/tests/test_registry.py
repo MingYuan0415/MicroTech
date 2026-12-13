@@ -14,8 +14,8 @@ import mt  # noqa: E402
 
 
 class RegistryTest(unittest.TestCase):
-    def test_connectivity_is_tagged_needs_idf(self):
-        self.assertIn("needs-idf", mt.SUITES["connectivity"].tags)
+    def test_connectivity_uses_host_dependencies(self):
+        self.assertNotIn("needs-idf", mt.SUITES["connectivity"].tags)
 
     def test_list_command_runs(self):
         result = subprocess.run(

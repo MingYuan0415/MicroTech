@@ -245,8 +245,6 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/wifi_service/src/wifi_service_credentials.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_worker.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_worker_ops.c"
-    "$ENV{IDF_PATH}/components/bt/common/tinycrypt/src/sha256.c"
-    "$ENV{IDF_PATH}/components/bt/common/tinycrypt/src/utils.c"
     "${MT_ROOT}/main/app_product_config.c"
     "${MIDDLEWARE}/sd_storage_service/src/sd_storage_service.c"
     "${MIDDLEWARE}/file_service/src/file_service.c"
@@ -307,7 +305,6 @@ list(APPEND SIM_APP_SOURCES
     "${MIDDLEWARE}/device_link_service/src/device_link_confirmation.c"
     "ports/fakes/sim_fakes_device_link.c"
     "ports/fakes/sim_wifi_port.c"
-    "ports/fakes/sim_connectivity_digest.c"
     "ports/sim_network_runtime.c"
     "${MIDDLEWARE}/recorder_service/src/recorder_service.c")
 
@@ -406,7 +403,6 @@ target_include_directories(microtech_sim PRIVATE
     "${MIDDLEWARE}/wifi_service/include"
     "${MIDDLEWARE}/wifi_service/src"
     "${MIDDLEWARE}/connectivity_manager/src"
-    "$ENV{IDF_PATH}/components/bt/common/tinycrypt/include"
     "${MIDDLEWARE}/device_link/include"
     "${MIDDLEWARE}/device_link_service/include"
     "${MIDDLEWARE}/device_link_service/src"

@@ -18,10 +18,8 @@ sudo apt install build-essential cmake ninja-build python3 python3-pip \
 # match the device's 2.14.3.
 # FreeType 2.14.3 uses the in-tree
 # managed_components/espressif__freetype/freetype sources.
-# sim's CMake needs $ENV{IDF_PATH} (tinycrypt sources/headers), so export the
-# IDF environment first; resource and review dependencies
-# (Pillow/PyMuPDF/pypng/lz4) are best installed into the IDF virtualenv (the
-# system python3 may lack pip and these packages):
+# Install asset and review dependencies (Pillow/PyMuPDF/pypng/lz4) in the
+# IDF virtual environment. System Python may lack pip and these packages.
 source ~/esp/esp-idf/export.sh
 python -m pip install -r requirements-asset-pipeline.txt
 ```
@@ -230,8 +228,7 @@ difference.
   real host worker, list queries only read the cache; the shared SD revision
   drives the rescan without restarting the recording service.
 - Not compiled: `system_pm`, `ble_runtime`, `wifi_service_idf_port.c`,
-  `time_service_port.c`, `connectivity_manager_digest.c` (sim uses a real
-  tinycrypt SHA-256 instead), the real bsp sources (sim_bsp provides the three
+  `time_service_port.c` and the real BSP sources (sim_bsp provides the three
   `bsp_hal.h` contracts and the DISPLAY|TOUCH|INPUT capability surface). From
   `main/` only `app_product_config.c` is compiled, and at runtime
   `sim/runtime/sim_runtime.c` stands in for `main/app_runtime.c`.

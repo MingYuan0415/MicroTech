@@ -13,7 +13,6 @@ sudo apt install build-essential cmake ninja-build python3 python3-pip \
 # 可选的 real 音乐后端通过 dlopen 使用运行库 libsndfile1，不需要开发头文件。
 # 不要 apt install libfreetype-dev 来链接 sim：发行版 2.13.x 与设备 2.14.3 不符。
 # FreeType 2.14.3 使用树内 managed_components/espressif__freetype/freetype 源码。
-# sim 的 CMake 需要 $ENV{IDF_PATH}（tinycrypt 源/头），因此先导出 IDF 环境；
 # 资源与审查依赖（Pillow/PyMuPDF/pypng/lz4）建议装入 IDF 虚拟环境（系统 python3
 # 可能没有 pip 与这些包）：
 source ~/esp/esp-idf/export.sh
@@ -170,8 +169,7 @@ Agent 协议（TCP JSON-RPC，默认 `127.0.0.1:5002`）见
   删除目录，容量来自 `statvfs`（CI 可固定）。录音命令由真实宿主 worker 异步执行，
   列表查询只读取缓存；共享 SD revision 驱动重扫，不重启录音服务。
 - 不编：`system_pm`、`ble_runtime`、`wifi_service_idf_port.c`、
-  `time_service_port.c`、`connectivity_manager_digest.c`（sim 用真 tinycrypt
-  SHA-256 替代）、bsp 真源码（sim_bsp 提供 `bsp_hal.h` 三契约与
+  `time_service_port.c`、BSP 源码（sim_bsp 提供 `bsp_hal.h` 三契约与
   DISPLAY|TOUCH|INPUT 能力面）。`main/` 仅编 `app_product_config.c`，运行时由
   `sim/runtime/sim_runtime.c` 顶替 `main/app_runtime.c`。
 

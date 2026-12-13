@@ -2117,6 +2117,23 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text("Shenzhen"));
     assert(!_ui_has_text("Shenzhen·"));
+    host_weather_set_city(NULL);
+    host_weather_set_district("Nanshan");
+    assert(host_weather_publish(false) == ESP_OK);
+    assert(_wait_for_text("Nanshan"));
+    host_weather_set_district(NULL);
+    assert(host_weather_publish(false) == ESP_OK);
+    assert(_wait_for_text("Guangdong"));
+    host_weather_set_region(NULL);
+    assert(host_weather_publish(false) == ESP_OK);
+    assert(_wait_for_text("当前位置"));
+    host_weather_set_previous_location(true);
+    assert(host_weather_publish(false) == ESP_OK);
+    assert(_wait_for_text("上次位置"));
+    assert(!_ui_has_text("当前无气象预警"));
+    host_weather_set_previous_location(false);
+    host_weather_set_region("Guangdong");
+    host_weather_set_city("Shenzhen");
 
     host_weather_set_layout_extremes(true);
     assert(host_weather_publish(false) == ESP_OK);
@@ -2528,13 +2545,34 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(!_ui_has_text("选择网络"));
     assert(!_ui_has_text("输入密码"));
 
+    assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
     const unsigned opens = host_device_link_service_open_count();
     const unsigned closes = host_device_link_service_close_count();
+    device_link_service_status_t pending;
+    assert(device_link_service_get_status(&pending) == ESP_OK);
+    pending.enabled = true;
+    pending.desired_enabled = true;
+    pending.transitioning = true;
+    ++pending.generation;
+    assert(host_device_link_service_publish_status(&pending) == ESP_OK);
+    _click_action("手机绑定");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
+    assert(_wait_for_text("正在开启蓝牙"));
+    assert(host_device_link_service_open_count() == opens);
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "root"));
+    assert(device_link_service_set_enabled(true, 0U) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_device_link_service_open_count() == opens);
+    assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
     _click_action("手机绑定");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
     assert(_wait_for_text("MT"));
     assert(_wait_for_text("等待手机连接"));
-    assert(host_device_link_service_open_count() >= opens + 1U);
+    assert(host_device_link_service_open_count() == opens + 1U);
+    device_link_service_status_t pairing;
+    assert(device_link_service_get_status(&pairing) == ESP_OK);
+    assert(pairing.enabled && pairing.active);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "root"));
     assert(host_device_link_service_close_count() >= closes + 1U);
@@ -4284,7 +4322,7 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
     resources = _lv_resource_counts();
     assert(resources.objects > 0);
     assert(resources.screens == 2U);
-    assert(resources.timers == 0);
+    assert(resources.timers == 1U);
     _assert_event_slot_headroom(1);
 
     assert(_lifecycle_observed(
@@ -4301,6 +4339,8 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
         .last_error = ESP_OK,
         .window_remaining_ms = 110000U,
         .available = true,
+        .enabled = true,
+        .desired_enabled = true,
         .active = true,
         .client_connected = true,
     };

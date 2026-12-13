@@ -178,7 +178,7 @@ def discover_suites() -> dict[str, Suite]:
         ("apps", ROOT / "layers/apps/tests/host", ()),
         ("app-core", ROOT / "layers/app_manager/app_core/tests/host", ()),
         ("integration", ROOT / "tests/integration", ()),
-        ("connectivity", ROOT / "tests/connectivity", ("needs-idf",)),
+        ("connectivity", ROOT / "tests/connectivity", ()),
     )
     for alias, source, tags in special:
         cmake = source / "CMakeLists.txt"

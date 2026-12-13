@@ -70,6 +70,8 @@ void host_weather_set_hourly_freshness(bool stale, bool expired);
 /** @brief Select daily-forecast freshness on the active snapshot. */
 void host_weather_set_daily_freshness(bool stale, bool expired);
 /** @brief Replace the active weather snapshot's display city. */
+void host_weather_set_region(const char *region);
+void host_weather_set_previous_location(bool previous);
 void host_weather_set_city(const char *city);
 /** @brief Replace the active weather snapshot's display district. */
 void host_weather_set_district(const char *district);

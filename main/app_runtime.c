@@ -22,6 +22,7 @@
 #include "nv_storage.h"
 #include "power_service.h"
 #include "ble_nimble_port.h"
+#include "ble_nimble_port_revoke_journal.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
 #include "file_service.h"
@@ -922,6 +923,30 @@ static esp_err_t _app_runtime_start_foundations(void)
     {
         return result;
     }
+    /* Resolve persisted revocation even when the radio is disabled this boot. */
+    bool revoke = false;
+    if (!s_factory_reset_pending)
+    {
+        result = ble_nimble_port_revoke_journal_pending(&revoke);
+        if (result == ESP_ERR_INVALID_RESPONSE)
+        {
+            result = ble_nimble_port_revoke_journal_begin();
+            revoke = true;
+        }
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+    }
+    if (s_factory_reset_pending || revoke)
+    {
+        result = weather_service_set_phone_location(false, 0, 0);
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+    }
+    ble_runtime_set_weather_location_handler(weather_service_set_phone_location);
     if (s_factory_reset_pending)
     {
         result = connectivity_manager_clear_persisted_profile();

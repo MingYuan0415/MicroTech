@@ -4,7 +4,7 @@ This suite links the production connectivity manager, Wi-Fi executor, event bus,
 UI mailbox, and Setup Wi-Fi adapter. Host files replace only FreeRTOS, NVS, the
 mailbox timer, logging, and the ESP-IDF Wi-Fi driver boundary.
 
-It covers versioned profile validation and migration, bounded scan-match-connect
+It covers profile validation, bounded scan-match-connect
 cycles, commit after IPv4, failed replacement retention, storage failures,
 foreground priority, cancel, forget, Wi-Fi enable/disable, per-profile attempt
 limits, scan target matching, association and DHCP timeouts, stale epochs,

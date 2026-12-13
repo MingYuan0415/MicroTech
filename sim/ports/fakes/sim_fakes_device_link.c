@@ -172,6 +172,11 @@ esp_err_t device_link_service_open_window(void)
 {
     device_link_service_status_t status;
     (void)pthread_mutex_lock(&s_device_link.lock);
+    if (!s_device_link.status.enabled || s_device_link.status.transitioning)
+    {
+        (void)pthread_mutex_unlock(&s_device_link.lock);
+        return ESP_ERR_INVALID_STATE;
+    }
     ++s_device_link.open_count;
     s_device_link.status.state = DEVICE_LINK_SERVICE_STATE_WINDOW;
     s_device_link.status.last_error = ESP_OK;
