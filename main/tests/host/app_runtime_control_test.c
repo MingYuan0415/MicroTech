@@ -43,6 +43,7 @@ static unsigned s_volume_persisted_calls;
 static void _reset(void)
 {
     memset(&s_connectivity, 0, sizeof(s_connectivity));
+    s_connectivity.available = true;
     s_connectivity_result = ESP_OK;
     s_scan_result = ESP_OK;
     s_disconnect_result = ESP_OK;
@@ -52,6 +53,7 @@ static void _reset(void)
     s_power_on_calls = 0U;
     s_next_operation = 7U;
     memset(&s_device_link, 0, sizeof(s_device_link));
+    s_device_link.available = true;
     s_device_link_result = ESP_OK;
     s_set_enabled_result = ESP_OK;
     s_set_enabled_value = false;
@@ -123,6 +125,9 @@ static void _test_wifi_state_mapping(void)
     assert(state == APP_MANAGER_RADIO_ON_IDLE);
 
     assert(ops.get_wifi(NULL, &ssid) == ESP_ERR_INVALID_ARG);
+    s_connectivity.available = false;
+    assert(ops.get_wifi(&state, &ssid) == ESP_ERR_INVALID_STATE);
+    s_connectivity.available = true;
     s_connectivity_result = ESP_FAIL;
     assert(ops.get_wifi(&state, &ssid) == ESP_ERR_INVALID_STATE);
 }
@@ -179,6 +184,11 @@ static void _test_bluetooth(void)
     assert(state == APP_MANAGER_RADIO_CONNECTED);
 
     assert(ops.get_bluetooth(NULL) == ESP_ERR_INVALID_ARG);
+    s_device_link.available = false;
+    s_device_link.transitioning = true;
+    assert(ops.get_bluetooth(&state) == ESP_ERR_INVALID_STATE);
+    assert(!ops.get_bluetooth_transitioning());
+    s_device_link.available = true;
     s_device_link_result = ESP_FAIL;
     assert(ops.get_bluetooth(&state) == ESP_ERR_INVALID_STATE);
 

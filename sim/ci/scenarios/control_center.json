@@ -11,12 +11,14 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "set_bluetooth",
-   "enabled": true,
-   "bound": true,
-   "client_connected": true
-  },
+  {"cmd": "touch", "action": "down", "x": 100, "y": 67},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "move", "x": 100, "y": 40},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "move", "x": 100, "y": 180},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "up", "x": 100, "y": 180},
+  {"cmd": "step", "times": 15},
   {
    "cmd": "assert_result",
    "method": "sim.control_center",
@@ -43,6 +45,24 @@
    "params": {"get": true},
    "expect": {"visible": true}
   },
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "不可用"}},
+  {"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true},
+  {"cmd": "step", "times": 36},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已连接"}},
+  {"cmd": "touch", "action": "down", "x": 85, "y": 104},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "move", "x": 235, "y": 104},
+  {"cmd": "step", "times": 30},
+  {"cmd": "touch", "action": "up", "x": 235, "y": 104},
+  {"cmd": "step", "times": 15},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "touch", "action": "down", "x": 85, "y": 104},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "move", "x": 65, "y": 175},
+  {"cmd": "step", "times": 30},
+  {"cmd": "touch", "action": "up", "x": 65, "y": 175},
+  {"cmd": "step", "times": 15},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
@@ -314,6 +334,9 @@
    "params": {"include_layers": true},
    "contains": {"type": "lv_label", "text": "亮度"}
   },
+  {"cmd": "drag", "x0": 90, "y0": 247, "x1": 90, "y1": 145, "steps": 1, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "100%"}},
+  {"cmd": "tree_assert", "absent": {"text": "已保存"}},
   {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
   {"cmd": "step", "times": 12},
   {"cmd": "drag", "x0": 330, "y0": 212, "x1": 32, "y1": 212, "steps": 8, "hold_steps": 2},
@@ -361,6 +384,8 @@
    "contains": {"type": "lv_label", "text": "音量"}
   },
   {"cmd": "tree_assert", "contains": {"text": "已静音"}},
+  {"cmd": "drag", "x0": 90, "y0": 204, "x1": 90, "y1": 100, "steps": 6, "hold_steps": 2},
+  {"cmd": "tree_assert", "absent": {"text": "已保存"}},
   {"cmd": "tree_assert", "contains": {"text": "50%"}},
   {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
   {"cmd": "step", "times": 12},

@@ -2344,7 +2344,8 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_alert_truncated(true);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("暴雨红色预警"));
+    assert(_ui_has_text("预警记录"));
+    assert(!_ui_has_text("暴雨红色预警"));
     assert(_ui_has_text("2 条\n已截断"));
     host_weather_set_alert_truncated(false);
     assert(host_weather_publish(true) == ESP_OK);

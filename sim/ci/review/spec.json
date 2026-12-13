@@ -2408,7 +2408,8 @@
             {"cmd": "touch_bottom", "action": "up", "x": 68, "y_from_bottom": 84},
             {"cmd": "step", "ms": 1056}
           ],
-          "expect_visible": ["已静音", "音量", "60%", "熄屏"],
+          "expect_visible": ["已静音", "音量", "60%", "熄屏", "不可用"],
+          "allow_disabled": ["蓝牙"],
           "single_line": ["已静音", "音量", "60%", "熄屏"]
         },
         {
@@ -2553,6 +2554,7 @@
         {
           "name": "control_center_app_cards_scrolled",
           "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": false},
             {
               "cmd": "music",
               "action": "fixture",
@@ -2701,6 +2703,7 @@
         {
           "name": "control_center_clock_card",
           "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": false},
             {
               "cmd": "navigate",
               "app": "clock",
@@ -2896,6 +2899,7 @@
         {
           "name": "control_center_recorder_card",
           "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": false},
             {
               "cmd": "sd",
               "action": "clear"
@@ -3218,6 +3222,32 @@
           ],
           "single_line": ["09时", "12时", "最高降水率 13%", "7 天预报"],
           "allow_disabled": []
+        },
+        {
+          "name": "alert_history",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json", "refresh": false},
+            {"cmd": "set_wifi", "state": "connected"},
+            {"cmd": "sleep_ms", "ms": 9000},
+            {"cmd": "step", "times": 40},
+            {"cmd": "tree_assert", "contains": {"text": "深圳市暴雨黄色预警"}},
+            {"cmd": "set_time", "epoch": 1785924000},
+            {"cmd": "step", "times": 40},
+            {"cmd": "tree_assert", "contains": {"text": "台风蓝色预警信号"}},
+            {"cmd": "tree_assert", "contains": {"text": "2 条"}},
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "step", "times": 40},
+            {"cmd": "tree_assert", "contains": {"text": "深圳市暴雨黄色预警"}},
+            {"cmd": "set_time", "epoch": 1785963600},
+            {"cmd": "step", "times": 40}
+          ],
+          "expect_visible": ["预警记录", "3 条"],
+          "expect_absent": ["深圳市暴雨黄色预警", "台风蓝色预警信号", "逐小时"]
         },
         {
           "name": "no_alert",
@@ -6728,6 +6758,13 @@
           "expect_visible": ["缓冲中", "正在加载歌曲", "停止"],
           "expect_absent": ["暂无播放", "听点什么？", "未知歌手"],
           "allow_disabled_types": ["lv_button"]
+        },
+        {
+          "name": "start_failed",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_start_failed"}],
+          "expect_visible": ["播放失败", "网络不可用", "全部歌单"],
+          "expect_absent": ["缓冲中", "正在加载歌曲", "暂无播放"]
         },
         {
           "name": "buffering",

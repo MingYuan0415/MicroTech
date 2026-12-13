@@ -79,7 +79,7 @@ static esp_err_t _cc_get_wifi(app_manager_radio_state_t *state,
         return ESP_ERR_INVALID_ARG;
     }
     connectivity_manager_status_snapshot_t status;
-    if (connectivity_manager_get_status(&status) != ESP_OK)
+    if (connectivity_manager_get_status(&status) != ESP_OK || !status.available)
     {
         return ESP_ERR_INVALID_STATE;
     }
@@ -125,7 +125,7 @@ static esp_err_t _cc_get_bluetooth(app_manager_radio_state_t *state)
         return ESP_ERR_INVALID_ARG;
     }
     device_link_service_status_t status;
-    if (device_link_service_get_status(&status) != ESP_OK)
+    if (device_link_service_get_status(&status) != ESP_OK || !status.available)
     {
         return ESP_ERR_INVALID_STATE;
     }
@@ -154,7 +154,7 @@ static bool _cc_bluetooth_transitioning(void)
     device_link_service_status_t status;
 
     return device_link_service_get_status(&status) == ESP_OK &&
-           status.transitioning;
+           status.available && status.transitioning;
 }
 
 static esp_err_t _cc_get_clock(const char **time_text, const char **date_text)

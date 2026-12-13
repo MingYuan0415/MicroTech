@@ -568,6 +568,13 @@ static esp_err_t _prepare_fixture(const char *name,
         fixture->player.state = MUSIC_PLAYBACK_BUFFERING;
         return ESP_OK;
     }
+    if (strcmp(name, "catalog_start_failed") == 0)
+    {
+        _init_fixture_base(fixture, name, MUSIC_SERVICE_STATE_READY, MUSIC_SERVICE_FAILURE_NETWORK);
+        fixture->player.state = MUSIC_PLAYBACK_ERROR;
+        fixture->player.failure = MUSIC_SERVICE_FAILURE_NETWORK;
+        return ESP_OK;
+    }
     if (strcmp(name, "catalog_buffering") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE,
