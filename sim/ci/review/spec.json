@@ -2159,6 +2159,7 @@
         {
           "name": "home",
           "seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
             {
               "cmd": "set_power",
               "voltage": 3900,
@@ -2169,14 +2170,45 @@
           "expect_visible": [
             "天气",
             "82%",
-            "00",
-            "12",
-            "24",
+            "08:01",
+            "40",
+            "全部应用",
             "常用"
           ],
           "expect_absent": ["计算器", "未连接", "不可用"],
-          "single_line": ["常用", "暂无天气", "82%"],
+          "single_line": ["08:01", "40", "全部应用", "常用", "暂无天气", "82%"],
           "allow_disabled": []
+        },
+        {
+          "name": "midnight",
+          "fresh": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798732800, "trust_time": true}},
+            {"cmd": "set_power", "voltage": 4200, "pct": 100, "charging": false},
+            {"cmd": "wait_text", "text": "100%", "timeout_ms": 8000}
+          ],
+          "expect_visible": ["1月1日", "00:00", "00", "100%", "全部应用", "常用"],
+          "expect_absent": ["时间未校准", "逐小时", "充电中"],
+          "single_line": ["1月1日", "00:00", "100%"]
+        },
+        {
+          "name": "current_weather",
+          "fresh": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1785888100, "trust_time": true}},
+            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
+            {"cmd": "set_wifi", "state": "connected"},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json"},
+            {"cmd": "sleep_ms", "ms": 9000},
+            {"cmd": "step", "times": 80}
+          ],
+          "expect_visible": ["08:01", "40", "新界·北区", "Cloudy", "31.2°", "逐小时", "全部应用", "常用"],
+          "single_line": ["新界·北区", "Cloudy", "31.2°"],
+          "expect_absent": ["时间未校准", "缓存", "已过期"]
         },
         {
           "name": "winter_weather",
@@ -2193,9 +2225,9 @@
             {"cmd": "sleep_ms", "ms": 9000},
             {"cmd": "step", "times": 80}
           ],
-          "expect_visible": ["08:01:40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时预报", "常用"],
+          "expect_visible": ["08:01", "40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时", "全部应用", "常用"],
           "expect_absent": ["体感", "降水概率", "未来三小时", "09时"],
-          "single_line": ["08:01:40", "-12.3°", "逐小时预报", "缓存"],
+          "single_line": ["08:01", "40", "-12.3°", "逐小时", "缓存"],
           "allow_truncation": ["呼伦贝尔"]
         },
         {
@@ -2213,7 +2245,7 @@
             {"cmd": "sleep_ms", "ms": 9000},
             {"cmd": "step", "times": 80}
           ],
-          "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时预报", "常用"],
+          "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时", "全部应用", "常用"],
           "expect_absent": ["降水概率", "未来三小时"],
           "allow_truncation": ["呼伦贝尔"]
         },

@@ -9,6 +9,21 @@
         {"cmd": "expect_error", "method": "sim.set_wifi", "params": {"state": "connected"}, "error": "ESP_ERR_NOT_SUPPORTED"},
         {"cmd": "assert_result", "method": "sim.set_wifi", "params": {"state": "disconnected"}, "expect": {"network_ready": false, "weather_initialized": false}},
         {"cmd": "wait_idle"},
-        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "常用"}}
+        {"cmd": "tree_assert", "absent": {"text": "暂无天气"}},
+        {"cmd": "touch", "action": "down", "x": 100, "y": 66},
+        {"cmd": "step", "ms": 66},
+        {"cmd": "touch", "action": "up", "x": 100, "y": 66},
+        {"cmd": "step", "times": 30},
+        {"cmd": "touch", "action": "down", "x": 180, "y": 230},
+        {"cmd": "step", "ms": 66},
+        {"cmd": "touch", "action": "up", "x": 180, "y": 230},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "常用"}},
+        {"cmd": "tree_assert", "contains": {"text": "全部应用"}},
+        {"cmd": "screenshot", "name": "minimal_home.png"},
+        {"cmd": "tap_text", "text": "常用"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tree_assert", "contains": {"text": "系统设置"}},
+        {"cmd": "tree_assert", "absent": {"text": "时钟"}}
     ]
 }
