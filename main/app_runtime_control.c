@@ -182,6 +182,8 @@ app_manager_control_center_ops_t app_runtime_control_get_ops(void)
         .get_volume = _control_get_volume,
         .set_volume = _control_set_volume,
         .set_volume_persisted = _control_set_volume_persisted,
+        .get_mute = audio_service_get_mute,
+        .set_mute = audio_service_set_mute,
     };
     return ops;
 }

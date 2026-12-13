@@ -67,6 +67,7 @@ static const app_manager_standby_ops_t s_standby_ops = {0};
 
 static char s_cc_time[8];
 static char s_cc_date[32];
+static char s_cc_ssid[CONNECTIVITY_MANAGER_SSID_MAX_BYTES + 1U];
 static event_bus_sub_handle_t s_time_subscription =
     EVENT_BUS_SUB_HANDLE_INVALID;
 
@@ -82,7 +83,8 @@ static esp_err_t _cc_get_wifi(app_manager_radio_state_t *state,
     {
         return ESP_ERR_INVALID_STATE;
     }
-    if (status.state == CONNECTIVITY_MANAGER_STATE_OFFLINE)
+    if (status.manual_hold || !status.wifi_enabled ||
+            status.state == CONNECTIVITY_MANAGER_STATE_OFFLINE)
     {
         *state = APP_MANAGER_RADIO_OFF;
     }
@@ -96,7 +98,12 @@ static esp_err_t _cc_get_wifi(app_manager_radio_state_t *state,
     }
     if (ssid != NULL)
     {
-        *ssid = *state == APP_MANAGER_RADIO_CONNECTED ? status.ssid : NULL;
+        *ssid = NULL;
+        if (*state == APP_MANAGER_RADIO_CONNECTED)
+        {
+            (void)snprintf(s_cc_ssid, sizeof(s_cc_ssid), "%s", status.ssid);
+            *ssid = s_cc_ssid;
+        }
     }
     return ESP_OK;
 }
@@ -464,6 +471,8 @@ esp_err_t sim_runtime_boot(void)
             .get_volume = _cc_get_volume,
             .set_volume = _cc_set_volume,
             .set_volume_persisted = _cc_set_volume_persisted,
+            .get_mute = audio_service_get_mute,
+            .set_mute = audio_service_set_mute,
         },
         .max_resident_apps = product->app_max_resident_apps,
         .resident_policy = product->app_resident_policy,

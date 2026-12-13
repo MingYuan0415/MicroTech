@@ -46,8 +46,21 @@
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
-   "contains": {"type": "lv_obj", "coords.x": 0, "coords.y": 0, "coords.w": 368, "coords.h": 448, "styles.bg_color": "#221f34", "styles.bg_opa": 255, "styles.radius": 0, "flags.visible": true}
+   "contains": {"type": "lv_obj", "coords.x": 0, "coords.y": 0, "coords.w": 368, "coords.h": 448, "styles.bg_color": "#000000", "styles.bg_opa": 255, "styles.radius": 0, "flags.visible": true}
   },
+  {
+   "cmd": "tree_assert",
+   "params": {"include_layers": true},
+   "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "flags.scrollable": false, "scroll.y": 0}
+  },
+  {"cmd": "touch", "action": "down", "x": 68, "y": 366},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "up", "x": 68, "y": 366},
+  {"cmd": "step", "ms": 1056},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已静音"}},
+  {"cmd": "drag", "x0": 216, "y0": 304, "x1": 184, "y1": 304, "steps": 6, "settle_ms": 330},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "50%"}},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已静音"}},
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
@@ -92,7 +105,7 @@
    "cmd": "touch",
    "action": "down",
    "x": 292,
-   "y": 262
+   "y": 105
   },
   {
    "cmd": "step",
@@ -102,7 +115,7 @@
    "cmd": "touch",
    "action": "up",
    "x": 292,
-   "y": 262
+   "y": 105
   },
   {
    "cmd": "wait_idle"
@@ -144,7 +157,7 @@
   {
    "cmd": "drag",
    "x0": 184,
-   "y0": 32,
+   "y0": 48,
    "x1": 184,
    "y1": 132,
    "steps": 12,
@@ -200,7 +213,7 @@
   {
    "cmd": "long_press",
    "x": 52,
-   "y": 262,
+   "y": 95,
    "ms": 700,
    "settle_ms": 495
   },
@@ -236,7 +249,7 @@
   {
    "cmd": "long_press",
    "x": 222,
-   "y": 262,
+   "y": 95,
    "ms": 700,
    "settle_ms": 495
   },
@@ -277,7 +290,7 @@
   {
    "cmd": "long_press",
    "x": 48,
-   "y": 108,
+   "y": 174,
    "ms": 700,
    "settle_ms": 495
   },
@@ -313,7 +326,7 @@
   {
    "cmd": "long_press",
    "x": 48,
-   "y": 180,
+   "y": 266,
    "ms": 700,
    "settle_ms": 495
   },
@@ -331,6 +344,9 @@
    "params": {"include_layers": true},
    "contains": {"type": "lv_label", "text": "音量"}
   },
+  {"cmd": "tree_assert", "contains": {"text": "已静音"}},
+  {"cmd": "tree_assert", "contains": {"text": "50%"}},
+  {"cmd": "tap_text", "text": "扬声器静音"},
   {
    "cmd": "navigate",
    "app": "home"

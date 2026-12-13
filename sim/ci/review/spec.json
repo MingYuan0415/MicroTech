@@ -2319,6 +2319,7 @@
           "name": "control_center",
           "fresh": true,
           "seed": [
+            {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798732740, "trust_time": true}},
             {
               "cmd": "set_bluetooth",
               "enabled": false,
@@ -2352,12 +2353,27 @@
               "ms": 330
             }
           ],
-          "expect_visible": [],
-          "single_line": [],
+          "expect_visible": ["Wi-Fi", "蓝牙", "亮度", "音量", "100%", "静音", "熄屏"],
+          "single_line": ["Wi-Fi", "蓝牙", "亮度", "音量", "100%", "静音", "熄屏"],
           "allow_disabled": []
         },
         {
+          "name": "control_center_muted",
+          "fresh": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+            {"cmd": "wait_idle"},
+            {"cmd": "touch_bottom", "action": "down", "x": 68, "y_from_bottom": 84},
+            {"cmd": "step", "times": 2},
+            {"cmd": "touch_bottom", "action": "up", "x": 68, "y_from_bottom": 84},
+            {"cmd": "step", "ms": 1056}
+          ],
+          "expect_visible": ["已静音", "音量", "60%", "熄屏"],
+          "single_line": ["已静音", "音量", "60%", "熄屏"]
+        },
+        {
           "name": "control_center_transitioning",
+          "fresh": true,
           "seed": [
             {
               "cmd": "set_power",
@@ -2386,8 +2402,8 @@
               "ms": 330
             }
           ],
-          "expect_visible": [],
-          "single_line": [],
+          "expect_visible": ["蓝牙", "切换中", "静音"],
+          "single_line": ["蓝牙", "切换中"],
           "allow_disabled": [
             "蓝牙"
           ]
@@ -2487,8 +2503,8 @@
               }
             }
           ],
-          "expect_visible": [],
-          "single_line": [],
+          "expect_visible": ["活动卡片 · 1"],
+          "single_line": ["活动卡片 · 1"],
           "allow_disabled": [
             "蓝牙"
           ],
@@ -2559,9 +2575,9 @@
             {
               "cmd": "drag",
               "x0": 184,
-              "y0": 300,
+              "y0": 112,
               "x1": 184,
-              "y1": 120,
+              "y1": 8,
               "steps": 8,
               "settle_ms": 330
             },

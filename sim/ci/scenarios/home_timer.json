@@ -68,6 +68,19 @@
     {"cmd": "tree_assert", "absent": {"text": "倒计时"}},
     {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
     {"cmd": "step", "times": 30},
-    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"app_id": "clock"}}
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"app_id": "clock"}},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "活动卡片 · 1", "flags.visible": true}},
+    {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "step", "times": 2},
+    {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "wait_idle"},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "倒计时", "flags.visible": true}},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "返回控制中心", "flags.visible": true}},
+    {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "step", "times": 2},
+    {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "wait_idle"},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "活动卡片 · 1", "flags.visible": true}},
+    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "Wi-Fi", "flags.visible": true}}
   ]
 }

@@ -5159,7 +5159,7 @@ static esp_err_t _cc_band_query_on_ui(void *arg)
     for (uint32_t index = 0U; index < child_count; ++index)
     {
         lv_obj_t *child = lv_obj_get_child(system_layer, index);
-        if (lv_obj_get_height(child) == 40 && lv_obj_get_width(child) > 0)
+        if (lv_obj_get_x(child) == 76 && lv_obj_get_width(child) > 0)
         {
             bounds->x = lv_obj_get_x(child);
             bounds->y = lv_obj_get_y(child);
@@ -5588,7 +5588,7 @@ static void MT_TEST_MAYBE_UNUSED _test_control_center_band_and_entering_toggle(v
                                UI_TIMEOUT_MS) == ESP_OK);
     const int32_t display_width = band.display_width;
     assert(band.y == 0);
-    assert(band.height == 40);
+    assert(band.height == 52);
     assert(band.x == 76);
     assert(band.x + band.width == display_width - 76);
     assert(edge_width > 0);
@@ -5702,6 +5702,8 @@ static void _test_control_center_volume_row(void)
         .get_volume = _cc_volume_get,
         .set_volume = _cc_volume_set,
         .set_volume_persisted = _cc_volume_set_persisted,
+        .get_mute = audio_service_get_mute,
+        .set_mute = audio_service_set_mute,
     };
     assert(app_manager_ui_call(_cc_set_ops_on_ui, (void *)&ops,
                                UI_TIMEOUT_MS) == ESP_OK);
@@ -5775,6 +5777,27 @@ static void _test_control_center_volume_row(void)
     assert(host_nv_volume() == 80U);
     assert(host_nv_volume_set_count() == 3U);
 
+    assert(audio_service_set_mute(false) == ESP_OK);
+    _step_cc_poll();
+    _tap_action("静音");
+    bool muted = false;
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    assert(_cc_system_has_text("已静音"));
+    _cc_slider_drag(1U, 20);
+    assert(host_audio_volume() == 20U);
+    _cc_slider_drag(1U, 80);
+    _cc_slider_release(1U);
+    assert(host_audio_volume() == 80U);
+    assert(host_nv_volume_set_count() == 3U);
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    _tap_action("已静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
+    assert(host_audio_volume() == 80U);
+    assert(audio_service_set_mute(true) == ESP_OK);
+    _step_cc_poll();
+    assert(_cc_system_has_text("已静音"));
+    assert(audio_service_set_mute(false) == ESP_OK);
+
     /* An unchanged value is never re-sent. */
     _step_cc_poll();
     const unsigned stable_at = host_audio_set_volume_count();
@@ -5822,6 +5845,8 @@ static void _test_control_center_volume_row(void)
     _cc_slider(1U, &volume);
     assert(volume.snapshot.disabled);
     assert(_ui_has_text("--"));
+    assert(_cc_system_has_text("不可用"));
+    assert(_try_tap_action("不可用") == ESP_ERR_NOT_FOUND);
     const unsigned unavailable_at = host_audio_set_volume_count();
     const unsigned nv_unavailable_at = host_nv_volume_set_count();
     /* A disabled slider still emits VALUE_CHANGED when driven directly, so
@@ -5838,6 +5863,7 @@ static void _test_control_center_volume_row(void)
     assert(!volume.snapshot.disabled);
     assert(volume.snapshot.value == 90);
     assert(_ui_has_text("90%"));
+    assert(_cc_system_has_text("静音"));
 
     assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
@@ -5883,7 +5909,8 @@ static void _test_control_center_volume_row_hidden(void)
      * change its content height, not the viewport height. */
     int32_t height = 0;
     assert(app_manager_ui_call(_cc_card_height_on_ui, &height, UI_TIMEOUT_MS) == ESP_OK);
-    assert(height == 448 - 8 - 48);
+    assert(height == 448 - 8 - 52);
+    assert(!_cc_system_has_text("静音"));
 
     /* A write-only bridge must not build the row either: the surface needs both
      * halves, so this layout is identical to the missing-bridge one. */
@@ -5962,9 +5989,22 @@ static void _test_control_center_page_gestures(void)
 
     const cc_page_snapshot_t initial = _cc_page_snapshot();
     assert(initial.object.width == 368 - 2 * 8);
-    assert(initial.object.height == 448 - 8 - 48);
+    assert(initial.object.height == 448 - 8 - 52);
     assert(initial.scroll_y == 0);
-    assert(initial.scroll_bottom > 0);
+    assert(initial.scroll_bottom == 0);
+    assert((initial.object.flags & LV_OBJ_FLAG_SCROLLABLE) == 0U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 424));
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 424));
+    assert(!app_manager_control_center_is_visible());
+    _complete_animations();
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+
+#if defined(MT_PRODUCT_HAS_CLOCK_APP)
+    assert(timer_service_countdown_start(10U * 60000U) == ESP_OK);
+    _step_cc_poll();
+    assert(_cc_system_has_text("活动卡片 · 1"));
+    assert(_cc_page_snapshot().scroll_bottom > 0);
 
     /* A drag over a normal system control must reach the sole page scroller
      * rather than opening a nested scroll surface. */
@@ -5975,6 +6015,8 @@ static void _test_control_center_page_gestures(void)
     assert(after_control_drag.object.object == initial.object.object);
     assert(after_control_drag.scroll_y > initial.scroll_y);
     assert(app_manager_control_center_is_visible());
+    assert(_cc_system_has_text("返回控制中心"));
+#endif
 
     /* Reopening resets the long page before the dedicated strip checks. */
     assert(app_manager_ui_call(_control_center_hide_on_ui, NULL,
@@ -6000,19 +6042,19 @@ static void _test_control_center_page_gestures(void)
     assert(!app_manager_control_center_is_visible());
     _complete_animations();
 
-    /* A normal page scroll that starts with headroom may consume its last
-     * range during the same gesture; reaching the bottom alone must not close. */
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
+#if defined(MT_PRODUCT_HAS_CLOCK_APP)
     const cc_page_snapshot_t scroll_start = _cc_page_snapshot();
     assert(scroll_start.scroll_bottom > 0);
     assert(_touch_object((lv_obj_t *)scroll_start.object.object, 184, 360));
-    assert(_touch(TOUCH_ACTION_MOVE, 184, 180));
-    assert(_touch(TOUCH_ACTION_RELEASE, 184, 180));
-    const cc_page_snapshot_t reached_bottom = _cc_page_snapshot();
-    assert(reached_bottom.scroll_y > 0);
-    assert(reached_bottom.scroll_bottom == 0);
+    assert(_touch(TOUCH_ACTION_MOVE, 184, 60));
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 60));
+    assert(_cc_page_snapshot().scroll_y > 0);
     assert(app_manager_control_center_is_visible());
+#endif
+    const cc_page_snapshot_t reached_bottom = _cc_page_snapshot();
+    assert(reached_bottom.scroll_bottom == 0);
 
     /* Once already at the hard bottom, one fresh upward gesture has no page
      * range left and is the explicit dismissal signal. */
@@ -6021,6 +6063,9 @@ static void _test_control_center_page_gestures(void)
     assert(_touch(TOUCH_ACTION_RELEASE, 184, 280));
     assert(!app_manager_control_center_is_visible());
     _complete_animations();
+#if defined(MT_PRODUCT_HAS_CLOCK_APP)
+    assert(timer_service_countdown_reset() == ESP_OK);
+#endif
 
     assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
@@ -6495,7 +6540,7 @@ static void _test_control_center_app_card(void)
                           sizeof(card_ids) / sizeof(card_ids[0]));
     int32_t height = 0;
     assert(app_manager_ui_call(_cc_card_height_on_ui, &height, UI_TIMEOUT_MS) == ESP_OK);
-    assert(height == 448 - 8 - 48);
+    assert(height == 448 - 8 - 52);
 
     /* A mounted card must survive a transient snapshot-read failure and show
      * its unavailable state instead of being unmounted. It must then recover

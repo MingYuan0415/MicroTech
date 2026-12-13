@@ -1189,6 +1189,18 @@ esp_err_t audio_service_set_volume_persisted(uint8_t percent)
     return ESP_OK;
 }
 
+esp_err_t audio_service_get_mute(bool *muted)
+{
+    *muted = false;
+    return ESP_OK;
+}
+
+esp_err_t audio_service_set_mute(bool muted)
+{
+    (void)muted;
+    return ESP_OK;
+}
+
 esp_err_t audio_service_restore_volume(void)
 {
     return ESP_OK;

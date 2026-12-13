@@ -30,6 +30,7 @@ static esp_err_t s_local_result;
 static struct tm s_local_time;
 static time_service_quality_t s_quality;
 static uint8_t s_volume;
+static bool s_muted;
 static esp_err_t s_volume_get_result;
 static esp_err_t s_volume_set_result;
 static uint8_t s_volume_set_value;
@@ -60,6 +61,7 @@ static void _reset(void)
     memset(&s_local_time, 0, sizeof(s_local_time));
     s_quality = TIME_SERVICE_QUALITY_RTC;
     s_volume = 60U;
+    s_muted = false;
     s_volume_get_result = ESP_OK;
     s_volume_set_result = ESP_OK;
     s_volume_set_value = UINT8_MAX;
@@ -83,6 +85,8 @@ static app_manager_control_center_ops_t _ops(void)
     assert(ops.get_clock != NULL);
     assert(ops.get_volume != NULL);
     assert(ops.set_volume != NULL);
+    assert(ops.get_mute != NULL);
+    assert(ops.set_mute != NULL);
     return ops;
 }
 
@@ -318,6 +322,12 @@ static void _test_volume(void)
     _reset();
     assert(ops.get_volume(&percent) == ESP_OK);
     assert(percent == 60U);
+    bool muted = false;
+    assert(ops.set_mute(true) == ESP_OK);
+    assert(ops.get_mute(&muted) == ESP_OK && muted);
+    assert(s_volume == 60U && s_volume_set_calls == 0U);
+    assert(ops.set_mute(false) == ESP_OK);
+    assert(ops.get_mute(&muted) == ESP_OK && !muted);
 
     /* The surface passes a slider value straight through; out-of-range input
      * is rejected instead of being clamped silently. */
@@ -373,6 +383,18 @@ static void _test_volume_forwarding(void)
     _reset();
     s_volume_persisted_result = ESP_ERR_INVALID_ARG;
     assert(ops.set_volume_persisted(200U) == ESP_ERR_INVALID_ARG);
+}
+
+esp_err_t audio_service_get_mute(bool *muted)
+{
+    *muted = s_muted;
+    return ESP_OK;
+}
+
+esp_err_t audio_service_set_mute(bool muted)
+{
+    s_muted = muted;
+    return ESP_OK;
 }
 
 esp_err_t audio_service_get_volume(uint8_t *percent)

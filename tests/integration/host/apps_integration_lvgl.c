@@ -4195,9 +4195,6 @@ static void _host_lv_snapshot_object(
 
 static lv_obj_t *_host_lv_find_sys_layer_page(void)
 {
-    /* The control-center page is the only scrolling direct child of the
-     * full-panel scrim. The transparent dismiss strip does not scroll, and the
-     * transition shield is hidden while the surface is settled. */
     for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
     {
         lv_obj_t *candidate = &s_objects[index];
@@ -4211,10 +4208,8 @@ static lv_obj_t *_host_lv_find_sys_layer_page(void)
         const bool parent_is_scrim = parent->x == 0 && parent->y == 0 &&
                                      parent->width == HOST_LV_HOR_RES &&
                                      parent->height == HOST_LV_VER_RES;
-        const bool vertical_page =
-            (candidate->flags & LV_OBJ_FLAG_SCROLLABLE) != 0U &&
-            (candidate->scroll_dir & LV_DIR_VER) != 0U;
-        if (parent_is_scrim && vertical_page)
+        if (parent_is_scrim && candidate->x > 0 && candidate->y > 0 &&
+                candidate->height > HOST_LV_VER_RES / 2)
         {
             return candidate;
         }
