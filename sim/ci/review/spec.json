@@ -2316,6 +2316,46 @@
           "expect_absent": ["倒计时", "进行中", "未来三小时"]
         },
         {
+          "name": "switcher_empty",
+          "fresh": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.switcher", "params": {}}
+          ],
+          "expect_visible": ["最近任务", "暂无最近任务", "全部应用", "RAM", "PSRAM"],
+          "expect_absent": ["清除", "后台运行", "前台运行"],
+          "single_line": ["最近任务", "全部应用", "RAM"]
+        },
+        {
+          "name": "switcher_full",
+          "fresh": true,
+          "seed": [
+            {"cmd": "navigate", "app": "menu"},
+            {"cmd": "step", "times": 20},
+            {"cmd": "navigate", "app": "calculator"},
+            {"cmd": "step", "times": 20},
+            {"cmd": "navigate", "app": "settings"},
+            {"cmd": "step", "times": 20},
+            {"cmd": "call", "method": "sim.switcher", "params": {}}
+          ],
+          "expect_visible": ["最近任务", "清除", "系统设置", "计算器", "应用", "前台运行", "后台运行", "108/204 KB"],
+          "single_line": ["最近任务", "系统设置", "计算器", "前台运行", "后台运行", "KB", "MB"]
+        },
+        {
+          "name": "switcher_confirm",
+          "fresh": true,
+          "seed": [
+            {"cmd": "navigate", "app": "menu"},
+            {"cmd": "step", "times": 20},
+            {"cmd": "call", "method": "sim.switcher", "params": {}},
+            {"cmd": "step", "times": 4},
+            {"cmd": "touch", "action": "down", "x": 295, "y": 32},
+            {"cmd": "step", "times": 2},
+            {"cmd": "touch", "action": "up", "x": 295, "y": 32}
+          ],
+          "expect_visible": ["取消", "1 个任务", "确认清除", "前台运行"],
+          "single_line": ["取消", "1 个任务", "确认清除"]
+        },
+        {
           "name": "control_center",
           "fresh": true,
           "seed": [

@@ -1092,7 +1092,8 @@ static esp_err_t _query_system_gesture_on_ui(void *arg)
     {
         host_lv_system_object_snapshot_t object;
         assert(host_lv_system_object_snapshot(index, &object));
-        if (object.text != NULL && strcmp(object.text, LV_SYMBOL_LEFT) == 0)
+        if (object.text != NULL && strcmp(object.text, LV_SYMBOL_LEFT) == 0 &&
+                lv_obj_get_parent(object.object) == state->indicator.object)
         {
             state->arrow_found = true;
             state->arrow_visible = object.visible;
@@ -4419,11 +4420,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_edge_back_gesture(void)
            ESP_OK);
     assert(app_manager_back_gesture_is_enabled());
     system_gesture_snapshot_t system = _system_gesture_snapshot();
-    /* Sys Layer holds the two non-clickable gesture-edge availability markers,
-     * the indicator, its arrow, the permanent task-switcher tree (header,
-     * title, count, clear button/label, content, empty-state group, memory
-     * footer) and the persistent snapshot-transition overlay. */
-    assert(system.object_count == 27U);
+    assert(system.object_count == 25U);
     assert(system.left_edge_found && system.right_edge_found);
     assert((system.left_edge.flags & LV_OBJ_FLAG_CLICKABLE) == 0U);
     assert((system.right_edge.flags & LV_OBJ_FLAG_CLICKABLE) == 0U);
@@ -4846,8 +4843,8 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
     assert(_ui_has_text("后台运行"));
     assert(_ui_has_text("清除"));
     assert(_ui_has_text("RAM"));
-    assert(_ui_has_text("108k/204k"));
-    assert(_ui_has_text("1.3/8.0M"));
+    assert(_ui_has_text("108/204 KB"));
+    assert(_ui_has_text("1.3/8.0 MB"));
     {
         app_manager_recent_task_t tasks[APP_MANAGER_MAX_RECENT_TASKS];
         size_t task_count = 0U;
@@ -4961,6 +4958,16 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
     _click_action("清除");
     assert(_switcher_visible());
     assert(_ui_has_text("确认清除"));
+    assert(_ui_has_text("1 个任务"));
+    _click_action("取消");
+    assert(_ui_has_text("清除"));
+    assert(!_ui_has_text("确认清除"));
+    _click_action("清除");
+    _click_action("应用");
+    assert(_switcher_visible());
+    assert(_ui_has_text("清除"));
+    assert(_wait_for_active(APP_MANAGER_ID_MENU));
+    _click_action("清除");
     _click_action("确认清除");
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     _wait_for_switcher(false);
@@ -4969,10 +4976,17 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
      * (the memory footer stays visible while open). */
     _open_task_switcher();
     assert(_ui_has_text("暂无最近任务"));
+    assert(!_ui_has_text("清除"));
     assert(_ui_has_text("RAM"));
     assert(_touch(TOUCH_ACTION_PRESS, 184, 200));
     assert(_touch(TOUCH_ACTION_RELEASE, 184, 200));
     _wait_for_switcher(false);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    _open_task_switcher();
+    _click_action("全部应用");
+    _wait_for_switcher(false);
+    assert(_wait_for_active(APP_MANAGER_ID_MENU));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_MENU, NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
 }
 

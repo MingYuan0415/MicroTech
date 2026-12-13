@@ -285,6 +285,7 @@ typedef int lv_text_align_t;
 #define LV_EVENT_SCROLL_BEGIN         18
 #define LV_EVENT_SCROLL_END           19
 #define LV_EVENT_SCROLL               20
+typedef int lv_flex_flow_t;
 typedef int lv_flex_align_t;
 #define LV_FLEX_ALIGN_START           0
 #define LV_FLEX_ALIGN_CENTER          1
