@@ -294,12 +294,8 @@ static music_playlist_snapshot_t *_create_playlist(uint16_t count,
     return playlist;
 }
 
-static music_lyric_snapshot_t *_create_lyric(void)
+static music_lyric_snapshot_t *_create_lyric(bool extended)
 {
-    static const uint32_t offsets[] =
-    {
-        0U, 15000U, 30000U, 45000U, 60000U, 75000U, 90000U,
-    };
     static const char *const texts[] =
     {
         "第一束模拟晨光",
@@ -309,8 +305,12 @@ static music_lyric_snapshot_t *_create_lyric(void)
         "下一段旋律正在靠近",
         "确定性也有回声",
         "最后一行仍在前行",
+        "沿着海岸追赶晚风",
+        "潮声漫过长街",
+        "月光落进了海面",
+        "在尾奏里轻轻告别",
     };
-    const size_t count = sizeof(offsets) / sizeof(offsets[0]);
+    const size_t count = extended ? sizeof(texts) / sizeof(texts[0]) : 7U;
     const size_t bytes = offsetof(music_lyric_snapshot_t, lines) +
                          count * sizeof(music_lyric_line_t);
     music_lyric_snapshot_t *lyric =
@@ -323,7 +323,7 @@ static music_lyric_snapshot_t *_create_lyric(void)
     lyric->line_count = count;
     for (size_t index = 0U; index < count; ++index)
     {
-        lyric->lines[index].offset_ms = offsets[index];
+        lyric->lines[index].offset_ms = (uint32_t)index * 15000U;
         (void)snprintf(lyric->lines[index].text,
                        sizeof(lyric->lines[index].text), "%s", texts[index]);
     }
@@ -502,7 +502,8 @@ static esp_err_t _prepare_catalog(const char *name,
     _init_fixture_base(fixture, name, MUSIC_SERVICE_STATE_READY, failure);
     fixture->home = _create_home(total);
     fixture->playlist = _create_playlist(count, total);
-    fixture->lyric = _create_lyric();
+    fixture->lyric = _create_lyric(strcmp(name, "lyrics_pages") == 0 ||
+                                   strcmp(name, "lyrics_scroll") == 0);
     if (fixture->home == NULL || fixture->playlist == NULL ||
             fixture->lyric == NULL)
     {
@@ -531,7 +532,7 @@ static esp_err_t _prepare_fixture(const char *name,
                            MUSIC_SERVICE_FAILURE_NONE);
         return ESP_OK;
     }
-    if (strcmp(name, "catalog_playing") == 0 ||
+    if (strcmp(name, "catalog_playing") == 0 || strcmp(name, "lyrics_pages") == 0 ||
             strcmp(name, "catalog_long_titles") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE,
@@ -575,6 +576,12 @@ static esp_err_t _prepare_fixture(const char *name,
                                 SIM_MUSIC_CATALOG_COUNT,
                                 SIM_MUSIC_CATALOG_COUNT, 42000U, fixture);
     }
+    if (strcmp(name, "catalog_restricted") == 0)
+    {
+        return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NO_PERMISSION,
+                                MUSIC_PLAYBACK_ERROR, SIM_MUSIC_CATALOG_COUNT,
+                                SIM_MUSIC_CATALOG_COUNT, 0U, fixture);
+    }
     if (strcmp(name, "catalog_partial") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE,
@@ -589,7 +596,13 @@ static esp_err_t _prepare_fixture(const char *name,
                                 SIM_MUSIC_LONG_COUNT,
                                 SIM_MUSIC_LONG_TOTAL, 21000U, fixture);
     }
-    if (strcmp(name, "catalog_long_lyric") == 0)
+    if (strcmp(name, "catalog_max_queue") == 0)
+    {
+        return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE, MUSIC_PLAYBACK_PAUSED,
+                                SIM_MUSIC_CATALOG_COUNT, MUSIC_SERVICE_MAX_QUEUE_TRACKS,
+                                42000U, fixture);
+    }
+    if (strcmp(name, "catalog_long_lyric") == 0 || strcmp(name, "lyrics_scroll") == 0)
     {
         const esp_err_t result = _prepare_catalog(
                                      name, MUSIC_SERVICE_FAILURE_NONE,
@@ -601,7 +614,14 @@ static esp_err_t _prepare_fixture(const char *name,
         {
             return result;
         }
-        if (fixture->lyric != NULL && fixture->lyric->line_count > 2U)
+        if (strcmp(name, "lyrics_scroll") == 0)
+        {
+            (void)snprintf(fixture->lyric->lines[2].text, sizeof(fixture->lyric->lines[2].text),
+                           "%s", "当星光沿着海岸洒落在每一扇窗前，远处的汽笛和晚风一起穿过街道");
+            (void)snprintf(fixture->lyric->lines[4].text, sizeof(fixture->lyric->lines[4].text),
+                           "%s", "下一段旋律正在靠近，留在唱片上的声音也跟着节拍慢慢响起");
+        }
+        else
         {
             (void)snprintf(fixture->lyric->lines[2].text,
                            sizeof(fixture->lyric->lines[2].text),
@@ -609,13 +629,18 @@ static esp_err_t _prepare_fixture(const char *name,
         }
         return ESP_OK;
     }
-    if (strcmp(name, "catalog_pending") == 0 ||
-            strcmp(name, "catalog_idle") == 0)
+    if (strcmp(name, "catalog_idle") == 0 || strcmp(name, "catalog_pending") == 0)
     {
         _init_fixture_base(fixture, name, MUSIC_SERVICE_STATE_READY,
                            MUSIC_SERVICE_FAILURE_NONE);
         fixture->home = _create_home(SIM_MUSIC_CATALOG_COUNT);
-        if (fixture->home == NULL)
+        const bool idle = strcmp(name, "catalog_idle") == 0;
+        if (idle)
+        {
+            fixture->playlist = _create_playlist(SIM_MUSIC_CATALOG_COUNT, SIM_MUSIC_CATALOG_COUNT);
+            fixture->lyric = _create_lyric(false);
+        }
+        if (fixture->home == NULL || (idle && (fixture->playlist == NULL || fixture->lyric == NULL)))
         {
             _release_fixture(fixture);
             return ESP_ERR_NO_MEM;
@@ -747,7 +772,7 @@ static esp_err_t _prepare_fixture(const char *name,
         fixture->queue_failed = true;
         return ESP_OK;
     }
-    if (strcmp(name, "lyric_failed") == 0)
+    if (strcmp(name, "lyric_failed") == 0 || strcmp(name, "lyric_loading") == 0)
     {
         const esp_err_t result = _prepare_catalog(
                                      name, MUSIC_SERVICE_FAILURE_NONE,
@@ -761,7 +786,7 @@ static esp_err_t _prepare_fixture(const char *name,
         }
         (void)snprintf(fixture->player.songmid,
                        sizeof(fixture->player.songmid), "%s", "failed-track");
-        fixture->lyric_failed = true;
+        fixture->lyric_failed = strcmp(name, "lyric_failed") == 0;
         return ESP_OK;
     }
     return ESP_ERR_INVALID_ARG;
@@ -974,7 +999,7 @@ esp_err_t host_music_service_login_confirm(void)
     }
     if (s_music.lyric == NULL)
     {
-        lyric = _create_lyric();
+        lyric = _create_lyric(false);
     }
     if (s_music.home == NULL && home == NULL)
     {

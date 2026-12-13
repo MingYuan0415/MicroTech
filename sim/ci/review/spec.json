@@ -6607,17 +6607,17 @@
           "expect_visible": [
             "QQ 音乐",
             "暂无播放",
-            "从侧边栏选择歌单开始播放",
-            "去歌单选择音乐"
+            "听点什么？",
+            "每日推荐",
+            "我喜欢的音乐",
+            "全部歌单"
           ],
           "single_line": [
             "QQ 音乐",
             "暂无播放",
-            "从侧边栏选择歌单开始播放"
+            "听点什么？", "每日推荐", "我喜欢的音乐", "全部歌单"
           ],
-          "allow_disabled_types": [
-            "lv_button"
-          ]
+          "expect_absent": ["停止", "列表循环"]
         },
         {
           "name": "playing",
@@ -6634,11 +6634,51 @@
             "落在安静的屏幕",
             "节拍沿着时间向前",
             "我们把此刻留在歌里",
-            "1 / 5 · 高品质"
+            "1 / 5 · 高品质",
+            "列表循环", "停止", "0:42", "3:00"
           ],
           "single_line": [
-            "正在播放"
-          ]
+            "正在播放", "列表循环", "停止", "1 / 5 · 高品质"
+          ],
+          "expect_absent": ["全部歌单"]
+        },
+        {
+          "name": "max_queue",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_max_queue"}],
+          "seed": [{"cmd": "music", "action": "prev"}, {"cmd": "step", "times": 20}],
+          "expect_visible": ["65535 / 65535", "列表循环"],
+          "single_line": ["65535 / 65535"],
+          "allow_truncation": ["模拟曲目"]
+        },
+        {
+          "name": "long_track",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_long_titles"}],
+          "seed": [{"cmd": "music", "action": "next"}, {"cmd": "step", "times": 20}],
+          "expect_visible": ["确定性乐队", "2 / 5 · 高品质"],
+          "allow_truncation": ["海边的清晨"]
+        },
+        {
+          "name": "long_lyric",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_long_lyric"}],
+          "expect_visible": ["模拟曲目 01", "落在安静的屏幕", "我们把此刻留在歌里"],
+          "allow_truncation": ["当坊间最善舞"]
+        },
+        {
+          "name": "lyric_failed",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "lyric_failed"}],
+          "expect_visible": ["歌词加载失败", "列表循环"],
+          "expect_absent": ["落在安静的屏幕", "我们把此刻留在歌里"]
+        },
+        {
+          "name": "no_permission",
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_restricted"}],
+          "expect_visible": ["播放失败", "该歌曲暂无播放权限", "停止"],
+          "single_line": ["该歌曲暂无播放权限"],
+          "allow_disabled_types": ["lv_button"]
         },
         {
           "name": "paused",
@@ -6724,19 +6764,13 @@
           ],
           "expect_visible": [
             "音乐服务不可用",
-            "点击下方按钮重新检查",
-            "重新检查音乐服务",
-            "服务恢复后可继续播放"
+            "重新检查音乐服务"
           ],
           "single_line": [
             "音乐服务不可用",
-            "点击下方按钮重新检查",
-            "重新检查音乐服务",
-            "服务恢复后可继续播放"
+            "重新检查音乐服务"
           ],
-          "allow_disabled_types": [
-            "lv_button"
-          ]
+          "expect_absent": ["每日推荐", "我喜欢的音乐", "停止"]
         }
       ]
     },
@@ -7182,6 +7216,31 @@
       "page": "lyrics",
       "states": [
         {
+          "name": "following",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "lyrics_pages"}],
+          "expect_visible": ["第一束模拟晨光", "节拍沿着时间向前", "暂停跟随", "下页"],
+          "single_line": ["上页", "暂停跟随", "下页"],
+          "allow_disabled": ["上页"]
+        },
+        {
+          "name": "reading",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "lyrics_pages"}],
+          "seed": [{"cmd": "tap_text", "text": "下页"}],
+          "expect_visible": ["沿着海岸追赶晚风", "在尾奏里轻轻告别", "回到当前", "上页"],
+          "expect_absent": ["第一束模拟晨光", "暂停跟随"],
+          "single_line": ["上页", "回到当前", "下页"],
+          "allow_disabled": ["下页"]
+        },
+        {
+          "name": "scrollable",
+          "fresh": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "lyrics_scroll"}],
+          "expect_visible": ["当星光沿着海岸洒落在每一扇窗前，远处的汽笛和晚风一起穿过街道", "暂停跟随"],
+          "allow_disabled": ["上页"]
+        },
+        {
           "name": "empty",
           "pre_seed": [
             {
@@ -7228,12 +7287,12 @@
             {
               "cmd": "music",
               "action": "fixture",
-              "name": "catalog_pending"
+              "name": "lyric_loading"
             }
           ],
           "expect_visible": [
             "歌词",
-            "暂无播放"
+            "正在加载歌词…"
           ],
           "single_line": [
             "歌词"

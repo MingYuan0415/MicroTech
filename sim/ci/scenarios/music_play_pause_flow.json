@@ -24,10 +24,11 @@
         "text": "正在播放"
       }
     },
-    {
-      "cmd": "music",
-      "action": "play_pause"
-    },
+    {"cmd": "drag", "x0": 170, "y0": 355, "x1": 170, "y1": 260, "steps": 8},
+    {"cmd": "tree_assert", "contains": {"text": "正在播放"}},
+    {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 108},
+    {"cmd": "step", "times": 2},
+    {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 108},
     {
       "cmd": "step",
       "times": 20
@@ -59,6 +60,26 @@
         "type": "lv_label",
         "text": "正在播放"
       }
-    }
+    },
+    {"cmd": "tap_text", "text": "列表循环"},
+    {"cmd": "tree_assert", "contains": {"text": "单曲循环"}},
+    {"cmd": "tap_text", "text": "单曲循环"},
+    {"cmd": "tree_assert", "contains": {"text": "随机播放"}},
+    {"cmd": "tap_text", "text": "随机播放"},
+    {"cmd": "tree_assert", "contains": {"text": "顺序播放"}},
+    {"cmd": "tap_text", "text": "顺序播放"},
+    {"cmd": "tree_assert", "contains": {"text": "列表循环"}},
+    {"cmd": "tap_text", "text": "停止"},
+    {"cmd": "tap_text", "text": "取消"},
+    {"cmd": "tree_assert", "contains": {"text": "正在播放"}},
+    {"cmd": "tap_text", "text": "停止"},
+    {"cmd": "tap_text", "text": "停止播放"},
+    {"cmd": "tree_assert", "contains": {"text": "暂无播放"}},
+    {"cmd": "tap_text", "text": "每日推荐"},
+    {"cmd": "wait_idle"},
+    {"cmd": "tree_assert", "contains": {"text": "模拟晨间歌单"}},
+    {"cmd": "tap_text", "text": "模拟曲目 02"},
+    {"cmd": "wait_text", "text": "正在播放"},
+    {"cmd": "tree_assert", "contains": {"text": "2 / 5 · 高品质"}}
   ]
 }
