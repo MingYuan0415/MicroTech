@@ -55,10 +55,7 @@ esp_err_t music_service_get_diagnostics(music_service_diagnostics_t *diagnostics
     memset(diagnostics, 0, sizeof(*diagnostics));
     return ESP_OK;
 }
-esp_err_t music_service_reset_persisted_state(void)
-{
-    return ESP_OK;
-}
+
 bool music_service_is_playing(void)
 {
     return false;

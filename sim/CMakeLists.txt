@@ -276,6 +276,7 @@ list(APPEND SIM_LAYER_SOURCES
 if(SIM_MUSIC_BACKEND STREQUAL "real")
     list(APPEND SIM_LAYER_SOURCES
         "${MIDDLEWARE}/music_service/src/music_service.c"
+        "${MIDDLEWARE}/music_service/src/music_persistence.c"
         "${MIDDLEWARE}/music_service/src/music_http.c"
         "${MIDDLEWARE}/music_service/src/music_media.c"
         "${MIDDLEWARE}/music_service/src/music_api.c"

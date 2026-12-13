@@ -988,6 +988,8 @@ static esp_err_t _app_runtime_start_foundations(void)
         result = music_service_reset_persisted_state();
         if (result != ESP_OK)
         {
+            LOG_E("factory reset music credential erase failed: %s",
+                  esp_err_to_name(result));
             return result;
         }
     }

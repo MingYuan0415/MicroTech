@@ -15,6 +15,7 @@
 #include "event_bus.h"
 #include "fs_storage/fs_storage.h"
 #include "imu_service.h"
+#include "music_service.h"
 #include "network_runtime.h"
 #include "nv_storage.h"
 #include "power_service.h"
@@ -43,6 +44,8 @@ typedef enum
     TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE,
     TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE,
     TEST_EVENT_APPS_RESET_PERSISTED_STATE,
+    TEST_EVENT_AUDIO_RESET_PERSISTED_STATE,
+    TEST_EVENT_MUSIC_RESET_PERSISTED_STATE,
     TEST_EVENT_FS_INIT,
     TEST_EVENT_FS_WIPE_DATA,
     TEST_EVENT_EVENT_BUS_INIT,
@@ -1193,7 +1196,13 @@ esp_err_t audio_service_restore_volume(void)
 
 esp_err_t audio_service_reset_persisted_state(void)
 {
-    return ESP_OK;
+    return _test_result(TEST_EVENT_AUDIO_RESET_PERSISTED_STATE);
+}
+
+esp_err_t music_service_reset_persisted_state(void)
+{
+    assert(s_test.factory_reset_marker_durable);
+    return _test_result(TEST_EVENT_MUSIC_RESET_PERSISTED_STATE);
 }
 
 esp_err_t sd_storage_service_register_mount_ops(
@@ -1489,6 +1498,7 @@ static void _test_successful_lifecycle(void)
     const esp_err_t start_result = app_runtime_start();
     assert(start_result == ESP_OK);
     assert(app_runtime_is_running());
+    assert(!_test_event_seen(TEST_EVENT_MUSIC_RESET_PERSISTED_STATE));
     assert(s_test.connectivity_participant);
     assert(s_test.device_link_participant);
     assert(s_test.imu_participant);
@@ -1665,6 +1675,10 @@ static void _test_factory_reset_recovery_order(void)
     assert(_test_event_index(TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE) <
            _test_event_index(TEST_EVENT_APPS_RESET_PERSISTED_STATE));
     assert(_test_event_index(TEST_EVENT_APPS_RESET_PERSISTED_STATE) <
+           _test_event_index(TEST_EVENT_AUDIO_RESET_PERSISTED_STATE));
+    assert(_test_event_index(TEST_EVENT_AUDIO_RESET_PERSISTED_STATE) <
+           _test_event_index(TEST_EVENT_MUSIC_RESET_PERSISTED_STATE));
+    assert(_test_event_index(TEST_EVENT_MUSIC_RESET_PERSISTED_STATE) <
            _test_event_index(TEST_EVENT_FS_INIT));
     assert(_test_event_index(TEST_EVENT_FS_INIT) <
            _test_event_index(TEST_EVENT_FS_WIPE_DATA));
@@ -1691,6 +1705,8 @@ static void _test_factory_reset_recovery_order(void)
         TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE,
         TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE,
         TEST_EVENT_APPS_RESET_PERSISTED_STATE,
+        TEST_EVENT_AUDIO_RESET_PERSISTED_STATE,
+        TEST_EVENT_MUSIC_RESET_PERSISTED_STATE,
         TEST_EVENT_FS_WIPE_DATA,
         TEST_EVENT_BLE_INIT,
         TEST_EVENT_FACTORY_RESET_COMPLETE,
@@ -1708,15 +1724,14 @@ static void _test_factory_reset_recovery_order(void)
         assert(!_test_event_seen(TEST_EVENT_BSP_INIT));
         assert(!_test_event_seen(TEST_EVENT_NETWORK_INIT));
         assert(!_test_event_seen(TEST_EVENT_CONNECTIVITY_INIT));
-        if (fail_closed_boundaries[index] ==
-                TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE ||
-                fail_closed_boundaries[index] ==
-                TEST_EVENT_APP_MANAGER_RESET_PERSISTED_STATE ||
-                fail_closed_boundaries[index] ==
-                TEST_EVENT_APPS_RESET_PERSISTED_STATE ||
-                fail_closed_boundaries[index] == TEST_EVENT_FS_WIPE_DATA)
+        if (s_test.failure_event != TEST_EVENT_BLE_INIT &&
+                s_test.failure_event != TEST_EVENT_FACTORY_RESET_COMPLETE)
         {
             assert(!_test_event_seen(TEST_EVENT_BLE_INIT));
+            if (s_test.failure_event != TEST_EVENT_FS_WIPE_DATA)
+            {
+                assert(!_test_event_seen(TEST_EVENT_FS_INIT));
+            }
         }
         if (fail_closed_boundaries[index] ==
                 TEST_EVENT_FACTORY_RESET_COMPLETE)
@@ -1731,6 +1746,7 @@ static void _test_factory_reset_recovery_order(void)
         s_test.device_link_started_gated = false;
         assert(app_runtime_start() == ESP_OK);
         assert(_test_event_seen(TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE));
+        assert(_test_event_seen(TEST_EVENT_MUSIC_RESET_PERSISTED_STATE));
         assert(_test_event_seen(TEST_EVENT_FACTORY_RESET_COMPLETE));
         assert(_test_event_seen(TEST_EVENT_DEVICE_LINK_RELEASE_GATE));
         assert(!s_test.factory_reset_marker_durable);
