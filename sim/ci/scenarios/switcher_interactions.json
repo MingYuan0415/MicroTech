@@ -32,7 +32,7 @@
         {"cmd": "tree_assert", "params": {"include_layers": true},
          "contains": {"type": "lv_label", "text": "后台运行"}},
         {"cmd": "drag", "x0": 80, "y0": 220, "x1": 0, "y1": 220,
-         "hold_steps": 2, "steps": 6},
+         "hold_steps": 2, "steps": 1},
         {"cmd": "step", "times": 10},
         {"cmd": "wait_idle"},
         {"cmd": "tree_assert", "params": {"include_layers": true},

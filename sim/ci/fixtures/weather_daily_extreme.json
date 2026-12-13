@@ -35,8 +35,8 @@
       },
       {
         "date": "2026-08-06",
-        "temperature_min_c": 21,
-        "temperature_max_c": 31,
+        "temperature_min_c": -10,
+        "temperature_max_c": -4,
         "condition_day_code": "302",
         "condition_night_code": "302",
         "condition_day_text": "雷阵雨伴有冰雹和大风",

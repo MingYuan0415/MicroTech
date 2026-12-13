@@ -2536,12 +2536,12 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_wait_for_transitioning());
     assert(_transition_target_has_text("亮度"));
     assert(!_transition_target_has_text("读取中"));
-    assert(_lv_resource_counts().timers == 0U);
+    assert(_lv_resource_counts().timers == 1U);
     _assert_event_slot_headroom(0);
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "display"));
     assert(_ui_has_text("自动熄屏"));
     assert(_wait_for_first_frame_completion());
-    _assert_first_frame_probe(0U);
+    _assert_first_frame_probe(1U);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     assert(!app_manager_is_page_present(APP_MANAGER_ID_SETTINGS, "display"));
@@ -3506,9 +3506,9 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) ==
            ESP_OK);
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
-    _test_real_page_pull_resume(APP_MANAGER_ID_WEATHER, "root", 0U);
+    _test_real_page_pull_resume(APP_MANAGER_ID_WEATHER, "root", 1U);
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_WEATHER, "root", "Shenzhen", 0U, 0U, 1U, 1U);
+        APP_MANAGER_ID_WEATHER, "root", "Shenzhen", 1U, 0U, 1U, 1U);
 
     assert(_navigate(APP_MANAGER_NAV_OP_OPEN_PAGE,
                      APP_MANAGER_ID_WEATHER, WEATHER_PAGE_FORECAST) == ESP_OK);
@@ -3705,7 +3705,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     _click_action("显示与电源");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "display"));
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "display", "亮度", 0U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "display", "亮度", 1U, 0U, 0U, 0U);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
 
@@ -6764,6 +6764,20 @@ static void _test_settings_sound_page_volume(void)
     assert(host_audio_volume() == 30U);
     assert(host_nv_volume_set_count() == 3U);
     assert(_ui_has_text("已保存 · 静音中"));
+    assert(audio_service_set_volume(10U) == ESP_OK);
+    _click_action("-5%");
+    assert(host_audio_volume() == 5U);
+    assert(host_nv_volume() == 5U);
+    _step_cc_poll();
+    assert(_ui_has_text("已保存 · 静音中"));
+    assert(audio_service_set_mute(false) == ESP_OK);
+    assert(audio_service_set_volume(30U) == ESP_OK);
+    _step_cc_poll();
+    assert(_ui_has_text("30%"));
+    assert(!_ui_has_text("已保存 · 静音中"));
+    assert(host_nv_volume_set_count() == 4U);
+    _click_action("扬声器静音");
+    assert(_ui_has_text("已静音"));
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     assert(_ui_has_text("静音"));

@@ -4,7 +4,7 @@
     {
       "cmd": "music",
       "action": "fixture",
-      "name": "catalog_playing"
+      "name": "catalog_starting"
     },
     {
       "cmd": "navigate",
@@ -14,6 +14,11 @@
       "cmd": "step",
       "times": 40
     },
+    {"cmd": "tree_assert", "contains": {"text": "缓冲中"}},
+    {"cmd": "tree_assert", "contains": {"text": "正在加载歌曲"}},
+    {"cmd": "tree_assert", "absent": {"text": "暂无播放"}},
+    {"cmd": "music", "action": "fixture", "name": "catalog_playing"},
+    {"cmd": "step", "times": 12},
     {
       "cmd": "wait_idle"
     },

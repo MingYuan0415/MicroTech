@@ -562,6 +562,12 @@ static esp_err_t _prepare_fixture(const char *name,
                                 SIM_MUSIC_CATALOG_COUNT,
                                 SIM_MUSIC_CATALOG_COUNT, 42000U, fixture);
     }
+    if (strcmp(name, "catalog_starting") == 0)
+    {
+        _init_fixture_base(fixture, name, MUSIC_SERVICE_STATE_READY, MUSIC_SERVICE_FAILURE_NONE);
+        fixture->player.state = MUSIC_PLAYBACK_BUFFERING;
+        return ESP_OK;
+    }
     if (strcmp(name, "catalog_buffering") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NONE,

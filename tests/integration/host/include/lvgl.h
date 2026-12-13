@@ -263,6 +263,7 @@ typedef int lv_align_t;
 #define LV_DIR_VER                    (LV_DIR_TOP | LV_DIR_BOTTOM)
 #define LV_DIR_ALL                    (LV_DIR_HOR | LV_DIR_VER)
 #define LV_EVENT_ALL                  0
+#define LV_EVENT_PREPROCESS           0x8000
 #define LV_EVENT_CLICKED              1
 #define LV_EVENT_VALUE_CHANGED        2
 #define LV_EVENT_RELEASED             3

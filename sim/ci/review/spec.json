@@ -3540,7 +3540,27 @@
           "allow_disabled": []
         },
         {
+          "name": "cold_day",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_extreme.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly_extreme.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily_extreme.json", "refresh": false},
+            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
+            {"cmd": "set_wifi", "state": "connected"},
+            {"cmd": "sleep_ms", "ms": 9000},
+            {"cmd": "step", "times": 80},
+            {"cmd": "tap_text", "text": "7 天"},
+            {"cmd": "step", "times": 20},
+            {"cmd": "tree_assert", "contains": {"type": "lv_bar", "value": -40}}
+          ],
+          "expect_visible": ["-10°", "-4°"]
+        },
+        {
           "name": "daily",
+          "fresh": true,
           "seed": [
             {
               "cmd": "set_time",
@@ -6700,6 +6720,14 @@
           "allow_disabled_types": [
             "lv_button"
           ]
+        },
+        {
+          "name": "starting",
+          "animated": true,
+          "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_starting"}],
+          "expect_visible": ["缓冲中", "正在加载歌曲", "停止"],
+          "expect_absent": ["暂无播放", "听点什么？", "未知歌手"],
+          "allow_disabled_types": ["lv_button"]
         },
         {
           "name": "buffering",
