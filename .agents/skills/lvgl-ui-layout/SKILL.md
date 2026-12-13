@@ -11,11 +11,11 @@ fixing visible symptoms with additional coordinates.
 
 ## Establish the Current Contract
 
-1. Read `AGENTS.md`, the locked LVGL version, project theme/fonts,
-   target display dimensions, parent page helper, and relevant host fakes.
-2. Inspect the complete object tree and all style padding, border, gap, width,
-   height, flex/grid, scroll, and event flags that affect it. Do not reason from
-   a cropped source fragment.
+1. Check the locked LVGL version, target geometry and relevant theme, fonts,
+   page helpers and host fakes.
+2. Trace the affected widgets and their dependencies, including ancestors and
+   siblings that influence sizing, spacing, Flex/Grid, scrolling or input.
+   Inspect the full object tree if the impact is unclear.
 3. Read [references/lvgl9-layout-patterns.md](references/lvgl9-layout-patterns.md)
    when budgeting a page against the viewport, selecting a label policy,
    or changing event and scroll propagation.

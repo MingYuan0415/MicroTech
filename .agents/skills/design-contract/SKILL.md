@@ -34,14 +34,12 @@ values or pixel values from the current theme into a page or another skill.
 
 ## Workflow
 
-1. **Resolve a context.** Run:
+1. **Resolve a context.** Reuse a verified context only when the selection mode,
+   all inputs (including profile and target versions) and the reviewed artifact
+   are unchanged. Otherwise select again. `select` already calls `resolve`;
+   use `resolve` alone to inspect a specific pair outside a selection workflow.
 
-   ```bash
-   python3 .agents/skills/design-contract/scripts/design_profile.py resolve \
-       --profile <profile-id> --target <target-id> --output <context.json>
-   ```
-
-   For a proposed design without a chosen pair, run `select --mode design`. This mode
+   For a proposed design, run `select --mode design`. This mode
    uses the explicit argument first, then the environment variable, then
    `neutral` + `generic_constrained`. For a rendered UI review, use
    `select --mode current --build-context <build-context.json>` with the

@@ -22,14 +22,15 @@ Load only the document that matches the task; do not preload unrelated topic doc
 | Write or review C/C++ | [`doc/code-style.md`](doc/code-style.md) |
 | Write or review documentation, a skill, or a module README | [`doc/documentation-standard.md`](doc/documentation-standard.md) |
 | Change Kconfig, runtime policy, dependency pins, or board/product contracts | [`doc/configuration-governance.md`](doc/configuration-governance.md) |
-| Work on a layer or component | the owning `layers/<layer>/README.md` and its component READMEs |
+| Work on a layer or component | the owning `layers/<layer>/README.md` and only the affected components' READMEs |
 | Work on the simulator, Agent Bridge, or page review | [`sim/README.md`](sim/README.md) |
 | Choose or change design profiles, targets, or visual language | [`doc/design/README.md`](doc/design/README.md), [`doc/color-language.md`](doc/color-language.md) |
 | Change audio session or recording ownership | [`doc/audio-session-lease.md`](doc/audio-session-lease.md) |
 
 ## Default Working Mode
 
-- Change only code directly related to the task; analysis tasks are read-only; do not change code outside the plan, but report the problems you find. Conclusions come from code, tests, or documentation — never from guesses.
+- Analysis tasks are read-only. For implementation, proceed within the authorized scope, following any explicit plan and approval requirements. If blocked, continue independent work and report the blocker.
+- Report unrelated findings without fixing them. Base conclusions on code, tests, or documentation.
 - Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md).
 - A change that affects the firmware build must pass the firmware build gate in [`doc/verification.md`](doc/verification.md) for each affected target/product. A build already passed on the unchanged working tree satisfies the commit gate; do not rebuild it at commit time.
 - **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The firmware and simulator build gates in [`doc/verification.md`](doc/verification.md) are the only exceptions because they enforce the required build contracts.
@@ -53,11 +54,11 @@ Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer 
 
 ## Skills
 
-Load `.agents/skills/` on demand; do not preload everything:
+Load only the skills in `.agents/skills/` that apply to the task. A handoff identifies who owns a concern; it does not automatically require loading another skill. Within safety and permission boundaries, the user's explicit task instructions take precedence over general skill guidance.
 
 | Scenario | Skill |
 | --- | --- |
-| App/Page lifecycle, routing, navigation, arguments | `app-development` |
+| App registration, App/Page lifecycle, navigation, routes, arguments, subscriptions, workers, optional entry points | `app-development` |
 | LVGL layout, text wrapping, clipping, touch/scroll propagation | `lvgl-ui-layout` |
 | Adversarial simulator review before a UI change is done | `ui-review` |
 | Design profiles, target capabilities, style switching | `design-contract` |

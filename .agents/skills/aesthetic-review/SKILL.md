@@ -1,6 +1,6 @@
 ---
 name: aesthetic-review
-description: Review visible MicroTech UI for visual quality in any style profile and target profile. Use when a page needs design critique, visual QA, anti-slop review, hierarchy/typography/colour assessment, or a profile-relative review after a UI change.
+description: Review MicroTech UI against the selected style and target profiles when asked for a visual critique or when assessing a new page or changes to composition, hierarchy, typography, colour or visual identity. Logic or copy edits alone do not trigger this review.
 ---
 
 # MicroTech Aesthetic Review

@@ -222,7 +222,8 @@ QQ 二维码 → 已扫码 → 登录成功 → 侧边栏，全程不需要手�
 - `LV_FREETYPE_USE_LVGL_PORT=1` 时须像 `espressif__esp_lvgl_adapter`
   （见其 `CMakeLists.txt`）一样从 freetype 库剔除 `ftsystem.c` 并编入 LVGL 的
   `lv_ftsystem.c`，否则 `FT_New_Face` 走宿主 `fopen("F:font.ttf")` 失败。
-- `lv_init()`（9.5）内部已调用 `lv_freetype_init`，shim 不得重复 init。
+- [lv_conf.h](lv_conf.h) 启用了 `LV_USE_FREETYPE`，因此 `lv_init()` 内部会调用
+  `lv_freetype_init()`，shim 不得重复初始化 FreeType。
 - LVGL worker 必须经 sim 的 `xTaskCreatePinnedToCore("lvgl", ...)` 创建：
   mailbox 用 `xTaskGetCurrentTaskHandle()` 捕获 worker 身份。
 

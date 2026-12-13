@@ -43,8 +43,12 @@ two.
        --plan <motion-plan.json> --context <context.json> --check
    ```
 
-7. Implement only the approved plan; verify with `ui-review`. State whether the
-   evidence is simulator-only or hardware-measured.
+7. Once the budget check passes, implement routine, reversible changes within
+   the authorized scope without separate plan approval. For `rich` or other
+   high-cost motion, get explicit user approval for the specific plan unless
+   already granted.
+8. Verify with `ui-review`. State whether the evidence is simulator-only or
+   hardware-measured.
 
 ## Embedded Rules
 

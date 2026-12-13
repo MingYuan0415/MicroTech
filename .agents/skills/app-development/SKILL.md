@@ -1,6 +1,6 @@
 ---
 name: app-development
-description: Create, modify, or review MicroTech Apps and Pages in layers/apps. Use for lifecycle ownership, static routes, typed arguments, subscriptions, workers and optional App entry points.
+description: Use when implementing or reviewing MicroTech App registration, App/Page lifecycle, navigation, static routes, typed arguments, subscriptions, workers or optional App entry points in layers/apps. Skip copy-only edits.
 ---
 
 # Develop an App or Page

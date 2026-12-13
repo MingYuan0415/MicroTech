@@ -305,11 +305,11 @@ astyle --options=none --project=none --style=allman --indent=spaces=4 --indent-p
 Read-only check (no file changes, for CI or review): append
 `--dry-run --error-on-changes`.
 
-[MUST] Distribution packages usually lag (Debian/Arch still ship 3.6.12), so build
-3.6.19 from upstream and install it:
-`cmake -S astyle-3.6.19 -B build -G Ninja && ninja`, producing
-`build/AStyle/astyle`. Versions 3.6.15–3.6.18 are not acceptable substitutes; they
-regress continuation-line indentation inside `extern "C"` blocks.
+Use the installed AStyle if `astyle --version` reports 3.6.19. If unavailable,
+build and install that version from upstream:
+`cmake -S astyle-3.6.19 -B build -G Ninja && cmake --build build`, producing
+`build/AStyle/astyle`. Versions 3.6.15–3.6.18 regress continuation-line
+indentation inside `extern "C"` blocks.
 
 [MUST] Exclude build-generated files (such as `main/mmap_generate_*.h`) and
 third-party code: ESP-IDF, `managed_components/`, `layers/bsp/XPowersLib/`,

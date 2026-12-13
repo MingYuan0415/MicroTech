@@ -1,7 +1,7 @@
 # Nielsen's Ten Heuristics
 
-Score each applicable heuristic 0–4. A score of 4 means genuinely excellent,
-not “no complaint”. State the current score, the worst issues and the fixes.
+For scored reviews, rate each applicable heuristic 0–4. A score of 4 means
+genuinely excellent, not “no complaint”. State the score, worst issues and fixes.
 The total is the sum of applicable scores normalised to 40:
 `sum(scores) / (4 * applicable_count) * 40`.
 
@@ -20,7 +20,7 @@ The total is the sum of applicable scores normalised to 40:
 
 ## Applicability
 
-- On simple utility screens, heuristics 7 and 10 may be `n/a`; report
+- On simple utility screens, heuristics 7 and 10 may be `n/a`. When scoring, report
   `score / (4 * applicable_count)` and the normalised `/40` value, and state
   the number of `n/a` heuristics rather than printing a false raw `/40`.
 - On a keypad-only target, replace hover/focus assumptions with keypad focus
@@ -36,7 +36,7 @@ The total is the sum of applicable scores normalised to 40:
 | 12–23 | A catastrophic issue or many failures |
 | ≤11 | Core tasks blocked |
 
-## Report Format
+## Scored Review Format
 
 | # | Heuristic | Score | Key Issue |
 | --- | --- | --- | --- |
@@ -44,5 +44,5 @@ The total is the sum of applicable scores normalised to 40:
 | ... | ... | ... | ... |
 | **Total** | | **??/40** | |
 
-Follow with 2–3 strengths, 3–5 priority issues, persona red flags, and the
-questions that remain unanswered.
+Report strengths, priority issues and risks to specific user groups supported
+by the evidence. Flag questions the evidence leaves unanswered.

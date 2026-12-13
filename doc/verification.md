@@ -106,7 +106,7 @@ are documented in [`doc/agent-workflow.md`](agent-workflow.md).
 
 A successful gate run is valid for the working tree it checked; a commit does not change build inputs, so do not repeat a gate at commit time when its inputs are unchanged. Re-run it only after a later build-affecting input change. For a flaky fix, one serial and one parallel run are enough.
 
-When a gate fails, read the summary first, then `python3 tools/agent/mt.py log --last --grep 'error:|FAILED'`; do not rerun only to see output. A `[LOOP]` line means the same command and suite produced the same normalized failure before: read the referenced prior log before retrying, and use `python3 tools/agent/mt.py stats --failures --since YYYY-MM-DD` to review recurring failures.
+When a gate fails, start with the summary. If it is insufficient, inspect the relevant log (for example, `python3 tools/agent/mt.py log --last --grep 'error:|FAILED'`) rather than rerunning just to see output. For `[LOOP]`, read the referenced prior log before retrying. Use `python3 tools/agent/mt.py stats --failures --since YYYY-MM-DD` when investigating recurring failures.
 
 ## Device Faults
 

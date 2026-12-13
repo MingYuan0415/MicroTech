@@ -136,12 +136,11 @@ python3 tests/run_python_tests.py contracts
 
 ## Development constraints
 
-Read [AGENTS.md](AGENTS.md) and the [coding style](doc/code-style.md) before
-contributing; the ownership rules for Kconfig, runtime policy, board facts, and
-protocol constants are in
-[`doc/configuration-governance.md`](doc/configuration-governance.md). Do not work
-around a problem in this project by modifying ESP-IDF, `managed_components/`, or
-the BSP third-party libraries.
+Use [AGENTS.md](AGENTS.md) to find the guidance for your task. For C/C++ changes
+and reviews, follow the [coding style](doc/code-style.md). For Kconfig, runtime
+policy, board facts and protocol constants, see the
+[ownership rules](doc/configuration-governance.md). Do not work around a project
+issue by modifying ESP-IDF, `managed_components/`, or the BSP third-party libraries.
 
 ## Disclaimer
 

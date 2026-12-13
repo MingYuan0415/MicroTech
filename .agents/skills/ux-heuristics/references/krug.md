@@ -21,11 +21,10 @@ self-evident. If a label needs an explanation, simplify the label.
 They pick the first plausible option. The primary path must be the obvious one,
 and the alternatives must not look equally primary.
 
-## Get Rid of Half the Words
+## Remove Unnecessary Copy
 
-Remove welcome copy, filler, repeated labels and instructions nobody reads.
-Then remove half of what remains. Brevity must not remove safety or legal
-information.
+Remove filler and repetition when doing so makes the next action clearer.
+Preserve the meaning, recovery steps, safety warnings and legal information.
 
 ## The Trunk Test
 

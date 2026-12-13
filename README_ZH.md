@@ -82,7 +82,7 @@ python3 tests/run_python_tests.py contracts
 
 ## 开发约束
 
-贡献前阅读 [AGENTS.md](AGENTS.md) 与[代码风格](doc/code-style.md)；Kconfig、运行时策略、板级事实与协议常量的归属规则见 [`doc/configuration-governance.md`](doc/configuration-governance.md)。不得通过修改 ESP-IDF、`managed_components/` 或 BSP 第三方库来规避工程自身问题。
+按 [AGENTS.md](AGENTS.md) 查阅与任务相关的规范。修改或审查 C/C++ 代码时遵循[代码风格](doc/code-style.md)。涉及 Kconfig、运行时策略、板级事实或协议常量时，参阅[归属规则](doc/configuration-governance.md)。不得通过修改 ESP-IDF、`managed_components/` 或 BSP 第三方库来规避工程自身问题。
 
 ## 声明
 

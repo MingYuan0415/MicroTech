@@ -2,7 +2,7 @@
 
 ## Start From the Product
 
-Before choosing a look, write a one-page inventory:
+Identify the product facts that inform the visual direction:
 
 - what the page is for and what the person does next;
 - the objects and data the page shows, with real units and magnitudes;
@@ -10,14 +10,13 @@ Before choosing a look, write a one-page inventory:
 - what the person already knows from the previous screen;
 - what the target profile can afford.
 
-A direction that could belong to any settings page is not a direction. Pick one
-thing from the inventory that only this product has, and make it the page's
-organising idea. It can be a data relationship, a physical object, a workflow,
-a place, a sound, or a way of showing progress.
+Pick one detail specific to this product and make it the page's organising
+idea. It can be a data relationship, a physical object, a workflow, a place,
+a sound, or a way of showing progress.
 
 ## Direction Statement
 
-Write exactly one sentence before choosing tokens:
+Describe the visual direction clearly. For example:
 
 > On this page, **[something from the product]** becomes **[the composition or
 > interaction device]**.

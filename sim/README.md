@@ -293,8 +293,8 @@ correctness for the device path remains a hardware check.
   freetype library and LVGL's `lv_ftsystem.c` compiled in, exactly as
   `espressif__esp_lvgl_adapter` does in its `CMakeLists.txt`; otherwise
   `FT_New_Face` goes through the host `fopen("F:font.ttf")` and fails.
-- `lv_init()` (9.5) already calls `lv_freetype_init` internally; the shim must
-  not init it again.
+- With `LV_USE_FREETYPE` enabled in [lv_conf.h](lv_conf.h), `lv_init()` calls
+  `lv_freetype_init()` internally. The shim must not initialize FreeType again.
 - The LVGL worker must be created through sim's
   `xTaskCreatePinnedToCore("lvgl", ...)`: the mailbox captures the worker
   identity with `xTaskGetCurrentTaskHandle()`.
