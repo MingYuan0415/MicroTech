@@ -23,6 +23,7 @@ typedef struct host_static_queue
     size_t head;
     size_t tail;
     size_t count;
+    bool receive_paused;
     bool initialized;
 } StaticQueue_t;
 

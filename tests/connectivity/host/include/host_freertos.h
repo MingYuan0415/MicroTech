@@ -31,8 +31,6 @@ bool host_freertos_wait_binary_give_blocked(uint32_t timeout_ms);
 void host_freertos_release_binary_give(void);
 /** @brief Pause or resume queue receive. */
 void host_freertos_pause_queue_receive(bool pause);
-/** @brief Wait until queue receive pause is observed. */
-bool host_freertos_wait_queue_receive_paused(uint32_t timeout_ms);
 /** @brief Defer or resume queue delivery. */
 void host_freertos_defer_queue_delivery(bool defer);
 /** @brief Wait until queue delivery defer is observed. */

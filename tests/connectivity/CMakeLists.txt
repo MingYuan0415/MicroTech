@@ -25,6 +25,7 @@ add_executable(test_connectivity_pipeline
     host/nv_storage_fake.c
     host/wifi_service_port_fake.c
     "${CONNECTIVITY_MANAGER}/src/connectivity_manager.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c"
     "${WIFI_SERVICE}/src/wifi_service.c"
     "${WIFI_SERVICE}/src/wifi_service_credentials.c"
     "${WIFI_SERVICE}/src/wifi_service_worker.c"
@@ -64,7 +65,6 @@ target_compile_options(test_connectivity_pipeline PRIVATE
     -Werror
     -Wpedantic
     -Wno-variadic-macros
-    -Wno-unused-function
     -UNDEBUG
 )
 target_link_libraries(test_connectivity_pipeline PRIVATE Threads::Threads)
@@ -77,6 +77,7 @@ add_executable(test_wifi_cycle
     host/nv_storage_fake.c
     host/wifi_service_port_fake.c
     "${CONNECTIVITY_MANAGER}/src/connectivity_manager.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c"
     "${WIFI_SERVICE}/src/wifi_service.c"
     "${WIFI_SERVICE}/src/wifi_service_credentials.c"
     "${WIFI_SERVICE}/src/wifi_service_worker.c"

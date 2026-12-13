@@ -22,8 +22,6 @@ static pthread_cond_t s_control_changed = PTHREAD_COND_INITIALIZER;
 #define HOST_MAX_TASKS 16U
 static QueueHandle_t s_queues[HOST_MAX_QUEUES];
 static TaskHandle_t s_tasks[HOST_MAX_TASKS];
-static bool s_queue_receive_paused;
-static bool s_queue_receive_waiting;
 static bool s_queue_delivery_deferred;
 static bool s_queue_delivery_deferred_observed;
 static unsigned s_semaphore_creates_before_failure = UINT_MAX;
@@ -327,6 +325,7 @@ QueueHandle_t xQueueCreateStatic(UBaseType_t length, UBaseType_t item_size,
     queue_storage->head = 0;
     queue_storage->tail = 0;
     queue_storage->count = 0;
+    queue_storage->receive_paused = false;
     queue_storage->initialized = true;
     memset(buffer, 0, (size_t)length * item_size);
 
@@ -400,19 +399,6 @@ BaseType_t xQueueSend(QueueHandle_t queue, const void *item,
     return pdTRUE;
 }
 
-static void _host_wait_queue_unpaused(void)
-{
-    (void)pthread_mutex_lock(&s_control_lock);
-    while (s_queue_receive_paused)
-    {
-        s_queue_receive_waiting = true;
-        (void)pthread_cond_broadcast(&s_control_changed);
-        (void)pthread_cond_wait(&s_control_changed, &s_control_lock);
-    }
-    s_queue_receive_waiting = false;
-    (void)pthread_mutex_unlock(&s_control_lock);
-}
-
 BaseType_t xQueueReceive(QueueHandle_t queue, void *item,
                          TickType_t timeout_ticks)
 {
@@ -420,7 +406,6 @@ BaseType_t xQueueReceive(QueueHandle_t queue, void *item,
     {
         return pdFALSE;
     }
-    _host_wait_queue_unpaused();
     (void)pthread_mutex_lock(&s_control_lock);
     bool delivery_deferred = s_queue_delivery_deferred;
     if (delivery_deferred)
@@ -447,16 +432,17 @@ BaseType_t xQueueReceive(QueueHandle_t queue, void *item,
         deadline = _host_deadline_after_ticks(timeout_ticks);
     }
     int wait_result = 0;
-    while (queue->count == 0 && wait_result != ETIMEDOUT &&
-            atomic_load(&s_virtual_ticks) == initial_virtual_ticks)
+    while (queue->receive_paused ||
+            (queue->count == 0 && wait_result != ETIMEDOUT &&
+             atomic_load(&s_virtual_ticks) == initial_virtual_ticks))
     {
-        if (timeout_ticks == 0)
-        {
-            wait_result = ETIMEDOUT;
-        }
-        else if (timeout_ticks == portMAX_DELAY)
+        if (queue->receive_paused || timeout_ticks == portMAX_DELAY)
         {
             wait_result = pthread_cond_wait(&queue->changed, &queue->lock);
+        }
+        else if (timeout_ticks == 0)
+        {
+            wait_result = ETIMEDOUT;
         }
         else
         {
@@ -838,7 +824,6 @@ void host_freertos_reset_controls(void)
     s_fail_queue_creates = 0;
     s_fail_task_creates = 0;
     s_fail_queue_sends = 0;
-    s_queue_receive_waiting = false;
     s_queue_delivery_deferred = false;
     s_queue_delivery_deferred_observed = false;
     s_block_next_binary_give = false;
@@ -911,11 +896,6 @@ void host_freertos_pause_queue_receive(bool pause)
 {
     QueueHandle_t queues[HOST_MAX_QUEUES];
     (void)pthread_mutex_lock(&s_control_lock);
-    s_queue_receive_paused = pause;
-    if (!pause)
-    {
-        (void)pthread_cond_broadcast(&s_control_changed);
-    }
     memcpy(queues, s_queues, sizeof(queues));
     (void)pthread_mutex_unlock(&s_control_lock);
     for (size_t index = 0; index < HOST_MAX_QUEUES; ++index)
@@ -924,25 +904,11 @@ void host_freertos_pause_queue_receive(bool pause)
         if (queue != NULL && queue->initialized)
         {
             (void)pthread_mutex_lock(&queue->lock);
+            queue->receive_paused = pause;
             (void)pthread_cond_broadcast(&queue->changed);
             (void)pthread_mutex_unlock(&queue->lock);
         }
     }
-}
-
-bool host_freertos_wait_queue_receive_paused(uint32_t timeout_ms)
-{
-    const struct timespec deadline = _host_deadline_after_ms(timeout_ms);
-    (void)pthread_mutex_lock(&s_control_lock);
-    int wait_result = 0;
-    while (!s_queue_receive_waiting && wait_result != ETIMEDOUT)
-    {
-        wait_result = pthread_cond_timedwait(&s_control_changed,
-                                             &s_control_lock, &deadline);
-    }
-    bool waiting = s_queue_receive_waiting;
-    (void)pthread_mutex_unlock(&s_control_lock);
-    return waiting;
 }
 
 void host_freertos_defer_queue_delivery(bool defer)

@@ -241,6 +241,7 @@ set(SIM_LAYER_SOURCES
     "${MT_ROOT}/managed_components/espressif__cjson/cJSON/cJSON.c"
     "${MIDDLEWARE}/factory_reset_service/src/factory_reset_service.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_manager.c"
+    "${MIDDLEWARE}/connectivity_manager/src/connectivity_profile_store.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_credentials.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_worker.c"
@@ -276,6 +277,7 @@ list(APPEND SIM_LAYER_SOURCES
 if(SIM_MUSIC_BACKEND STREQUAL "real")
     list(APPEND SIM_LAYER_SOURCES
         "${MIDDLEWARE}/music_service/src/music_service.c"
+        "${MIDDLEWARE}/music_service/src/music_queue_view.c"
         "${MIDDLEWARE}/music_service/src/music_persistence.c"
         "${MIDDLEWARE}/music_service/src/music_http.c"
         "${MIDDLEWARE}/music_service/src/music_media.c"

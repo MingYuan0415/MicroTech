@@ -11,6 +11,15 @@ limits, scan target matching, association and DHCP timeouts, stale epochs,
 suspend/resume, credential zeroing, control timeout recovery, UI callback
 identity, and manager lifecycle cleanup.
 
+The queue tests pause consumers under each host queue lock, fill the manager
+and Wi-Fi queues, and check the first rejected submission. Blocking UI dispatch
+also exercises deferred scan results and the deinit barrier. Each accepted
+scan receives one terminal after dispatch resumes.
+
+After an inactive profile is removed, the tests drop the active link both
+during a foreground scan and while idle. Each recovery uses one new scan,
+retains the selected profile and leaves the previous operation complete.
+
 It also covers the power-only switch: no-profile `power_on` arms the configured
 idle window, a foreground scan refreshes it, the worker turns the radio off by
 itself and reports `radio_idle_timeout`, suspend/resume restarts the window

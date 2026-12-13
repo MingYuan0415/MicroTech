@@ -201,18 +201,27 @@ static bool _submit_got_ip(uint32_t address)
     return wifi_service_port_submit_event(&event) == ESP_OK;
 }
 
-static bool _complete_connection(void)
+static bool _wait_connect_calls(unsigned expected)
 {
     for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
     {
         wifi_service_status_snapshot_t radio;
-        if (wifi_service_get_status(&radio) == ESP_OK &&
-                radio.state == WIFI_SERVICE_STATE_CONNECTING)
+        connectivity_manager_status_snapshot_t status;
+        if (host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == expected &&
+                wifi_service_get_status(&radio) == ESP_OK &&
+                radio.state == WIFI_SERVICE_STATE_CONNECTING &&
+                connectivity_manager_get_status(&status) == ESP_OK &&
+                status.state == CONNECTIVITY_MANAGER_STATE_CONNECTING)
         {
-            break;
+            return true;
         }
         _sleep_one_ms();
     }
+    return false;
+}
+
+static bool _complete_connection(void)
+{
     const wifi_service_port_event_t connected =
     {
         .type = WIFI_SERVICE_PORT_EVENT_STA_CONNECTED,
@@ -226,12 +235,6 @@ static bool _complete_connection(void)
         return false;
     }
     return _wait_manager_state(CONNECTIVITY_MANAGER_STATE_IP_READY, NULL);
-}
-
-static bool _wait_connect_calls(unsigned expected)
-{
-    return host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT, expected,
-                                     TEST_TIMEOUT_MS);
 }
 
 static bool _test_cycle_matches_only_present_profile(void)

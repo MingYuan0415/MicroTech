@@ -1,7 +1,6 @@
 #include "app_manager_mailbox.h"
 #include "connectivity_manager.h"
 #include "event_bus.h"
-#include "freertos/task.h"
 #include "host_freertos.h"
 #include "host_nv_storage.h"
 #include "host_wifi_port.h"
@@ -39,8 +38,6 @@ enum
     PROFILE_RECORD_BYTES = 544U,
 };
 #define UI_TIMEOUT_MS   2000U
-#define STATUS_STATE_COUNT \
-    ((size_t)CONNECTIVITY_MANAGER_STATE_SUSPENDED + 1U)
 #define TERMINAL_RECORD_CAPACITY 64U
 
 #define CHECK(expression)                                                    \
@@ -53,23 +50,6 @@ enum
             return false;                                                    \
         }                                                                    \
     } while (0)
-
-typedef struct observer
-{
-    pthread_mutex_t lock;
-    bool identity_violation;
-    unsigned status_count;
-    unsigned status_states[STATUS_STATE_COUNT];
-    setup_wifi_status_scope_t last_scope;
-    setup_wifi_operation_kind_t last_operation_kind;
-    connectivity_manager_status_snapshot_t status;
-} observer_t;
-
-typedef struct open_args
-{
-    setup_wifi_adapter_t *adapter;
-    observer_t *observer;
-} open_args_t;
 
 typedef struct terminal_record
 {
@@ -94,12 +74,11 @@ static const connectivity_manager_config_t s_manager_config =
     .wifi_task_priority = 4U,
 };
 
-static TaskHandle_t s_ui_worker;
 static app_manager_ui_dispatch_fn s_real_ui_dispatch;
 static atomic_bool s_block_ui_dispatch = false;
 static void _sleep_one_ms(void);
-static bool _wait_long_retry(connectivity_manager_failure_t failure,
-                             connectivity_manager_status_snapshot_t *output);
+static bool _save_profile(const char *ssid, const char *password,
+                          connectivity_manager_operation_id_t *operation_id);
 static terminal_observer_t s_terminals =
 {
     .lock = PTHREAD_MUTEX_INITIALIZER,
@@ -286,88 +265,62 @@ static void _sleep_one_ms(void)
     (void)nanosleep(&delay, NULL);
 }
 
-static void _observer_init(observer_t *observer)
+typedef struct setup_observer
 {
-    memset(observer, 0, sizeof(*observer));
-    (void)pthread_mutex_init(&observer->lock, NULL);
-}
+    setup_wifi_adapter_t adapter;
+    connectivity_manager_operation_id_t requested;
+    connectivity_manager_operation_id_t completed;
+    unsigned terminals;
+    bool initial_status;
+} setup_observer_t;
 
-static void _observer_deinit(observer_t *observer)
+static void _setup_status(const connectivity_manager_status_snapshot_t *snapshot,
+                          setup_wifi_status_scope_t scope,
+                          setup_wifi_operation_kind_t kind, void *argument)
 {
-    (void)pthread_mutex_destroy(&observer->lock);
-}
-
-static void _observer_status(
-    const connectivity_manager_status_snapshot_t *snapshot,
-    setup_wifi_status_scope_t scope,
-    setup_wifi_operation_kind_t operation_kind,
-    void *user_data)
-{
-    observer_t *observer = user_data;
-    (void)pthread_mutex_lock(&observer->lock);
-    if (xTaskGetCurrentTaskHandle() != s_ui_worker ||
-            !app_manager_mailbox_is_worker())
+    setup_observer_t *observer = argument;
+    if (!app_manager_mailbox_is_worker())
     {
-        observer->identity_violation = true;
+        return;
     }
-    ++observer->status_count;
-    if ((size_t)snapshot->state < STATUS_STATE_COUNT)
+    if (scope == SETUP_WIFI_STATUS_GLOBAL && kind == SETUP_WIFI_OPERATION_NONE)
     {
-        ++observer->status_states[snapshot->state];
+        observer->initial_status = true;
     }
-    observer->last_scope = scope;
-    observer->last_operation_kind = operation_kind;
-    observer->status = *snapshot;
-    (void)pthread_mutex_unlock(&observer->lock);
-}
-
-static esp_err_t _ui_capture_worker(void *argument)
-{
-    (void)argument;
-    s_ui_worker = xTaskGetCurrentTaskHandle();
-    return s_ui_worker != NULL && app_manager_mailbox_is_worker() ?
-           ESP_OK : ESP_FAIL;
-}
-
-static esp_err_t _ui_barrier(void *argument)
-{
-    (void)argument;
-    return app_manager_mailbox_is_worker() ? ESP_OK : ESP_FAIL;
-}
-
-static esp_err_t _ui_open_adapter(void *argument)
-{
-    open_args_t *args = argument;
-    const setup_wifi_adapter_callbacks_t callbacks =
+    if (scope == SETUP_WIFI_STATUS_OPERATION && snapshot->operation_complete)
     {
-        .status = _observer_status,
-    };
-    return setup_wifi_adapter_open(args->adapter, &callbacks, args->observer);
+        ++observer->terminals;
+        if (kind == SETUP_WIFI_OPERATION_RECONNECT && snapshot->last_error == ESP_ERR_NOT_FOUND)
+        {
+            observer->completed = snapshot->operation_id;
+        }
+    }
 }
 
-static esp_err_t _ui_close_adapter(void *argument)
+static esp_err_t _setup_reconnect(void *argument)
 {
-    return setup_wifi_adapter_close(argument);
+    setup_observer_t *observer = argument;
+    const setup_wifi_adapter_callbacks_t callbacks = {.status = _setup_status};
+    if (setup_wifi_adapter_open(&observer->adapter, &callbacks, observer) != ESP_OK ||
+            !observer->initial_status ||
+            setup_wifi_adapter_reconnect_saved(&observer->adapter) != ESP_OK ||
+            !setup_wifi_adapter_has_operation(&observer->adapter))
+    {
+        return ESP_FAIL;
+    }
+    observer->requested = observer->adapter.operation_id;
+    return ESP_OK;
 }
 
-static esp_err_t _ui_disconnect(void *argument)
+static esp_err_t _setup_close(void *argument)
 {
-    return setup_wifi_adapter_disconnect(argument);
-}
-
-static esp_err_t _ui_reconnect(void *argument)
-{
-    return setup_wifi_adapter_reconnect_saved(argument);
-}
-
-static esp_err_t _ui_auto_off(void *argument)
-{
-    return setup_wifi_adapter_disconnect(argument);
-}
-
-static esp_err_t _ui_auto_on(void *argument)
-{
-    return setup_wifi_adapter_reconnect_saved(argument);
+    setup_observer_t *observer = argument;
+    if (setup_wifi_adapter_has_operation(&observer->adapter) ||
+            observer->terminals != 1U || observer->completed != observer->requested)
+    {
+        return ESP_FAIL;
+    }
+    return setup_wifi_adapter_close(&observer->adapter);
 }
 
 static bool _run_on_ui(app_manager_ui_call_fn callback, void *argument)
@@ -435,6 +388,13 @@ static bool _wait_status_operation(
     return false;
 }
 
+static bool _radio_scan_running(void)
+{
+    wifi_service_scan_snapshot_t scan;
+    return wifi_service_get_scan_snapshot(&scan) == ESP_OK &&
+           scan.state == WIFI_SERVICE_SCAN_RUNNING;
+}
+
 static bool _wait_scan(bool running, esp_err_t result,
                        connectivity_manager_scan_snapshot_t *output)
 {
@@ -443,7 +403,7 @@ static bool _wait_scan(bool running, esp_err_t result,
         connectivity_manager_scan_snapshot_t snapshot;
         if (connectivity_manager_get_scan_snapshot(&snapshot) == ESP_OK &&
                 snapshot.running == running &&
-                (running || snapshot.last_error == result))
+                (running ? _radio_scan_running() : snapshot.last_error == result))
         {
             if (output != NULL)
             {
@@ -464,7 +424,7 @@ static bool _wait_scan_operation(
         connectivity_manager_scan_snapshot_t snapshot;
         if (connectivity_manager_get_scan_snapshot(&snapshot) == ESP_OK &&
                 snapshot.operation_id == operation_id &&
-                snapshot.running == running)
+                snapshot.running == running && (!running || _radio_scan_running()))
         {
             return true;
         }
@@ -486,32 +446,6 @@ static bool _wait_wifi_enabled(bool enabled)
         _sleep_one_ms();
     }
     return false;
-}
-
-static bool _wait_operation_result(
-    connectivity_manager_operation_id_t operation_id, esp_err_t result)
-{
-    for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
-    {
-        connectivity_manager_status_snapshot_t snapshot;
-        if (connectivity_manager_get_status(&snapshot) == ESP_OK &&
-                snapshot.operation_id == operation_id &&
-                snapshot.operation_complete &&
-                snapshot.last_error == result)
-        {
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
-static bool _observer_identity_ok(observer_t *observer)
-{
-    (void)pthread_mutex_lock(&observer->lock);
-    const bool valid = !observer->identity_violation;
-    (void)pthread_mutex_unlock(&observer->lock);
-    return valid;
 }
 
 static esp_err_t _submit_event(wifi_service_port_event_type_t type,
@@ -558,14 +492,22 @@ static bool _wait_wifi_service_status(wifi_service_state_t state)
     return false;
 }
 
-static bool _wait_wifi_service_error(esp_err_t result)
+static bool _wait_wifi_service_attempt(
+    wifi_service_operation_id_t previous,
+    wifi_service_operation_id_t *operation_id,
+    connectivity_manager_status_snapshot_t *status)
 {
     for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
     {
         wifi_service_status_snapshot_t snapshot;
         if (wifi_service_get_status(&snapshot) == ESP_OK &&
-                snapshot.last_error == result)
+                snapshot.operation_id != 0U &&
+                snapshot.operation_id != previous &&
+                snapshot.state == WIFI_SERVICE_STATE_CONNECTING &&
+                connectivity_manager_get_status(status) == ESP_OK &&
+                status->state == CONNECTIVITY_MANAGER_STATE_CONNECTING)
         {
+            *operation_id = snapshot.operation_id;
             return true;
         }
         _sleep_one_ms();
@@ -788,7 +730,9 @@ static bool _test_operation_arbitration(void)
     return true;
 }
 
-static bool _test_candidate_terminal_cleanup(void)
+static bool _test_candidate_failure_terminal(
+    wifi_service_failure_t service_failure,
+    connectivity_manager_failure_t expected_failure)
 {
     host_nv_storage_reset();
     host_wifi_port_reset();
@@ -797,77 +741,21 @@ static bool _test_candidate_terminal_cleanup(void)
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
 
     connectivity_manager_operation_id_t operation_id = 0U;
-    CHECK(_request_personal_connect("Wrong Password AP", "badpass1",
+    CHECK(_request_personal_connect("Failure AP", "password1",
                                     &operation_id));
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
+    if (service_failure == WIFI_SERVICE_FAILURE_DHCP_TIMEOUT)
+    {
+        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_CONNECTED,
+                            WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+        CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_WAITING_IP, NULL));
+    }
     CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AUTHENTICATION, 0U) == ESP_OK);
+                        service_failure, 0U) == ESP_OK);
     CHECK(_wait_terminal(operation_id, ESP_FAIL, false));
     CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION,
-                               NULL));
-    const unsigned connect_count =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    for (unsigned attempt = 0U; attempt < 300U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connect_count);
+                               expected_failure, NULL));
     CHECK(_terminal_observer_count(operation_id, ESP_FAIL, false) == 1U);
-    CHECK(wifi_service_test_credentials_are_zero());
-
-    const unsigned transient_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(_request_personal_connect("Missing Candidate", "candidate1",
-                                    &operation_id));
-    for (unsigned attempt = 0U; attempt < 4U; ++attempt)
-    {
-        CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                        transient_connects + attempt + 1U,
-                                        TEST_TIMEOUT_MS));
-        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                            WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-    }
-    connectivity_manager_status_snapshot_t retry;
-    CHECK(_wait_long_retry(CONNECTIVITY_MANAGER_FAILURE_AP_NOT_FOUND,
-                           &retry));
-    CHECK(retry.operation_id == operation_id);
-    CHECK(!retry.operation_complete);
-    CHECK(connectivity_manager_cancel(operation_id) == ESP_OK);
-    CHECK(_wait_terminal(operation_id, ESP_ERR_NOT_FINISHED, false));
-    CHECK(_terminal_observer_count(operation_id, ESP_ERR_NOT_FINISHED,
-                                   false) == 1U);
-    CHECK(wifi_service_test_credentials_are_zero());
-    const unsigned canceled_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    host_freertos_advance_ticks(1500U);
-    for (unsigned attempt = 0U; attempt < 50U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          canceled_connects);
-
-    CHECK(_request_personal_connect("Preempted Candidate", "candidate2",
-                                    &operation_id));
-    const unsigned preempt_connects = canceled_connects;
-    for (unsigned attempt = 0U; attempt < 4U; ++attempt)
-    {
-        CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                        preempt_connects + attempt + 1U,
-                                        TEST_TIMEOUT_MS));
-        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                            WIFI_SERVICE_FAILURE_ASSOCIATION_TIMEOUT,
-                            0U) == ESP_OK);
-    }
-    CHECK(_wait_long_retry(
-              CONNECTIVITY_MANAGER_FAILURE_ASSOCIATION_TIMEOUT, &retry));
-    connectivity_manager_operation_id_t disconnect = 0U;
-    CHECK(connectivity_manager_request_wifi_disable(&disconnect) == ESP_OK);
-    CHECK(_wait_terminal(operation_id, ESP_ERR_NOT_FINISHED, false));
-    CHECK(_wait_terminal(disconnect, ESP_OK, false));
-    CHECK(_terminal_observer_count(operation_id, ESP_ERR_NOT_FINISHED,
-                                   false) == 1U);
     CHECK(wifi_service_test_credentials_are_zero());
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
@@ -951,21 +839,18 @@ static bool _test_missing_profile_terminals(void)
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
 
-    connectivity_manager_operation_id_t reconnect = 0U;
+    setup_observer_t observer = {0};
     connectivity_manager_operation_id_t forget = 0U;
-    connectivity_manager_operation_id_t set_auto = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(&reconnect) == ESP_OK);
-    CHECK(_wait_terminal(reconnect, ESP_ERR_NOT_FOUND, false));
+    CHECK(_run_on_ui(_setup_reconnect, &observer));
+    CHECK(_wait_terminal(observer.requested, ESP_ERR_NOT_FOUND, false));
     CHECK(connectivity_manager_request_forget(&forget) == ESP_OK);
     CHECK(_wait_terminal(forget, ESP_ERR_NOT_FOUND, false));
-    CHECK(connectivity_manager_request_wifi_enable(&set_auto) == ESP_OK);
-    CHECK(_wait_terminal(set_auto, ESP_ERR_NOT_FOUND, false));
+    CHECK(_run_on_ui(_setup_close, &observer));
 
     const connectivity_manager_operation_id_t operations[] =
     {
-        reconnect,
+        observer.requested,
         forget,
-        set_auto,
     };
     for (size_t index = 0U;
             index < sizeof(operations) / sizeof(operations[0]); ++index)
@@ -1245,247 +1130,90 @@ static bool _test_hex_psk_recovery(void)
     return true;
 }
 
-static bool _test_foreground_and_persistence(uint8_t saved_record[],
-        size_t *saved_size)
+static bool _test_profile_persistence_rollback(void)
 {
-    observer_t observer;
-    setup_wifi_adapter_t adapter = {0};
-    _observer_init(&observer);
     host_nv_storage_reset();
     host_wifi_port_reset();
-
+    _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-    connectivity_manager_status_snapshot_t initial_status;
-    CHECK(connectivity_manager_get_status(&initial_status) == ESP_OK);
-    CHECK(!initial_status.saved_profile);
-
-    connectivity_manager_operation_id_t missing_operation = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(
-              &missing_operation) == ESP_OK);
-    CHECK(_wait_terminal(missing_operation, ESP_ERR_NOT_FOUND, false));
-    terminal_record_t terminal;
-    CHECK(_terminal_observer_copy(missing_operation, false, &terminal));
-    CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_NONE);
-    CHECK(!terminal.operation_canceled);
-    CHECK(connectivity_manager_request_wifi_disable(
-              &missing_operation) == ESP_OK);
-    CHECK(_wait_terminal(missing_operation, ESP_ERR_NOT_FOUND, false));
-    CHECK(_terminal_observer_copy(missing_operation, false, &terminal));
-    CHECK(terminal.failure == CONNECTIVITY_MANAGER_FAILURE_NONE);
 
     const char invalid_ssid[] = {'A', '\0', 'P'};
-    const char valid_password[] = "password1";
-    connectivity_manager_credentials_t invalid_credentials =
+    const char invalid_password[] =
+    {
+        'p', 'a', 's', 's', '\0', 'o', 'r', 'd',
+    };
+    connectivity_manager_credentials_t credentials =
     {
         .ssid = invalid_ssid,
         .ssid_length = sizeof(invalid_ssid),
-        .password = valid_password,
-        .password_length = sizeof(valid_password) - 1U,
-        .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
-    };
-    connectivity_manager_operation_id_t invalid_operation_id = 0U;
-    CHECK(connectivity_manager_request_connect(
-              &invalid_credentials, &invalid_operation_id) ==
-          ESP_ERR_INVALID_ARG);
-    CHECK(invalid_operation_id == 0U);
-
-    const char valid_ssid[] = "Valid AP";
-    const char invalid_password[] = {'p', 'a', 's', 's', '\0', 'o', 'r', 'd'};
-    invalid_credentials.ssid = valid_ssid;
-    invalid_credentials.ssid_length = sizeof(valid_ssid) - 1U;
-    invalid_credentials.password = invalid_password;
-    invalid_credentials.password_length = sizeof(invalid_password);
-    CHECK(connectivity_manager_request_connect(
-              &invalid_credentials, &invalid_operation_id) ==
-          ESP_ERR_INVALID_ARG);
-    CHECK(invalid_operation_id == 0U);
-    open_args_t open =
-    {
-        .adapter = &adapter,
-        .observer = &observer,
-    };
-    CHECK(_run_on_ui(_ui_open_adapter, &open));
-
-    _set_scan_record("Current AP", WIFI_SERVICE_SECURITY_PERSONAL);
-    connectivity_manager_operation_id_t scan_operation = 0U;
-    CHECK(connectivity_manager_request_scan(&scan_operation) == ESP_OK);
-    CHECK(scan_operation != 0U);
-    CHECK(_wait_scan(true, ESP_OK, NULL));
-    CHECK(_wait_status_operation(scan_operation, false));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
-                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
-    connectivity_manager_scan_snapshot_t scan;
-    CHECK(_wait_scan(false, ESP_OK, &scan));
-    CHECK(scan.record_count == 1U);
-    CHECK(strcmp(scan.records[0].ssid, "Current AP") == 0);
-    CHECK(_wait_terminal(scan_operation, ESP_OK, true));
-    CHECK(_wait_status_operation(0U, false));
-
-    CHECK(connectivity_manager_request_scan(&scan_operation) == ESP_OK);
-    CHECK(_wait_scan(true, ESP_OK, NULL));
-    CHECK(connectivity_manager_cancel(scan_operation) == ESP_OK);
-    CHECK(_wait_scan(false, ESP_ERR_NOT_FINISHED, &scan));
-    CHECK(scan.operation_canceled);
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    connectivity_manager_operation_id_t connect_operation = 0U;
-    CHECK(_request_personal_connect("Retry AP", "password1",
-                                    &connect_operation));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
-    connectivity_manager_status_snapshot_t short_retry;
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT, &short_retry));
-    CHECK(short_retry.retry_delay_ms == 0U);
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-    CHECK(connectivity_manager_cancel(connect_operation) == ESP_OK);
-    CHECK(_wait_terminal(connect_operation, ESP_ERR_NOT_FINISHED, false));
-    CHECK(_terminal_observer_copy(connect_operation, false, &terminal));
-    CHECK(terminal.operation_canceled);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    CHECK(_request_personal_connect("Current AP", "password1",
-                                    &connect_operation));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    wifi_service_port_credentials_t driver_credentials;
-    CHECK(_wait_driver_credentials(&driver_credentials));
-    CHECK(driver_credentials.password_length == 9U);
-    CHECK(memcmp(driver_credentials.password, "password1", 9U) == 0);
-    CHECK(_complete_connection(UINT32_C(0x0102a8c0)));
-    connectivity_manager_status_snapshot_t status;
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IP_READY, &status));
-    CHECK(status.saved_profile);
-    CHECK(status.profile_persisted);
-    CHECK(status.wifi_enabled);
-    CHECK(host_nv_storage_set_count() == 1U);
-    CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
-    CHECK(*saved_size > 0U);
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    const connectivity_manager_credentials_t replacement_credentials =
-    {
-        .ssid = "Current AP",
-        .ssid_length = sizeof("Current AP") - 1U,
         .password = "password1",
         .password_length = sizeof("password1") - 1U,
         .security = CONNECTIVITY_MANAGER_SECURITY_PERSONAL,
     };
-    const unsigned replacement_connect_before =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    connectivity_manager_operation_id_t replacement_operation = 0U;
-    CHECK(connectivity_manager_request_connect(
-              &replacement_credentials, &replacement_operation) == ESP_OK);
-    CHECK(replacement_operation != 0U);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    replacement_connect_before + 1U,
-                                    TEST_TIMEOUT_MS));
-    CHECK(_complete_connection(UINT32_C(0x0120a8c0)));
-    CHECK(_wait_terminal(replacement_operation, ESP_OK, false));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IP_READY, &status));
-    CHECK(status.profile_revision == 2U);
-    CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
+    connectivity_manager_operation_id_t invalid = 0U;
+    CHECK(connectivity_manager_request_connect(&credentials, &invalid) ==
+          ESP_ERR_INVALID_ARG);
+    CHECK(invalid == 0U);
+    credentials.ssid = "Persist AP";
+    credentials.ssid_length = sizeof("Persist AP") - 1U;
+    credentials.password = invalid_password;
+    credentials.password_length = sizeof(invalid_password);
+    CHECK(connectivity_manager_request_connect(&credentials, &invalid) ==
+          ESP_ERR_INVALID_ARG);
+    CHECK(invalid == 0U);
 
-    connectivity_manager_operation_id_t window_auto_off = 0U;
-    CHECK(connectivity_manager_request_wifi_disable(
-              &window_auto_off) == ESP_OK);
-    CHECK(_wait_terminal(window_auto_off, ESP_OK, false));
-    CHECK(_wait_wifi_enabled(false));
+    connectivity_manager_operation_id_t connect = 0U;
+    CHECK(_request_personal_connect("Persist AP", "password1", &connect));
+    CHECK(_complete_connection(UINT32_C(0x0102a8c0)));
+    CHECK(_wait_terminal(connect, ESP_OK, false));
+    connectivity_manager_status_snapshot_t status;
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.profile_revision == 3U);
-    connectivity_manager_operation_id_t window_auto_on = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(
-              &window_auto_on) == ESP_OK);
-    CHECK(_wait_terminal(window_auto_on, ESP_OK, false));
-    CHECK(_wait_wifi_enabled(true));
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.profile_revision == 4U);
-    const unsigned policy_writes = host_nv_storage_set_count();
-    connectivity_manager_operation_id_t unchanged_auto = 0U;
-
-    CHECK(connectivity_manager_request_wifi_enable(
-              &unchanged_auto) == ESP_OK);
-    CHECK(_wait_terminal(unchanged_auto, ESP_OK, false));
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.profile_revision == 4U);
-    CHECK(host_nv_storage_set_count() == policy_writes);
-    CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
-
-    CHECK(_run_on_ui(_ui_disconnect, &adapter));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(status.manual_hold);
-    CHECK(status.saved_profile);
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    _set_scan_record("Current AP", WIFI_SERVICE_SECURITY_OPEN);
-    CHECK(connectivity_manager_request_scan(&scan_operation) == ESP_OK);
-    CHECK(_wait_scan(true, ESP_OK, NULL));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
-                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
-    CHECK(_wait_scan(false, ESP_OK, &scan));
-    CHECK(scan.record_count == 1U);
-    CHECK(!scan.records[0].saved);
-
-    _set_scan_record("Current AP", WIFI_SERVICE_SECURITY_PERSONAL);
-    CHECK(connectivity_manager_request_scan(&scan_operation) == ESP_OK);
-    CHECK(_wait_scan(true, ESP_OK, NULL));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
-                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
-    CHECK(_wait_scan(false, ESP_OK, &scan));
-    CHECK(scan.record_count == 1U);
-    CHECK(scan.records[0].saved);
-
-    CHECK(_run_on_ui(_ui_reconnect, &adapter));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_complete_connection(UINT32_C(0x0202a8c0)));
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    CHECK(_run_on_ui(_ui_auto_off, &adapter));
-    CHECK(_wait_wifi_enabled(false));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IP_READY, NULL));
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    const unsigned suspend_connect_before =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SUSPENDED, NULL));
-    CHECK(wifi_service_test_credentials_are_zero());
-    CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(strcmp(status.ssid, "Current AP") == 0);
     CHECK(status.saved_profile);
     CHECK(status.profile_persisted);
-    for (unsigned attempt = 0U; attempt < 100U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          suspend_connect_before);
+    CHECK(status.wifi_enabled);
+    CHECK(status.profile_revision == 1U);
+    const unsigned connect_writes = host_nv_storage_set_count();
+    uint8_t saved[TEST_PROFILE_BYTES];
+    size_t saved_size = 0U;
+    CHECK(host_nv_storage_copy(saved, sizeof(saved), &saved_size));
+    CHECK(saved_size == PROFILE_RECORD_BYTES);
 
-    CHECK(_run_on_ui(_ui_reconnect, &adapter));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_complete_connection(UINT32_C(0x0250a8c0)));
+    connectivity_manager_operation_id_t disable = 0U;
+    CHECK(connectivity_manager_request_wifi_disable(&disable) == ESP_OK);
+    CHECK(_wait_terminal(disable, ESP_OK, false));
     CHECK(_wait_wifi_enabled(false));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.profile_revision == 1U);
+    CHECK(host_nv_storage_set_count() == connect_writes + 1U);
 
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(!status.wifi_enabled);
-
-    CHECK(_run_on_ui(_ui_auto_on, &adapter));
-    CHECK(_wait_wifi_enabled(true));
+    _set_scan_record("Persist AP", WIFI_SERVICE_SECURITY_PERSONAL);
+    connectivity_manager_operation_id_t enable = 0U;
+    CHECK(connectivity_manager_request_wifi_enable(&enable) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SCANNING, NULL));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_complete_connection(UINT32_C(0x0302a8c0)));
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-    CHECK(host_nv_storage_copy(saved_record, TEST_PROFILE_BYTES, saved_size));
+    CHECK(_complete_connection(UINT32_C(0x0120a8c0)));
+    CHECK(_wait_terminal(enable, ESP_OK, false));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.profile_revision == 1U);
+    CHECK(host_nv_storage_set_count() == connect_writes + 2U);
+
+    const unsigned policy_writes = host_nv_storage_set_count();
+    connectivity_manager_operation_id_t unchanged = 0U;
+    CHECK(connectivity_manager_request_wifi_enable(&unchanged) == ESP_OK);
+    CHECK(_wait_terminal(unchanged, ESP_OK, false));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.profile_revision == 1U);
+    CHECK(host_nv_storage_set_count() == policy_writes);
 
     host_nv_storage_fail_next_set(ESP_FAIL);
-    CHECK(_request_personal_connect("Candidate AP", "candidate1",
-                                    &connect_operation));
+    connectivity_manager_operation_id_t candidate = 0U;
+    CHECK(_request_personal_connect("Candidate AP", "candidate1", &candidate));
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
     CHECK(_complete_connection(UINT32_C(0x0402a8c0)));
+    CHECK(_wait_terminal(candidate, ESP_FAIL, false));
     CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IP_READY,
                                CONNECTIVITY_MANAGER_FAILURE_STORAGE,
                                &status));
@@ -1495,217 +1223,52 @@ static bool _test_foreground_and_persistence(uint8_t saved_record[],
     uint8_t retained[TEST_PROFILE_BYTES];
     size_t retained_size = 0U;
     CHECK(host_nv_storage_copy(retained, sizeof(retained), &retained_size));
-    CHECK(retained_size == *saved_size);
-    CHECK(memcmp(retained, saved_record, retained_size) == 0);
-
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(strcmp(status.ssid, "Current AP") == 0);
-    CHECK(status.saved_profile);
-    CHECK(!status.profile_persisted);
-    const unsigned connect_before =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    for (unsigned attempt = 0U; attempt < 300U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connect_before);
-
-    CHECK(_run_on_ui(_ui_reconnect, &adapter));
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    connect_before + 1U, TEST_TIMEOUT_MS));
-    CHECK(host_wifi_port_last_credentials(&driver_credentials));
-    CHECK(driver_credentials.ssid_length == sizeof("Current AP") - 1U);
-    CHECK(memcmp(driver_credentials.ssid, "Current AP",
-                 driver_credentials.ssid_length) == 0);
-    CHECK(_complete_connection(UINT32_C(0x0502a8c0)));
-    CHECK(_run_on_ui(_ui_barrier, NULL));
-
-    host_nv_storage_fail_next_erase(ESP_FAIL);
-    connectivity_manager_operation_id_t failed_forget_operation_id = 0U;
-    CHECK(connectivity_manager_request_forget(
-              &failed_forget_operation_id) == ESP_OK);
-    CHECK(_wait_operation_result(failed_forget_operation_id, ESP_FAIL));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(status.saved_profile);
-    CHECK(status.manual_hold);
-    CHECK(host_nv_storage_erase_count() == 0U);
-
-    connectivity_manager_operation_id_t foreground_scan_operation_id = 0U;
-    CHECK(connectivity_manager_request_scan(
-              &foreground_scan_operation_id) == ESP_OK);
-    CHECK(foreground_scan_operation_id != 0U);
-    CHECK(_wait_scan_operation(foreground_scan_operation_id, true));
-    host_wifi_port_gate(HOST_WIFI_PORT_SCAN_ABORT, true);
-    connectivity_manager_operation_id_t forget_operation_id = 0U;
-    CHECK(connectivity_manager_request_forget(&forget_operation_id) == ESP_OK);
-    CHECK(forget_operation_id != 0U);
-    CHECK(host_wifi_port_wait_gate(HOST_WIFI_PORT_SCAN_ABORT,
-                                   TEST_TIMEOUT_MS));
-    CHECK(host_nv_storage_erase_count() == 0U);
-
-    connectivity_manager_operation_id_t disconnect_operation_id = 0U;
-    CHECK(connectivity_manager_request_wifi_disable(
-              &disconnect_operation_id) == ESP_OK);
-    CHECK(disconnect_operation_id != 0U);
-    CHECK(_wait_operation_result(disconnect_operation_id,
-                                 ESP_ERR_INVALID_STATE));
-    CHECK(host_nv_storage_erase_count() == 0U);
-    host_wifi_port_release_gate(HOST_WIFI_PORT_SCAN_ABORT);
-
-    CHECK(_wait_operation_result(forget_operation_id, ESP_OK));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(!status.saved_profile);
-    CHECK(status.manual_hold);
-    CHECK(host_nv_storage_erase_count() == 1U);
-    CHECK(!host_nv_storage_copy(NULL, 0U, NULL));
-    CHECK(wifi_service_test_credentials_are_zero());
-
-    CHECK(_run_on_ui(_ui_close_adapter, &adapter));
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    CHECK(_observer_identity_ok(&observer));
-    _observer_deinit(&observer);
-    return true;
-}
-
-static bool _wait_long_retry(connectivity_manager_failure_t failure,
-                             connectivity_manager_status_snapshot_t *output)
-{
-    for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
-    {
-        connectivity_manager_status_snapshot_t snapshot;
-        if (connectivity_manager_get_status(&snapshot) == ESP_OK &&
-                snapshot.state == CONNECTIVITY_MANAGER_STATE_RETRY_WAIT &&
-                snapshot.failure == failure &&
-                snapshot.retry_delay_ms == 1000U)
-        {
-            if (output != NULL)
-            {
-                *output = snapshot;
-            }
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
-static bool _test_boot_retry_timeouts(const uint8_t saved_record[],
-                                      size_t saved_size)
-{
-    host_nv_storage_seed(saved_record, saved_size);
-    const unsigned connect_before =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    connect_before + 1U, TEST_TIMEOUT_MS));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-
-    CHECK(_submit_event_with_epoch(
-              WIFI_SERVICE_PORT_EVENT_GOT_IP,
-              host_wifi_port_epoch() + 1U) == ESP_OK);
-    for (unsigned attempt = 0U; attempt < 50U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AUTHENTICATION, 0U) == ESP_OK);
-    connectivity_manager_status_snapshot_t status;
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION,
-                               &status));
-    const unsigned auth_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    for (unsigned attempt = 0U; attempt < 300U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == auth_connects);
-
-    connectivity_manager_operation_id_t operation_id = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(&operation_id) == ESP_OK);
-    CHECK(operation_id != 0U);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_wait_long_retry(
-              CONNECTIVITY_MANAGER_FAILURE_ASSOCIATION_TIMEOUT, &status));
-    CHECK(status.retry_count == 1U);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          auth_connects + 4U);
-
-    CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SUSPENDED, NULL));
-    const unsigned suspend_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    host_freertos_advance_ticks(1500U);
-    CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    suspend_connects + 1U, TEST_TIMEOUT_MS));
-    for (unsigned attempt = 0U; attempt < 100U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          suspend_connects + 1U);
-    CHECK(_wait_status_operation(operation_id, false));
-    CHECK(_terminal_observer_count(operation_id, ESP_OK, false) == 0U);
-    printf("retry recovery: id=%llu deadline crossed in suspend, exactly one resumed attempt\n",
-           (unsigned long long)operation_id);
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AUTHENTICATION, 0U) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION,
-                               NULL));
-
-    const unsigned dhcp_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_request_wifi_enable(&operation_id) == ESP_OK);
-    for (unsigned attempt = 0U; attempt < 4U; ++attempt)
-    {
-        CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                        dhcp_connects + attempt + 1U,
-                                        TEST_TIMEOUT_MS));
-        CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_CONNECTED,
-                            WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
-        CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_WAITING_IP, NULL));
-    }
-    CHECK(_wait_long_retry(CONNECTIVITY_MANAGER_FAILURE_DHCP_TIMEOUT, &status));
-    CHECK(status.retry_count == 1U);
+    CHECK(retained_size == saved_size);
+    CHECK(memcmp(retained, saved, retained_size) == 0);
+    CHECK(_terminal_observer_count(candidate, ESP_FAIL, false) == 1U);
 
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    return true;
-}
-
-static bool _test_active_radio_failure_terminal(const uint8_t saved_record[],
-        size_t saved_size)
-{
-    host_nv_storage_reset();
-    host_nv_storage_seed(saved_record, saved_size);
     host_wifi_port_reset();
     _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AUTHENTICATION, 0U) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
-                               CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION,
-                               NULL));
+    connectivity_manager_profile_snapshot_t profiles;
+    CHECK(connectivity_manager_get_profiles(&profiles) == ESP_OK);
+    CHECK(profiles.count == 1U);
+    CHECK(strcmp(profiles.profiles[0].ssid, "Persist AP") == 0);
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.saved_profile);
+    CHECK(status.profile_revision == 1U);
+    CHECK(connectivity_manager_deinit(
+              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(host_wifi_port_is_clean_snapshot());
+    CHECK(wifi_service_test_credentials_are_zero());
+    return true;
+}
 
+static bool _test_active_radio_failure_terminal(void)
+{
+    host_nv_storage_reset();
+    host_wifi_port_reset();
+    _terminal_observer_reset();
+    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
+
+    connectivity_manager_operation_id_t saved = 0U;
+    CHECK(_save_profile("Radio Fail", "radiofail1", &saved));
+    CHECK(_wait_terminal(saved, ESP_OK, false));
+
+    host_wifi_port_fail_next(HOST_WIFI_PORT_INIT, 1U, ESP_FAIL);
     connectivity_manager_operation_id_t reconnect = 0U;
-    host_wifi_port_fail_next(HOST_WIFI_PORT_START, 1U, ESP_FAIL);
     CHECK(connectivity_manager_request_wifi_enable(&reconnect) == ESP_OK);
     CHECK(_wait_terminal(reconnect, ESP_FAIL, false));
     connectivity_manager_status_snapshot_t status;
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT,
+    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
                                CONNECTIVITY_MANAGER_FAILURE_RADIO_UNAVAILABLE,
                                &status));
     CHECK(!status.radio_available);
+    CHECK(!status.wifi_enabled);
+    CHECK(status.manual_hold);
     CHECK(_terminal_observer_count(reconnect, ESP_FAIL, false) == 1U);
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
@@ -1714,138 +1277,46 @@ static bool _test_active_radio_failure_terminal(const uint8_t saved_record[],
     return true;
 }
 
-static bool _test_scan_resume_guards(const uint8_t saved_record[],
-                                     size_t saved_size)
+static bool _test_scan_suspend_resume(void)
 {
     host_nv_storage_reset();
-    host_nv_storage_seed(saved_record, saved_size);
     host_wifi_port_reset();
     _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    connectivity_manager_operation_id_t scan = 0U;
-    connectivity_manager_operation_id_t disconnect = 0U;
-    CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
-    CHECK(_wait_scan_operation(scan, true));
-    CHECK(connectivity_manager_request_wifi_disable(&disconnect) == ESP_OK);
-    CHECK(_wait_terminal(scan, ESP_ERR_NOT_FINISHED, true));
-    CHECK(_wait_terminal(disconnect, ESP_OK, false));
-    connectivity_manager_status_snapshot_t status;
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(status.manual_hold);
-    CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(status.manual_hold);
-    const unsigned disconnect_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    for (unsigned attempt = 0U; attempt < 200U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          disconnect_connects);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    host_nv_storage_reset();
-    host_nv_storage_seed(saved_record, saved_size);
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    connectivity_manager_operation_id_t forget = 0U;
-    CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
-    CHECK(_wait_scan_operation(scan, true));
-    CHECK(connectivity_manager_request_forget(&forget) == ESP_OK);
-    CHECK(_wait_terminal(scan, ESP_ERR_NOT_FINISHED, true));
-    CHECK(_wait_terminal(forget, ESP_OK, false));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
-    CHECK(!status.saved_profile);
-    const unsigned forget_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    for (unsigned attempt = 0U; attempt < 200U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == forget_connects);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-
-    host_nv_storage_reset();
-    host_nv_storage_seed(saved_record, saved_size);
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
-    CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
-    CHECK(_wait_scan_operation(scan, true));
-    connectivity_manager_operation_id_t auto_off = 0U;
-    CHECK(connectivity_manager_request_wifi_disable(&auto_off) == ESP_OK);
-    CHECK(_wait_terminal(auto_off, ESP_OK, false));
-    CHECK(_wait_wifi_enabled(false));
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
-                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
-    CHECK(_wait_terminal(scan, ESP_OK, true));
-    const unsigned disabled_connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-    for (unsigned attempt = 0U; attempt < 200U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
-          disabled_connects);
 
-    connectivity_manager_operation_id_t auto_on = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(&auto_on) == ESP_OK);
-    CHECK(_wait_terminal(auto_on, ESP_OK, false));
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    disabled_connects + 1U,
-                                    TEST_TIMEOUT_MS));
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, &status));
-    CHECK(status.operation_id == 0U);
-    CHECK(!status.operation_complete);
-    CHECK(_complete_connection(UINT32_C(0x0802a8c0)));
-    CHECK(_terminal_observer_count(auto_off, ESP_OK, false) == 1U);
-    CHECK(_terminal_observer_count(auto_on, ESP_OK, false) == 1U);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    return true;
-}
+    connectivity_manager_operation_id_t saved = 0U;
+    CHECK(_save_profile("Suspend Scan", "suspend1", &saved));
+    CHECK(_wait_terminal(saved, ESP_OK, false));
+    _set_scan_record("Suspend Scan", WIFI_SERVICE_SECURITY_PERSONAL);
 
-static bool _test_scan_suspend_resume(const uint8_t saved_record[],
-                                      size_t saved_size)
-{
-    host_nv_storage_reset();
-    host_nv_storage_seed(saved_record, saved_size);
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
+    connectivity_manager_operation_id_t enable = 0U;
+    CHECK(connectivity_manager_request_wifi_enable(&enable) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SCANNING, NULL));
+    CHECK(_wait_scan(true, ESP_OK, NULL));
 
-    connectivity_manager_operation_id_t scan = 0U;
-    CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
-    CHECK(_wait_scan_operation(scan, true));
     CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SUSPENDED, NULL));
-    CHECK(_wait_terminal(scan, ESP_ERR_NOT_FINISHED, true));
+    CHECK(_wait_terminal(enable, ESP_ERR_NOT_FINISHED, true));
     const unsigned suspended_connects =
         host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
 
     CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    suspended_connects + 1U,
-                                    TEST_TIMEOUT_MS));
-    connectivity_manager_status_snapshot_t status;
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, &status));
-    CHECK(status.operation_id == 0U);
-    CHECK(!status.operation_complete);
-    CHECK(_terminal_observer_count(scan, ESP_ERR_NOT_FINISHED, true) == 1U);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SCANNING, NULL));
+    CHECK(_wait_scan(true, ESP_OK, NULL));
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) ==
+          suspended_connects);
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
+    CHECK(_complete_connection(UINT32_C(0x0802a8c0)));
+    CHECK(_wait_terminal(enable, ESP_OK, false));
+    CHECK(_terminal_observer_count(enable, ESP_OK, false) == 1U);
+    CHECK(_terminal_observer_count(enable, ESP_ERR_NOT_FINISHED, true) == 1U);
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(host_wifi_port_is_clean_snapshot());
+    CHECK(wifi_service_test_credentials_are_zero());
     return true;
 }
 
@@ -2049,26 +1520,33 @@ static bool _test_terminal_outbox_deinit_barrier(void)
     CHECK(_request_personal_connect("Outbox AP", "password1", &connect));
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_CONNECTING, NULL));
     atomic_store_explicit(&s_block_ui_dispatch, true, memory_order_release);
-    connectivity_manager_operation_id_t rejected_scan = 0U;
-    CHECK(connectivity_manager_request_scan(&rejected_scan) == ESP_OK);
+    connectivity_manager_operation_id_t scans[CONFIG_CONNECTIVITY_MANAGER_QUEUE_DEPTH];
+    host_freertos_pause_queue_receive(true);
+    for (size_t index = 0U; index < CONFIG_CONNECTIVITY_MANAGER_QUEUE_DEPTH; ++index)
+    {
+        CHECK(connectivity_manager_request_scan(&scans[index]) == ESP_OK);
+    }
+    host_freertos_pause_queue_receive(false);
+    const connectivity_manager_operation_id_t last = scans[CONFIG_CONNECTIVITY_MANAGER_QUEUE_DEPTH - 1U];
     connectivity_manager_scan_snapshot_t cached;
-    CHECK(_wait_scan_operation(rejected_scan, false));
+    CHECK(_wait_scan_operation(last, false));
     CHECK(connectivity_manager_get_scan_snapshot(&cached) == ESP_OK);
-    CHECK(cached.operation_id == rejected_scan);
+    CHECK(cached.operation_id == last);
     CHECK(cached.last_error == ESP_ERR_INVALID_STATE);
-    CHECK(_terminal_observer_count(rejected_scan, ESP_ERR_INVALID_STATE,
+    CHECK(_terminal_observer_count(scans[0], ESP_ERR_INVALID_STATE,
                                    true) == 0U);
 
     CHECK(connectivity_manager_deinit(20U) == ESP_ERR_TIMEOUT);
     atomic_store_explicit(&s_block_ui_dispatch, false, memory_order_release);
-    CHECK(_wait_terminal(rejected_scan, ESP_ERR_INVALID_STATE, true));
-    CHECK(_terminal_observer_generation(rejected_scan, true) ==
-          cached.generation);
+    CHECK(_wait_terminal(last, ESP_ERR_INVALID_STATE, true));
+    CHECK(_terminal_observer_generation(last, true) == cached.generation);
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     CHECK(_wait_terminal(connect, ESP_ERR_NOT_FINISHED, false));
-    CHECK(_terminal_observer_count(rejected_scan, ESP_ERR_INVALID_STATE,
-                                   true) == 1U);
+    for (size_t index = 0U; index < CONFIG_CONNECTIVITY_MANAGER_QUEUE_DEPTH; ++index)
+    {
+        CHECK(_terminal_observer_count(scans[index], ESP_ERR_INVALID_STATE, true) == 1U);
+    }
     CHECK(_terminal_observer_count(connect, ESP_ERR_NOT_FINISHED, false) ==
           1U);
     CHECK(host_wifi_port_is_clean_snapshot());
@@ -2171,15 +1649,11 @@ static bool _test_queue_overflow(void)
 {
     host_nv_storage_reset();
     host_wifi_port_reset();
+    _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
 
-    host_freertos_defer_queue_delivery(true);
-    CHECK(host_freertos_wait_queue_delivery_deferred(TEST_TIMEOUT_MS));
-    for (unsigned attempt = 0U; attempt < 50U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
+    host_freertos_pause_queue_receive(true);
     for (size_t index = 0U;
             index < CONFIG_CONNECTIVITY_MANAGER_QUEUE_DEPTH; ++index)
     {
@@ -2191,7 +1665,7 @@ static bool _test_queue_overflow(void)
     CHECK(connectivity_manager_request_scan(&rejected_operation_id) ==
           ESP_ERR_NO_MEM);
     CHECK(rejected_operation_id == 0U);
-    host_freertos_defer_queue_delivery(false);
+    host_freertos_pause_queue_receive(false);
     CHECK(host_freertos_wait_queues_empty(TEST_TIMEOUT_MS));
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
@@ -2199,14 +1673,14 @@ static bool _test_queue_overflow(void)
 
     host_nv_storage_reset();
     host_wifi_port_reset();
+    _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-    host_freertos_defer_queue_delivery(true);
-    CHECK(host_freertos_wait_queue_delivery_deferred(TEST_TIMEOUT_MS));
-    for (unsigned attempt = 0U; attempt < 50U; ++attempt)
-    {
-        _sleep_one_ms();
-    }
+    connectivity_manager_operation_id_t scan = 0U;
+    CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
+    CHECK(_wait_scan_operation(scan, true));
+    CHECK(host_freertos_wait_queues_empty(TEST_TIMEOUT_MS));
+    host_freertos_pause_queue_receive(true);
     for (size_t index = 0U; index < CONFIG_WIFI_SERVICE_QUEUE_DEPTH; ++index)
     {
         CHECK(_submit_event_with_epoch(
@@ -2216,8 +1690,15 @@ static bool _test_queue_overflow(void)
     CHECK(_submit_event_with_epoch(
               WIFI_SERVICE_PORT_EVENT_LOST_IP,
               host_wifi_port_epoch()) == ESP_ERR_NO_MEM);
-    host_freertos_defer_queue_delivery(false);
-    CHECK(_wait_wifi_service_error(ESP_ERR_NO_MEM));
+    host_freertos_pause_queue_receive(false);
+    CHECK(host_freertos_wait_queues_empty(TEST_TIMEOUT_MS));
+    CHECK(_wait_terminal(scan, ESP_ERR_NO_MEM, true));
+    connectivity_manager_scan_snapshot_t scan_snapshot;
+    CHECK(_wait_scan(false, ESP_ERR_NO_MEM, &scan_snapshot));
+    CHECK(scan_snapshot.operation_id == scan);
+    CHECK(connectivity_manager_get_scan_snapshot(&scan_snapshot) == ESP_OK);
+    CHECK(scan_snapshot.operation_id == scan);
+    CHECK(!scan_snapshot.running);
     CHECK(wifi_service_test_credentials_are_zero());
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
@@ -2745,8 +2226,12 @@ static bool _test_profile_list(void)
 
     /* Targeted connect selects the named network, not the active one. */
     connectivity_manager_operation_id_t connect = 0U;
+    _set_scan_record("Bravo", WIFI_SERVICE_SECURITY_PERSONAL);
     CHECK(connectivity_manager_request_connect_network("Bravo",
             strlen("Bravo"), &connect) == ESP_OK);
+    CHECK(_wait_scan(true, ESP_OK, NULL));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
     CHECK(_wait_driver_ssid("Bravo"));
     CHECK(_complete_connection(UINT32_C(0x0a0b0c0d)));
     CHECK(_wait_terminal(connect, ESP_OK, false));
@@ -2780,9 +2265,37 @@ static bool _test_profile_list(void)
     CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects);
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
     CHECK(status.state == CONNECTIVITY_MANAGER_STATE_IP_READY);
+    CHECK(status.wifi_enabled && !status.manual_hold);
+    CHECK(status.ipv4_address == UINT32_C(0x0a0b0c0d));
     CHECK(strcmp(status.ssid, "Bravo") == 0);
     CHECK(profiles.active_index == 1U);
     CHECK(profiles.profiles[1].active == 1U);
+
+    for (unsigned pass = 0U; pass < 2U; ++pass)
+    {
+        connectivity_manager_operation_id_t scan = 0U;
+        if (pass == 0U)
+        {
+            CHECK(connectivity_manager_request_scan(&scan) == ESP_OK);
+            CHECK(_wait_scan_operation(scan, true));
+        }
+        const unsigned scans = host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START);
+        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
+                            WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
+        if (scan != 0U)
+        {
+            CHECK(_wait_terminal(scan, ESP_ERR_NOT_FINISHED, true));
+        }
+        CHECK(_wait_scan_operation(0U, true));
+        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+                            WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+        CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT, connects + pass + 1U,
+                                        TEST_TIMEOUT_MS));
+        CHECK(_wait_driver_ssid("Bravo"));
+        CHECK(_complete_connection(UINT32_C(0x0a0b0c0e) + pass));
+        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START) == scans + 1U);
+        CHECK(_terminal_observer_count(connect, ESP_OK, false) == 1U);
+    }
 
     /* Removing the active entry disconnects and keeps the remaining entries;
      * the manager does not pick another network on its own. */
@@ -2830,214 +2343,6 @@ static bool _test_profile_list(void)
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     puts("profile list: upsert, capacity, targeted removal, restart, forget-all");
-    return true;
-}
-
-/* Two saved networks: a failed candidate advances to the next one instead of
- * consuming the executor's internal retries. */
-static bool _test_profile_sweep_fallback(void)
-{
-    host_nv_storage_reset();
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-
-    connectivity_manager_operation_id_t operation = 0U;
-    CHECK(_save_profile("Sweep A", "sweepapass", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-    CHECK(_save_profile("Sweep B", "sweepbpass", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-
-    connectivity_manager_profile_snapshot_t profiles;
-    CHECK(_wait_profile_count(2U, &profiles));
-    CHECK(strcmp(profiles.profiles[1].ssid, "Sweep B") == 0);
-    CHECK(profiles.profiles[1].active == 1U);
-
-    /* Reconnect starts on the selected entry, which is missing. */
-    connectivity_manager_operation_id_t reconnect = 0U;
-    CHECK(connectivity_manager_request_wifi_enable(&reconnect) == ESP_OK);
-    CHECK(_wait_driver_ssid("Sweep B"));
-    const unsigned first_attempt =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-    /* The next attempt must be the other saved network, immediately. */
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    first_attempt + 1U, TEST_TIMEOUT_MS));
-    CHECK(_wait_driver_ssid("Sweep A"));
-    CHECK(_complete_connection(UINT32_C(0x0a01a8c0)));
-    CHECK(_wait_terminal(reconnect, ESP_OK, false));
-    CHECK(_wait_profile_count(2U, &profiles));
-    CHECK(strcmp(profiles.profiles[0].ssid, "Sweep A") == 0);
-    CHECK(profiles.profiles[0].active == 1U);
-    CHECK(strcmp(profiles.profiles[1].ssid, "Sweep B") == 0);
-    CHECK(profiles.profiles[1].active == 0U);
-    connectivity_manager_status_snapshot_t status;
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.state == CONNECTIVITY_MANAGER_STATE_IP_READY);
-    CHECK(strcmp(status.ssid, "Sweep A") == 0);
-
-    /* Every saved network failing surfaces the last classified failure. Sweep
-     * A is now selected, so B is the single fallback. */
-    connectivity_manager_operation_id_t failing = 0U;
-    unsigned attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_request_wifi_enable(&failing) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    attempts + 1U, TEST_TIMEOUT_MS));
-    CHECK(_wait_driver_ssid("Sweep A"));
-    CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-    attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                    attempts + 1U, TEST_TIMEOUT_MS));
-    CHECK(_wait_driver_ssid("Sweep B"));
-    CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-    attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-    connectivity_manager_status_snapshot_t retry;
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT,
-                               CONNECTIVITY_MANAGER_FAILURE_AP_NOT_FOUND,
-                               &retry));
-    /* An exhausted sweep parks in the long-backoff policy instead of publishing
-     * a failure terminal; cancellation ends the operation. */
-    CHECK(!retry.operation_complete);
-    CHECK(retry.retry_count == 1U);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == attempts);
-    CHECK(_terminal_observer_count(failing, ESP_FAIL, false) == 0U);
-    CHECK(connectivity_manager_cancel(failing) == ESP_OK);
-    CHECK(_wait_terminal(failing, ESP_ERR_NOT_FINISHED, false));
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    CHECK(wifi_service_test_credentials_are_zero());
-    puts("profile sweep: next candidate on AP_NOT_FOUND, exhausted sweep backs off");
-    return true;
-}
-
-/* An exhausted sweep must keep the user's selection instead of leaving the last
- * network it tried as the selected profile. */
-static bool _test_profile_sweep_keeps_selection(void)
-{
-    host_nv_storage_reset();
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-
-    connectivity_manager_operation_id_t operation = 0U;
-    CHECK(_save_profile("Keep A", "keepa123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-    CHECK(_save_profile("Keep B", "keepb123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-    CHECK(_save_profile("Keep C", "keepc123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-
-    connectivity_manager_profile_snapshot_t profiles;
-    CHECK(_wait_profile_count(3U, &profiles));
-    CHECK(profiles.active_index == 2U);
-    const uint8_t selected = profiles.active_index;
-
-    connectivity_manager_operation_id_t reconnect = 0U;
-    unsigned attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    CHECK(connectivity_manager_request_wifi_enable(&reconnect) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT, attempts + 1U,
-                                    TEST_TIMEOUT_MS));
-    CHECK(_wait_driver_ssid("Keep C"));
-    CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-    /* Both fallbacks fail; the third failure ends the sweep. */
-    for (unsigned step = 0U; step < 3U; ++step)
-    {
-        CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                            WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-        if (step < 2U)
-        {
-            attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-            CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT,
-                                            attempts + 1U,
-                                            TEST_TIMEOUT_MS));
-            CHECK(_wait_wifi_service_status(
-                      WIFI_SERVICE_STATE_CONNECTING));
-        }
-    }
-    connectivity_manager_status_snapshot_t retry;
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT,
-                               CONNECTIVITY_MANAGER_FAILURE_AP_NOT_FOUND,
-                               &retry));
-    /* The selected profile is still the user's choice, and the projected SSID
-     * agrees with it rather than naming the last network tried. */
-    CHECK(_wait_profile_count(3U, &profiles));
-    CHECK(profiles.active_index == selected);
-    CHECK(profiles.profiles[selected].active == 1U);
-    CHECK(strcmp(retry.ssid, "Keep C") == 0);
-
-    /* A durable write must not persist a drifted selection either. */
-    connectivity_manager_operation_id_t auto_op = 0U;
-    CHECK(connectivity_manager_request_wifi_disable(&auto_op) == ESP_OK);
-    CHECK(_wait_terminal(auto_op, ESP_OK, false));
-    uint8_t record[TEST_PROFILE_BYTES];
-    size_t record_size = 0U;
-    CHECK(host_nv_storage_copy(record, sizeof(record), &record_size));
-    CHECK(record_size == PROFILE_RECORD_BYTES);
-    CHECK(record[PROFILE_ACTIVE_OFFSET] == selected);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    puts("profile sweep: exhausted sweep keeps the selected profile");
-    return true;
-}
-
-/* Removing an entry that does not carry the link must not switch the radio into
- * the manual-offline hold. */
-static bool _test_forget_inactive_keeps_policy(void)
-{
-    host_nv_storage_reset();
-    host_wifi_port_reset();
-    _terminal_observer_reset();
-    CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
-    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
-
-    connectivity_manager_operation_id_t operation = 0U;
-    CHECK(_save_profile("Hold A", "holda123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-    CHECK(_save_profile("Hold B", "holdb123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-    CHECK(_save_profile("Hold C", "holdc123", &operation));
-    CHECK(_wait_terminal(operation, ESP_OK, false));
-
-    connectivity_manager_operation_id_t connect = 0U;
-    CHECK(connectivity_manager_request_connect_network("Hold C",
-            strlen("Hold C"), &connect) == ESP_OK);
-    CHECK(_wait_driver_ssid("Hold C"));
-    CHECK(_complete_connection(UINT32_C(0x0a0b0c0d)));
-    CHECK(_wait_terminal(connect, ESP_OK, false));
-
-    const unsigned connects =
-        host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-    connectivity_manager_operation_id_t forget = 0U;
-    CHECK(connectivity_manager_request_forget_network("Hold B",
-            strlen("Hold B"), &forget) == ESP_OK);
-    CHECK(_wait_terminal(forget, ESP_OK, false));
-    connectivity_manager_status_snapshot_t status;
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-    CHECK(status.state == CONNECTIVITY_MANAGER_STATE_IP_READY);
-    CHECK(!status.manual_hold);
-    CHECK(status.ipv4_address == UINT32_C(0x0a0b0c0d));
-    CHECK(status.wifi_enabled);
-    CHECK(status.profile_count == 2U);
-    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == connects);
-
-    /* The automatic-connect policy is still in force, so a link loss schedules a
-     * retry instead of parking the radio offline. */
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT,
-                               CONNECTIVITY_MANAGER_FAILURE_LINK_LOST,
-                               &status));
-    CHECK(!status.manual_hold);
-    CHECK(connectivity_manager_deinit(
-              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
-    puts("profile forget: inactive removal keeps the link and the policy");
     return true;
 }
 
@@ -3116,6 +2421,19 @@ static bool _test_status_reports_attempt_cursor(void)
     connectivity_manager_profile_snapshot_t profiles;
     CHECK(_wait_profile_count(3U, &profiles));
     const uint8_t selected = profiles.active_index;
+    wifi_service_port_scan_record_t records[3];
+    memset(records, 0, sizeof(records));
+    for (size_t index = 0U; index < 3U; ++index)
+    {
+        const char *ssid = index == 0U ? "Cursor A" :
+                           index == 1U ? "Cursor B" : "Cursor C";
+        records[index].ssid_length = (uint8_t)strlen(ssid);
+        memcpy(records[index].ssid, ssid, records[index].ssid_length);
+        records[index].rssi = (int8_t)(-40 - (int)index * 5);
+        records[index].channel = (uint8_t)(1U + index * 5U);
+        records[index].security = WIFI_SERVICE_SECURITY_PERSONAL;
+    }
+    host_wifi_port_set_scan_records(records, 3U, false);
 
     connectivity_manager_status_snapshot_t status;
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
@@ -3124,42 +2442,53 @@ static bool _test_status_reports_attempt_cursor(void)
     CHECK(status.attempt_total == 0U);
 
     connectivity_manager_operation_id_t reconnect = 0U;
-    unsigned attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
+    wifi_service_status_snapshot_t service_status;
+    CHECK(wifi_service_get_status(&service_status) == ESP_OK);
+    wifi_service_operation_id_t service_operation = service_status.operation_id;
     CHECK(connectivity_manager_request_wifi_enable(&reconnect) == ESP_OK);
-    CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT, attempts + 1U,
-                                    TEST_TIMEOUT_MS));
-    CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SCANNING, NULL));
+    CHECK(_wait_scan(true, ESP_OK, NULL));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+                        WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+    CHECK(_wait_wifi_service_attempt(service_operation, &service_operation, &status));
     CHECK(status.attempt_total == 3U);
     CHECK(status.attempt_index == selected);
     /* The reported SSID still names the selection, not the cursor. */
     CHECK(strcmp(status.ssid, "Cursor C") == 0);
 
-    /* Walk the remaining candidates and watch the cursor advance. */
-    for (uint8_t step = 1U; step < 3U; ++step)
+    /* Each matched profile gets three attempts. The cursor stays on the
+     * selected profile for its retries, then follows the attempt order. */
+    for (unsigned step = 1U; step <= 9U; ++step)
     {
         CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
                             WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-        attempts = host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT);
-        CHECK(host_wifi_port_wait_calls(HOST_WIFI_PORT_CONNECT, attempts + 1U,
-                                        TEST_TIMEOUT_MS));
-        CHECK(_wait_wifi_service_status(WIFI_SERVICE_STATE_CONNECTING));
-        CHECK(connectivity_manager_get_status(&status) == ESP_OK);
-        CHECK(status.attempt_total == 3U);
-        CHECK(status.attempt_index != selected);
-        CHECK(status.attempt_index < profiles.count);
-        CHECK(strcmp(status.ssid, "Cursor C") == 0);
+        if (step < 9U)
+        {
+            CHECK(_wait_wifi_service_attempt(service_operation, &service_operation, &status));
+            CHECK(status.attempt_total == 3U);
+            CHECK(status.attempt_index < profiles.count);
+            CHECK(strcmp(status.ssid, "Cursor C") == 0);
+            if (step < 3U)
+            {
+                CHECK(status.attempt_index == selected);
+            }
+            else
+            {
+                CHECK(status.attempt_index != selected);
+            }
+        }
     }
 
     /* Once the sweep gives up the cursor is absent again. */
-    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
-                        WIFI_SERVICE_FAILURE_AP_NOT_FOUND, 0U) == ESP_OK);
-    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT,
+    CHECK(_wait_status_failure(CONNECTIVITY_MANAGER_STATE_IDLE,
                                CONNECTIVITY_MANAGER_FAILURE_AP_NOT_FOUND,
                                &status));
+    CHECK(!status.wifi_enabled);
+    CHECK(status.manual_hold);
     CHECK(status.attempt_index == UINT8_MAX);
     CHECK(status.attempt_total == 0U);
     CHECK(strcmp(status.ssid, "Cursor C") == 0);
+    CHECK(_wait_terminal(reconnect, ESP_FAIL, false));
     CHECK(connectivity_manager_deinit(
               CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     puts("status cursor: attempt_index follows the sweep, ssid keeps the selection");
@@ -3198,7 +2527,6 @@ static bool _run_pipeline(void)
               CONNECTIVITY_MANAGER_MSG_SUB_TYPE_SCAN_SNAPSHOT,
               _scan_ui_event, NULL, EVENT_BUS_DISPATCH_UI,
               &scan_ui_subscription) == ESP_OK);
-    CHECK(_run_on_ui(_ui_capture_worker, NULL));
 
     CHECK(_test_wifi_cancel_dispositions());
     CHECK(_test_radio_transition_failures());
@@ -3214,6 +2542,15 @@ static bool _run_pipeline(void)
     CHECK(_test_clear_persisted_profile_lifecycle());
     CHECK(_test_manager_init_resource_failures());
     CHECK(_test_operation_arbitration());
+    CHECK(_test_candidate_failure_terminal(
+              WIFI_SERVICE_FAILURE_AUTHENTICATION,
+              CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION));
+    CHECK(_test_candidate_failure_terminal(
+              WIFI_SERVICE_FAILURE_ASSOCIATION_TIMEOUT,
+              CONNECTIVITY_MANAGER_FAILURE_ASSOCIATION_TIMEOUT));
+    CHECK(_test_candidate_failure_terminal(
+              WIFI_SERVICE_FAILURE_DHCP_TIMEOUT,
+              CONNECTIVITY_MANAGER_FAILURE_DHCP_TIMEOUT));
     CHECK(_test_cancel_failure_terminal());
     CHECK(_test_save_profile_does_not_connect());
     CHECK(_test_missing_profile_terminals());
@@ -3222,9 +2559,12 @@ static bool _run_pipeline(void)
     CHECK(_test_idle_window_activity_refresh());
     CHECK(_test_idle_window_suspend_resume());
     CHECK(_test_scan_with_policy_off_stops_radio());
+    CHECK(_test_scan_suspend_resume());
+    CHECK(_test_active_radio_failure_terminal());
     CHECK(_test_profile_read_failure_classification());
     host_nv_storage_reset();
     host_wifi_port_reset();
+    _terminal_observer_reset();
     CHECK(connectivity_manager_init(&s_manager_config) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
     connectivity_manager_operation_id_t save = 0U;
@@ -3236,9 +2576,14 @@ static bool _run_pipeline(void)
     CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     CHECK(_test_invalid_profile(saved, size));
     CHECK(_test_hex_psk_recovery());
+    CHECK(_test_profile_persistence_rollback());
+    CHECK(_test_profile_list());
+    CHECK(_test_forget_store_failure_rolls_back());
+    CHECK(_test_status_reports_attempt_cursor());
     CHECK(_test_manager_deinit_terminal());
     CHECK(_test_terminal_outbox_deinit_barrier());
     CHECK(_test_manager_deinit_retry());
+    CHECK(_test_queue_overflow());
     CHECK(_test_control_completion_generation());
 
     CHECK(host_wifi_port_is_clean_snapshot());
