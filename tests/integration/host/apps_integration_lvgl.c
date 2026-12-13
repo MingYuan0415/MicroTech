@@ -1358,8 +1358,10 @@ lv_obj_t *lv_tileview_add_tile(lv_obj_t *tileview, uint8_t col_id,
     {
         tile->tile_col = col_id;
         tile->tile_row = row_id;
-        tile->x = (int32_t)col_id * 320;
-        tile->y = (int32_t)row_id * 480;
+        tile->width = tileview->width;
+        tile->height = _host_lv_layout_height(tileview);
+        tile->x = (int32_t)col_id * tile->width;
+        tile->y = (int32_t)row_id * tile->height;
         if (tileview != NULL && tileview->tile_active == NULL)
         {
             tileview->tile_active = tile;
