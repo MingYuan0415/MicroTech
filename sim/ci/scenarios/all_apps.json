@@ -1188,20 +1188,8 @@
    }
   },
   {
-   "cmd": "touch",
-   "action": "down",
-   "x": 184,
-   "y": 402
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 184,
-   "y": 402
+   "cmd": "tap_text",
+   "text": "解除绑定"
   },
   {
    "cmd": "step",

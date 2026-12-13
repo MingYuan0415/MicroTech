@@ -2520,7 +2520,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_lv_resource_counts().timers == 0U);
     _assert_event_slot_headroom(0);
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "display"));
-    assert(_ui_has_text("拖动即时预览,松手保存"));
+    assert(_ui_has_text("自动熄屏"));
     assert(_wait_for_first_frame_completion());
     _assert_first_frame_probe(0U);
     _click_back();
@@ -3218,7 +3218,6 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(host_connectivity_manager_publish_status(&offline) == ESP_OK);
     assert(_wait_for_text_with_timers("时间不可用"));
 
-    /* SD mount state now lives in the settings hub device summary. */
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
@@ -3302,7 +3301,7 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
-    assert(_wait_for_text_with_timers("未连接"));
+    assert(_wait_for_text_with_timers("不可用"));
     assert(host_connectivity_manager_publish_status(&idle) == ESP_OK);
     assert(_wait_for_text_with_timers("未连接"));
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
@@ -3660,7 +3659,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "root", "系统设置", 0U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "root", "系统设置", 1U, 0U, 0U, 0U);
 
     _click_action("Wi-Fi");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "wifi"));
@@ -3694,7 +3693,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     _click_action("设备状态");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "device", "SD 卡", 1U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "device", "供电来源", 1U, 0U, 0U, 0U);
 
     _click_action("时间设置");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "time"));
@@ -3713,6 +3712,10 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
 
     assert(host_factory_reset_service_request_count() == 0U);
+    _click_action("存储管理");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "storage"));
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     _click_action("关于与维护");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "about"));
     _exercise_real_page_screen_lifecycle(
@@ -6625,7 +6628,7 @@ static void _test_settings_sound_page_volume(void)
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
     _click_action("声音");
-    assert(_wait_for_text("拖动即时生效,松手保存"));
+    assert(_wait_for_text("扬声器静音"));
     /* The page transition swallows pointer input until it settles. */
     _complete_animations();
 
@@ -6665,10 +6668,31 @@ static void _test_settings_sound_page_volume(void)
     assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
     assert(_ui_has_text("30%"));
     _click_action("声音");
-    assert(_wait_for_text("拖动即时生效,松手保存"));
+    assert(_wait_for_text("扬声器静音"));
     _complete_animations();
     _cc_slider(0U, &volume);
     assert(volume.snapshot.value == 30);
+    _click_action("+5%");
+    assert(host_audio_volume() == 35U);
+    assert(host_nv_volume() == 35U);
+    assert(host_nv_volume_set_count() == 2U);
+    _click_action("扬声器静音");
+    assert(_ui_has_text("已静音"));
+    assert(host_audio_volume() == 35U);
+    assert(host_nv_volume_set_count() == 2U);
+    _click_action("-5%");
+    assert(host_audio_volume() == 30U);
+    assert(host_nv_volume_set_count() == 3U);
+    assert(_ui_has_text("已保存 · 静音中"));
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
+    assert(_ui_has_text("静音"));
+    _click_action("声音");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "sound"));
+    assert(_ui_has_text("已静音"));
+    _click_action("扬声器静音");
+    assert(!_ui_has_text("已静音"));
+    assert(host_audio_volume() == 30U);
 
     /* No audio path greys the control instead of faking a level. */
     host_audio_set_available(false);

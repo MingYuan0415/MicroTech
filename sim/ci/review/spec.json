@@ -10,19 +10,34 @@
           "expect_visible": [
             "系统设置",
             "显示与电源",
+            "声音",
             "Wi-Fi",
             "蓝牙",
             "连接向导",
             "设备状态",
+            "存储管理",
             "关于与维护"
           ],
           "single_line": [
             "100%",
+            "显示与电源",
+            "设备状态",
+            "关于与维护",
+            "存储管理",
             "已连接",
             "已关闭",
             "SD"
           ],
           "allow_disabled": []
+        },
+        {
+          "name": "full_battery",
+          "seed": [
+            {"cmd": "set_power", "voltage": 4150, "pct": 100, "charging": false},
+            {"cmd": "wait_text", "text": "电量 100%", "timeout_ms": 10000}
+          ],
+          "expect_visible": ["设备状态", "电量 100%", "存储管理"],
+          "single_line": ["设备状态", "电量 100%", "存储管理"]
         }
       ]
     },
@@ -42,7 +57,7 @@
             "熄屏后待机"
           ],
           "single_line": [
-            "拖动即时预览",
+            "自动熄屏",
             "亮度"
           ],
           "allow_disabled": []
@@ -64,7 +79,8 @@
             "熄屏后待机"
           ],
           "single_line": [
-            "拖动即时预览"
+            "熄屏后待机",
+            "1 分钟"
           ],
           "allow_disabled": []
         }
@@ -80,12 +96,41 @@
           "expect_visible": [
             "声音",
             "音量",
-            "拖动即时生效,松手保存"
+            "扬声器静音",
+            "-5%",
+            "+5%"
           ],
           "single_line": [
-            "音量"
+            "音量",
+            "扬声器静音"
           ],
           "allow_disabled": []
+        },
+        {
+          "name": "muted",
+          "seed": [
+            {"cmd": "tap_text", "text": "扬声器静音"},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "+5%"},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["已保存 · 静音中", "扬声器静音"],
+          "single_line": ["已保存 · 静音中"]
+        }
+      ]
+    },
+    {
+      "app": "settings",
+      "page": "time",
+      "states": [
+        {
+          "name": "local_time",
+          "seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "step", "ms": 1320}
+          ],
+          "expect_visible": ["当前时间", "时间来源", "08:01", "Wi-Fi"],
+          "single_line": ["时间设置", "时间来源", "联网后自动校时"]
         }
       ]
     },
@@ -99,11 +144,14 @@
           "expect_visible": [
             "Wi-Fi 开关",
             "状态",
-            "网络",
-            "IP 地址"
+            "可用网络",
+            "重新扫描",
+            "手动添加网络"
           ],
+          "expect_absent": ["IP 地址"],
           "single_line": [
-            "关闭后保持离线",
+            "手动添加网络",
+            "重新扫描",
             "尚未保存任何网络"
           ],
           "allow_disabled": []
@@ -216,8 +264,8 @@
             "当前"
           ],
           "single_line": [
-            "关闭后保持离线",
-            "清除本机保存"
+            "已保存网络",
+            "清除已保存的凭据"
           ],
           "allow_disabled": [
             "忘记网络"
@@ -353,7 +401,7 @@
             "Cafe Guest"
           ],
           "single_line": [
-            "关闭后保持离线",
+            "Wi-Fi 开关",
             "正在尝试",
             "尝试进度"
           ],
@@ -1689,8 +1737,8 @@
             "配对手机"
           ],
           "single_line": [
-            "关闭后暂停配对",
-            "开启绑定窗口"
+            "关闭后暂停连接",
+            "开启蓝牙并等待连接"
           ],
           "allow_disabled": [
             "配对手机"
@@ -1786,8 +1834,10 @@
           ],
           "expect_visible": [
             "已绑定",
-            "手机可随时连接"
+            "手机可随时连接",
+            "解除绑定"
           ],
+          "expect_absent": ["配对手机"],
           "single_line": [],
           "allow_disabled": []
         },
@@ -1810,20 +1860,8 @@
               "ms": 990
             },
             {
-              "cmd": "touch",
-              "action": "down",
-              "x": 184,
-              "y": 402
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 184,
-              "y": 402
+              "cmd": "tap_text",
+              "text": "解除绑定"
             },
             {
               "cmd": "step",
@@ -1883,7 +1921,7 @@
             "设备状态",
             "电量",
             "供电来源",
-            "SD 卡",
+            "已挂载",
             "立即熄屏",
             "时间设置",
             "存储管理"
@@ -7529,21 +7567,8 @@
         "level/root"
       ],
       "states": {
-        "settings/wifi/saved_profiles": {
-          "allow_truncation_add": [
-            "办公室 Mesh 主"
-          ]
-        },
-        "settings/wifi/scan_list": {
-          "allow_truncation_add": [
-            "a very long neighbour guest netw",
-            "办公室 Mesh 主"
-          ]
-        },
-        "settings/about/about": {
-          "allow_truncation_add": [
-            "Jan  1 2026"
-          ]
+        "settings/display/standby_available": {
+          "expect_visible_remove": ["熄屏后待机"]
         },
         "menu/root/index": {
           "expect_visible_remove": [

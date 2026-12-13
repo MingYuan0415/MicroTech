@@ -24,6 +24,14 @@
         {"cmd": "tap_text", "text": "常用"},
         {"cmd": "step", "times": 30},
         {"cmd": "tree_assert", "contains": {"text": "系统设置"}},
-        {"cmd": "tree_assert", "absent": {"text": "时钟"}}
+        {"cmd": "tree_assert", "absent": {"text": "时钟"}},
+        {"cmd": "tap_text", "text": "系统设置"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tree_assert", "absent": {"text": "连接向导"}},
+        {"cmd": "tree_assert", "contains": {"text": "关于与维护"}},
+        {"cmd": "tap_text", "text": "存储管理"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tree_assert", "contains": {"text": "挂载状态"}},
+        {"cmd": "tree_assert", "absent": {"text": "文件管理"}}
     ]
 }
