@@ -3954,7 +3954,7 @@ static void MT_TEST_MAYBE_UNUSED _test_music_page_screen_lifecycles(void)
 
 typedef struct flybirds_progress
 {
-    bool launch;
+    lv_obj_t *field;
     int32_t bird_y;
     bool game_over;
 } flybirds_progress_t;
@@ -3962,13 +3962,20 @@ typedef struct flybirds_progress
 static esp_err_t _flybirds_progress_on_ui(void *arg)
 {
     flybirds_progress_t *progress = arg;
-    host_lv_system_object_snapshot_t hud;
-    if (!host_lv_visible_label_snapshot(
-                "得分", &s_theme_fonts[APP_THEME_FONT_SMALL], &hud))
+    if (progress->field == NULL)
     {
-        return ESP_ERR_NOT_FOUND;
+        host_lv_system_object_snapshot_t launch;
+        if (!host_lv_visible_label_snapshot(
+                    "起飞", &s_theme_fonts[APP_THEME_FONT_BODY], &launch))
+        {
+            return ESP_ERR_NOT_FOUND;
+        }
+        lv_obj_t *button = lv_obj_get_parent(launch.object);
+        lv_obj_t *ready = lv_obj_get_parent(lv_obj_get_parent(button));
+        progress->field = lv_obj_get_parent(ready);
+        assert(lv_obj_send_event(progress->field, LV_EVENT_PRESSED, NULL) == LV_RESULT_OK);
     }
-    lv_obj_t *field = lv_obj_get_parent(lv_obj_get_parent(hud.object));
+    lv_obj_t *field = progress->field;
     lv_obj_t *bird = NULL;
     const uint32_t children = lv_obj_get_child_count(field);
     for (uint32_t index = 0U; index < children; ++index)
@@ -3985,13 +3992,9 @@ static esp_err_t _flybirds_progress_on_ui(void *arg)
     {
         return ESP_ERR_NOT_FOUND;
     }
-    if (progress->launch)
-    {
-        assert(lv_obj_send_event(field, LV_EVENT_PRESSED, NULL) == LV_RESULT_OK);
-        progress->launch = false;
-    }
     progress->bird_y = lv_obj_get_y(bird);
     progress->game_over = host_lv_has_text("本局得分");
+    assert(host_lv_has_text("得分") != progress->game_over);
     return ESP_OK;
 }
 
@@ -4009,7 +4012,7 @@ static void MT_TEST_MAYBE_UNUSED _test_flybirds_failed_pause_keeps_ticking(void)
         assert(app_page_is_actived(APP_MANAGER_ID_FLYBIRDS, "root"));
         assert(_wait_for_dynamic_task_count(1U));
         assert(audio_service_get_state() == AUDIO_SERVICE_STATE_RUNNING);
-        flybirds_progress_t progress = {.launch = true};
+        flybirds_progress_t progress = {0};
         assert(app_manager_ui_call(_flybirds_progress_on_ui, &progress,
                                    UI_TIMEOUT_MS) == ESP_OK);
         assert(!progress.game_over);

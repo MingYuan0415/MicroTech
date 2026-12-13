@@ -82,7 +82,7 @@ class FlybirdsRPC:
             hud_children.append(_node(
                 'lv_obj', 210, 76, 24, 24, hidden=True,
                 children=[_label('0', 210, 76, 24)]))
-        hud = _node('lv_obj', 132, 70, 112, 40, children=hud_children)
+        hud = _node('lv_obj', 132, 12, 112, 40, hidden=self.over, children=hud_children)
         card_score = ('0' if self.restarted or not self.first_over
                       or self.fault == 'early_death' else '1')
         restart = _node(
@@ -93,7 +93,6 @@ class FlybirdsRPC:
                                _label(card_score, 172, 198, 24),
                                _label('最高 1', 144, 242, 88), restart])
         field = _node('lv_obj', 0, 64, 368, 384, children=[
-            hud,
             _node('lv_obj', 88, 240, 30, 24),
             # A departed pair remains present but is no longer the target.
             _node('lv_obj', -70, 64, 60, 100),
@@ -101,7 +100,7 @@ class FlybirdsRPC:
             _node('lv_obj', 180, 64, 60, 100),
             _node('lv_obj', 180, 290, 60, 158),
             card])
-        return _node('lv_obj', 0, 0, 368, 448, children=[field])
+        return _node('lv_obj', 0, 0, 368, 448, children=[hud, field])
 
     def rpc(self, _sock, method, params=None):
         params = params or {}

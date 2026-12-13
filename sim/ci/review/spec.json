@@ -6461,21 +6461,25 @@
         {
           "name": "ready",
           "seed": [],
-          "expect_visible": [
-            "飞鸟",
-            "轻点屏幕起飞",
-            "最高 0",
-            "得分"
+          "expect_visible": ["飞鸟", "起飞", "最高 0"],
+          "expect_absent": ["得分", "再来一局"],
+          "expect_image": ["0x57E0", "0x57E2", "0x57E3"],
+          "single_line": ["飞鸟", "起飞", "最高 0"]
+        },
+        {
+          "name": "sound",
+          "fresh": true,
+          "seed": [
+            {"cmd": "touch_pct", "action": "down", "x_pct": 89, "y_pct": 9},
+            {"cmd": "step", "times": 2},
+            {"cmd": "touch_pct", "action": "up", "x_pct": 89, "y_pct": 9}
           ],
-          "single_line": [
-            "轻点屏幕起飞",
-            "最高 0",
-            "得分"
-          ],
-          "allow_disabled": []
+          "expect_visible": ["声音设置", "背景音乐", "音效", "完成", "返回主页"],
+          "single_line": ["声音设置", "背景音乐", "音效", "完成", "返回主页"]
         },
         {
           "name": "paused",
+          "fresh": true,
           "seed": [
             {
               "cmd": "touch",
@@ -6498,103 +6502,40 @@
               "times": 4
             },
             {
-              "cmd": "touch",
+              "cmd": "touch_pct",
               "action": "down",
-              "x": 331,
-              "y": 41
+              "x_pct": 89,
+              "y_pct": 9
             },
             {
               "cmd": "step",
               "times": 2
             },
             {
-              "cmd": "touch",
+              "cmd": "touch_pct",
               "action": "up",
-              "x": 331,
-              "y": 41
+              "x_pct": 89,
+              "y_pct": 9
             },
             {
               "cmd": "step",
               "times": 3
             }
           ],
-          "expect_visible": [
-            "已暂停",
-            "继续",
-            "音乐：开",
-            "音效：开",
-            "返回主页"
-          ],
-          "single_line": [
-            "已暂停",
-            "继续",
-            "音乐：开",
-            "音效：开",
-            "返回主页"
-          ],
-          "allow_disabled": []
+          "expect_visible": ["已暂停", "得分", "继续", "背景音乐", "音效", "返回主页"],
+          "single_line": ["已暂停", "得分", "继续", "背景音乐", "音效", "返回主页"]
         },
         {
           "name": "game_over",
+          "fresh": true,
           "seed": [
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 184,
-              "y": 194
-            },
-            {
-              "cmd": "step",
-              "times": 2
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 184,
-              "y": 194
-            },
-            {
-              "cmd": "step",
-              "times": 3
-            },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 114,
-              "y": 344
-            },
-            {
-              "cmd": "step",
-              "times": 2
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 114,
-              "y": 344
-            },
-            {
-              "cmd": "step",
-              "times": 3
-            },
-            {
-              "cmd": "step",
-              "times": 90
-            }
+            {"cmd": "touch", "action": "down", "x": 114, "y": 344},
+            {"cmd": "step", "times": 2},
+            {"cmd": "touch", "action": "up", "x": 114, "y": 344},
+            {"cmd": "step", "times": 45}
           ],
-          "expect_visible": [
-            "本局得分",
-            "最高 0",
-            "再来一局",
-            "返回"
-          ],
-          "single_line": [
-            "本局得分",
-            "最高 0",
-            "再来一局",
-            "返回"
-          ],
-          "allow_disabled": []
+          "expect_visible": ["落地了", "本局得分", "最高 0", "再来一局", "返回主页"],
+          "single_line": ["落地了", "本局得分", "最高 0", "再来一局", "返回主页"]
         }
       ]
     },

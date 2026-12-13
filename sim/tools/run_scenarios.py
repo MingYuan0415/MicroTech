@@ -584,25 +584,22 @@ class Runner:
 
         def snapshot():
             entries = list(paths(self.call('sim.tree')['tree']))
-            hud_labels = [(node, ancestors) for node, ancestors, hidden in entries
-                          if not hidden and node.get('text') == '得分']
-            assert len(hud_labels) == 1, 'expected unique visible 得分 HUD'
-            _, ancestors = hud_labels[0]
-            assert len(ancestors) >= 2, 'HUD lacks field ancestor'
-            hud, field = ancestors[-1], ancestors[-2]
+            hud_labels = [(ancestors[-1], hidden) for node, ancestors, hidden in entries
+                          if ancestors and node.get('text') == '得分']
+            assert len(hud_labels) == 1, 'expected unique 得分 HUD'
+            hud, hud_hidden = hud_labels[0]
             headings = [(node, parents, hidden) for node, parents, hidden in entries
                         if node.get('text') == '本局得分']
-            assert len(headings) == 1 and headings[0][1], \
+            assert len(headings) == 1 and len(headings[0][1]) >= 2, \
                 'expected unique settlement card'
             _, parents, over_hidden = headings[0]
-            card = parents[-1]
-            assert any(parent is field for parent in parents), \
-                'settlement card outside game field'
+            field, card = parents[-2:]
+            assert hud_hidden != over_hidden, 'expected either HUD or settlement'
             return field, hud, card, over_hidden
 
         def playing(field, over_hidden):
             assert over_hidden, 'premature death before HUD score 1'
-            assert not any(node.get('text') in ('轻点屏幕起飞', '已暂停')
+            assert not any(node.get('text') in ('起飞', '已暂停')
                            for node in texts(field)), 'expected PLAYING state'
 
         def frame():
@@ -665,19 +662,19 @@ class Runner:
         def wait_over(expected):
             for elapsed in range(121):
                 field, hud, card, over_hidden = snapshot()
-                numeric(hud, expected, 'HUD')
                 if not over_hidden:
                     numeric(card, expected, 'settlement')
                     assert [node['text'] for node in texts(card)
                             if node['text'].startswith('最高 ')] == ['最高 1'], \
                         'settlement highest score must be 1'
                     return card
+                numeric(hud, expected, 'HUD')
                 assert elapsed < 120, 'settlement not visible within 120 frames'
                 frame()
 
         card = wait_over(1)
         for _ in range(6):
-            frame()  # Let the existing 180 ms card fade finish for visual proof.
+            frame()
         self._step({'cmd': 'screenshot', 'name': 'flybirds_over.png'})
         buttons = [node for node in texts(card) if node['text'] == '再来一局']
         assert len(buttons) == 1, 'expected unique settlement restart control'

@@ -234,6 +234,7 @@ extern const lv_font_t host_lv_default_font;
 
 typedef int lv_text_align_t;
 
+typedef int lv_align_t;
 #define LV_ALIGN_TOP_LEFT             0
 #define LV_ALIGN_TOP_RIGHT            2
 #define LV_ALIGN_BOTTOM_RIGHT         6

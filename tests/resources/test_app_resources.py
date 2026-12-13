@@ -62,6 +62,23 @@ def _theme_palette() -> set[str]:
 
 
 class AppResourceTest(unittest.TestCase):
+    def test_flybirds_scene_geometry(self) -> None:
+        app = APPS_DIR / "flybirds_app"
+        rules = (app / "src" / "flybirds_game.h").read_text()
+        sizes = {name: int(value) for name, value in re.findall(
+            r"#define FLYBIRDS_(BIRD_WIDTH|BIRD_HEIGHT|DEFAULT_FIELD_WIDTH)\s+(\d+)", rules)}
+        bird = (sizes["BIRD_WIDTH"], sizes["BIRD_HEIGHT"])
+        manifest = (app / "resource_manifest.cmake").read_text()
+        for name, (width, height) in {
+            "glide": bird, "lift": bird, "moon": (72, 72),
+            "ridge": (sizes["DEFAULT_FIELD_WIDTH"], 40),
+        }.items():
+            with self.subTest(name=name):
+                self.assertIn(f"assets/{name}.svg|flybirds__{name}.png|"
+                              f"APP_IMAGE_FLYBIRDS_{name.upper()}|{width}|{height}|SVG", manifest)
+                drawing = ET.parse(app / "assets" / f"{name}.svg").getroot()
+                self.assertEqual(drawing.get("viewBox"), f"0 0 {width} {height}")
+
     def test_app_icons_are_svg_sources(self) -> None:
         """Every App declares exactly one SVG app icon."""
         self.assertGreater(len(APP_DIRS), 5)
