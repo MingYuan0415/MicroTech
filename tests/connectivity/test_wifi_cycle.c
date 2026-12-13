@@ -64,10 +64,29 @@ static bool _wait_scan_running(void)
     for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
     {
         connectivity_manager_scan_snapshot_t scan;
+        wifi_service_scan_snapshot_t radio;
         if (connectivity_manager_get_scan_snapshot(&scan) == ESP_OK &&
-                scan.running)
+                scan.running && wifi_service_get_scan_snapshot(&radio) == ESP_OK &&
+                radio.state == WIFI_SERVICE_SCAN_RUNNING)
         {
             return true;
+        }
+        _sleep_one_ms();
+    }
+    return false;
+}
+
+static bool _wait_scan_result(connectivity_manager_operation_id_t operation,
+                              esp_err_t result)
+{
+    for (unsigned attempt = 0U; attempt < TEST_TIMEOUT_MS; ++attempt)
+    {
+        connectivity_manager_scan_snapshot_t scan;
+        if (connectivity_manager_get_scan_snapshot(&scan) == ESP_OK &&
+                scan.operation_id == operation && !scan.running)
+        {
+            return scan.last_error == result &&
+                   scan.operation_canceled == (result == ESP_ERR_NOT_FINISHED);
         }
         _sleep_one_ms();
     }
@@ -487,7 +506,7 @@ static bool _test_scan_timeout_turns_wifi_off(void)
     return true;
 }
 
-static bool _test_forget_active_link(void)
+static bool _test_forget_active_link(bool single)
 {
     host_nv_storage_reset();
     host_wifi_port_reset();
@@ -497,6 +516,11 @@ static bool _test_forget_active_link(void)
     CHECK(_wait_manager_state(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
 
     connectivity_manager_operation_id_t save = 0U;
+    if (single)
+    {
+        CHECK(_save_profile("Other", "other123", &save));
+        CHECK(_save_profile("Unused", "unused12", &save));
+    }
     CHECK(_save_profile("ActiveForget", "active12", &save));
     _set_scan_record("ActiveForget",
                      CONNECTIVITY_MANAGER_SECURITY_PERSONAL);
@@ -510,15 +534,92 @@ static bool _test_forget_active_link(void)
     CHECK(_wait_manager_state(CONNECTIVITY_MANAGER_STATE_IP_READY, NULL));
 
     connectivity_manager_operation_id_t forget = 0U;
-    CHECK(connectivity_manager_request_forget(&forget) == ESP_OK);
+    if (single)
+    {
+        const unsigned stops = host_wifi_port_call_count(HOST_WIFI_PORT_STOP);
+        CHECK(connectivity_manager_request_forget_network("Unused",
+                strlen("Unused"), &forget) == ESP_OK);
+        CHECK(_wait_terminal(forget, ESP_OK));
+        CHECK(_wait_manager_state(CONNECTIVITY_MANAGER_STATE_IP_READY, NULL));
+        CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_STOP) == stops);
+        CHECK(connectivity_manager_request_forget_network("ActiveForget",
+                strlen("ActiveForget"), &forget) == ESP_OK);
+    }
+    else
+    {
+        CHECK(connectivity_manager_request_forget(&forget) == ESP_OK);
+    }
     CHECK(_wait_terminal(forget, ESP_OK));
-    CHECK(_wait_profiles_empty());
     CHECK(host_wifi_port_state() == WIFI_SERVICE_PORT_STATE_STOPPED);
-    CHECK(host_nv_storage_erase_count() == 1U);
+    connectivity_manager_status_snapshot_t status;
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(!status.wifi_enabled && status.manual_hold);
+    CHECK(status.profile_count == (single ? 1U : 0U));
+    CHECK(single ? _wait_profile_ssid("Other") : _wait_profiles_empty());
+    CHECK(host_nv_storage_erase_count() == (single ? 0U : 1U));
     CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     event_bus_deinit();
     CHECK(app_manager_mailbox_deinit() == ESP_OK);
     puts("wifi cycle: forget clears an active link");
+    return true;
+}
+
+static bool _test_connected_scan_recovery(void)
+{
+    host_nv_storage_reset();
+    host_wifi_port_reset();
+    CHECK(app_manager_mailbox_init() == ESP_OK);
+    CHECK(event_bus_init() == ESP_OK);
+    CHECK(connectivity_manager_init(&s_config) == ESP_OK);
+    CHECK(_wait_manager_state(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
+
+    connectivity_manager_operation_id_t operation = 0U;
+    CHECK(_save_profile("Rescan", "rescan12", &operation));
+    _set_scan_record("Rescan", CONNECTIVITY_MANAGER_SECURITY_PERSONAL);
+    CHECK(connectivity_manager_request_wifi_enable(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(_submit_scan_done());
+    CHECK(_wait_connect_calls(1U));
+    CHECK(_complete_connection());
+    CHECK(_wait_terminal(operation, ESP_OK));
+
+    const unsigned stops = host_wifi_port_call_count(HOST_WIFI_PORT_STOP);
+    host_wifi_port_set_scan_id(UINT8_MAX - 4U);
+    CHECK(connectivity_manager_request_scan(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(_submit_scan_done());
+    CHECK(_wait_scan_result(operation, ESP_OK));
+    CHECK(connectivity_manager_request_scan(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(connectivity_manager_cancel(operation) == ESP_OK);
+    CHECK(_wait_scan_result(operation, ESP_ERR_NOT_FINISHED));
+    CHECK(connectivity_manager_request_scan(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(_submit_scan_done());
+    CHECK(_wait_scan_result(operation, ESP_OK));
+    CHECK(connectivity_manager_request_scan(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(_wait_scan_result(operation, ESP_ERR_TIMEOUT));
+    CHECK(host_wifi_port_scan_id() == UINT8_MAX);
+    const wifi_service_port_event_t late =
+    {
+        .type = WIFI_SERVICE_PORT_EVENT_SCAN_DONE,
+        .epoch = host_wifi_port_epoch(),
+        .status = ESP_FAIL,
+        .scan_id = host_wifi_port_scan_id(),
+    };
+    CHECK(connectivity_manager_request_scan(&operation) == ESP_OK);
+    CHECK(_wait_scan_running());
+    CHECK(host_wifi_port_scan_id() == 1U);
+    CHECK(wifi_service_port_submit_event(&late) == ESP_OK);
+    CHECK(_submit_scan_done());
+    CHECK(_wait_scan_result(operation, ESP_OK));
+    CHECK(_wait_manager_state(CONNECTIVITY_MANAGER_STATE_IP_READY, NULL));
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_STOP) == stops);
+    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    event_bus_deinit();
+    CHECK(app_manager_mailbox_deinit() == ESP_OK);
+    puts("wifi cycle: connected scan recovers after cancel and timeout");
     return true;
 }
 
@@ -777,7 +878,11 @@ int main(void)
     {
         return 1;
     }
-    if (!_test_forget_active_link())
+    if (!_test_forget_active_link(false) || !_test_forget_active_link(true))
+    {
+        return 1;
+    }
+    if (!_test_connected_scan_recovery())
     {
         return 1;
     }

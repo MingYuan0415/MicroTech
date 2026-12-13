@@ -101,8 +101,6 @@ target_compile_options(test_wifi_cycle PRIVATE
     -include "${PROJECT_ROOT}/tests/host/sdkconfig.h"
     -Wall -Wextra -Werror -Wpedantic -Wno-variadic-macros -UNDEBUG)
 target_link_libraries(test_wifi_cycle PRIVATE Threads::Threads)
-add_test(NAME wifi_cycle COMMAND test_wifi_cycle)
-set_tests_properties(wifi_cycle PROPERTIES TIMEOUT 20)
 
 add_executable(test_wifi_service_idf_port
     test_wifi_service_idf_port.c
@@ -127,23 +125,27 @@ target_compile_options(test_wifi_service_idf_port PRIVATE
     -UNDEBUG
 )
 
+add_library(connectivity_sanitizer INTERFACE)
+target_link_libraries(test_connectivity_pipeline PRIVATE connectivity_sanitizer)
+target_link_libraries(test_wifi_cycle PRIVATE connectivity_sanitizer)
+target_link_libraries(test_wifi_service_idf_port PRIVATE connectivity_sanitizer)
 if(CONNECTIVITY_SANITIZER STREQUAL "address")
-    target_compile_options(test_connectivity_pipeline PRIVATE
+    target_compile_options(connectivity_sanitizer INTERFACE
         -fsanitize=address,undefined
         -fno-omit-frame-pointer
         -fno-sanitize-recover=all
     )
-    target_link_options(test_connectivity_pipeline PRIVATE
+    target_link_options(connectivity_sanitizer INTERFACE
         -fsanitize=address,undefined
         -fno-omit-frame-pointer
         -fno-sanitize-recover=all
     )
 elseif(CONNECTIVITY_SANITIZER STREQUAL "thread")
-    target_compile_options(test_connectivity_pipeline PRIVATE
+    target_compile_options(connectivity_sanitizer INTERFACE
         -fsanitize=thread
         -fno-omit-frame-pointer
     )
-    target_link_options(test_connectivity_pipeline PRIVATE
+    target_link_options(connectivity_sanitizer INTERFACE
         -fsanitize=thread
         -fno-omit-frame-pointer
     )
@@ -154,12 +156,11 @@ endif()
 
 if(CONNECTIVITY_SANITIZER STREQUAL "thread" AND
         CONNECTIVITY_SETARCH AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
-    add_test(NAME connectivity_pipeline COMMAND
-        ${CONNECTIVITY_SETARCH} x86_64 -R
-        $<TARGET_FILE:test_connectivity_pipeline>)
-else()
-    add_test(NAME connectivity_pipeline COMMAND test_connectivity_pipeline)
+    set(CONNECTIVITY_TEST_LAUNCHER ${CONNECTIVITY_SETARCH} x86_64 -R)
 endif()
+foreach(suite wifi_cycle connectivity_pipeline wifi_service_idf_port)
+    add_test(NAME ${suite} COMMAND ${CONNECTIVITY_TEST_LAUNCHER} $<TARGET_FILE:test_${suite}>)
+endforeach()
+set_tests_properties(wifi_cycle PROPERTIES TIMEOUT 20)
 set_tests_properties(connectivity_pipeline PROPERTIES TIMEOUT 40)
-add_test(NAME wifi_service_idf_port COMMAND test_wifi_service_idf_port)
 set_tests_properties(wifi_service_idf_port PROPERTIES TIMEOUT 10)

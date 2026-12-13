@@ -350,6 +350,13 @@ uint64_t host_wifi_port_epoch(void)
     return epoch;
 }
 
+void host_wifi_port_set_scan_id(uint8_t scan_id)
+{
+    (void)pthread_mutex_lock(&s_port.lock);
+    s_port.scan_id = scan_id;
+    (void)pthread_mutex_unlock(&s_port.lock);
+}
+
 uint8_t host_wifi_port_scan_id(void)
 {
     (void)pthread_mutex_lock(&s_port.lock);

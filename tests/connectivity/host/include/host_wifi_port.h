@@ -81,6 +81,7 @@ bool host_wifi_port_scan_owned(void);
 uint64_t host_wifi_port_epoch(void);
 /** @brief Return the fake scan identifier. */
 uint8_t host_wifi_port_scan_id(void);
+void host_wifi_port_set_scan_id(uint8_t scan_id);
 
 /** @brief Configure fake scan records. */
 void host_wifi_port_set_scan_records(
