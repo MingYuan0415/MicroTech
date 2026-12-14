@@ -5057,6 +5057,8 @@ static esp_err_t _pull_refresh_attach_on_ui(void *arg)
     assert(s_pull_refresh.root_event == NULL);
     assert(s_pull_refresh.content_event == NULL);
     assert(lv_obj_is_clickable(page.root) == root_was_clickable);
+    assert(s_pull_refresh.hint != NULL);
+    assert(lv_obj_has_flag(s_pull_refresh.hint, LV_OBJ_FLAG_HIDDEN));
     app_ui_pull_refresh_resume(&s_pull_refresh);
     assert(s_pull_refresh.root_event != NULL);
     assert(s_pull_refresh.content_event != NULL);
@@ -5092,6 +5094,7 @@ static esp_err_t _pull_refresh_pause_on_ui(void *arg)
     assert(host_lv_live_timer_count() + 1U == *timers_before);
     assert(!s_pull_refresh.refreshing);
     assert(s_pull_refresh.offset == 0);
+    assert(lv_obj_has_flag(s_pull_refresh.hint, LV_OBJ_FLAG_HIDDEN));
     return ESP_OK;
 }
 
@@ -5139,6 +5142,7 @@ static void _test_pull_refresh_hold(void)
     assert(_touch(TOUCH_ACTION_MOVE, 184, 420));
     assert(s_pull_refresh.armed);
     assert(s_pull_refresh.offset == 56);
+    assert(!lv_obj_has_flag(s_pull_refresh.hint, LV_OBJ_FLAG_HIDDEN));
     assert(_touch(TOUCH_ACTION_RELEASE, 184, 420));
     assert(s_pull_refresh.refreshing);
     assert(s_pull_refresh.offset == 56);

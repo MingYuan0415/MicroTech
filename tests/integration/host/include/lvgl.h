@@ -18,6 +18,16 @@ typedef struct lv_timer_t lv_timer_t;
 typedef struct lv_event_t lv_event_t;
 /** @brief Opaque fake LVGL event descriptor. */
 typedef struct lv_event_dsc_t lv_event_dsc_t;
+/** @brief Opaque fake LVGL draw layer. */
+typedef struct lv_layer_t lv_layer_t;
+/** @brief Fake LVGL draw area. */
+typedef struct lv_area_t
+{
+    int32_t x1;
+    int32_t y1;
+    int32_t x2;
+    int32_t y2;
+} lv_area_t;
 /** @brief Opaque fake LVGL display. */
 typedef struct lv_display_t lv_display_t;
 /** @brief Opaque fake LVGL input device. */
@@ -25,8 +35,20 @@ typedef struct lv_indev_t lv_indev_t;
 /** @brief Fake LVGL image descriptor. */
 typedef struct lv_image_dsc_t
 {
-    uint32_t marker;
+    struct
+    {
+        uint8_t magic;
+        uint8_t cf;
+        uint16_t flags;
+        uint16_t w;
+        uint16_t h;
+        uint16_t stride;
+        uint16_t reserved_2;
+    } header;
+    uint32_t data_size;
+    const uint8_t *data;
 } lv_image_dsc_t;
+#define LV_IMAGE_HEADER_MAGIC 0x19U
 /** @brief Opaque fake LVGL chart series. */
 typedef struct lv_chart_series_t lv_chart_series_t;
 /** @brief Fake LVGL animation with the public timing fields used by LVGL. */
@@ -248,6 +270,7 @@ typedef int lv_align_t;
 #define LV_ALIGN_OUT_BOTTOM_LEFT      5
 #define LV_ALIGN_OUT_LEFT_MID          17
 #define LV_ALIGN_OUT_RIGHT_MID         20
+#define LV_IMAGE_ALIGN_TILE           11
 #define LV_IMAGE_ALIGN_COVER          12
 #define LV_ANIM_OFF                   0
 #define LV_ANIM_ON                    1
@@ -287,6 +310,7 @@ typedef int lv_align_t;
 #define LV_EVENT_SCROLL_BEGIN         18
 #define LV_EVENT_SCROLL_END           19
 #define LV_EVENT_SCROLL               20
+#define LV_EVENT_DRAW_MAIN            33
 typedef int lv_flex_flow_t;
 typedef int lv_flex_align_t;
 #define LV_FLEX_ALIGN_START           0
@@ -665,6 +689,30 @@ int32_t lv_obj_get_style_text_letter_space(const lv_obj_t *object,
         lv_style_selector_t selector);
 /** @brief Return a fake object's height. */
 int32_t lv_obj_get_height(const lv_obj_t *object);
+/** @brief Fill the fake object's absolute coordinates. */
+void lv_obj_get_coords(const lv_obj_t *object, lv_area_t *coords);
+/** @brief Return a fake area width. */
+int32_t lv_area_get_width(const lv_area_t *area);
+/** @brief Return a fake area height. */
+int32_t lv_area_get_height(const lv_area_t *area);
+/** @brief Fake draw descriptor base. */
+typedef struct lv_draw_dsc_base_t
+{
+    lv_layer_t *layer;
+} lv_draw_dsc_base_t;
+/** @brief Fake rectangle draw descriptor used by the weather background. */
+typedef struct lv_draw_rect_dsc_t
+{
+    lv_draw_dsc_base_t base;
+    int32_t radius;
+    lv_opa_t bg_opa;
+    lv_color_t bg_color;
+} lv_draw_rect_dsc_t;
+/** @brief Initialize a fake rectangle draw descriptor. */
+void lv_draw_rect_dsc_init(lv_draw_rect_dsc_t *dsc);
+/** @brief No-op rectangle draw for layout-only host tests. */
+void lv_draw_rect(lv_layer_t *layer, const lv_draw_rect_dsc_t *dsc,
+                  const lv_area_t *coords);
 /** @brief Set a fake object's inherited opacity. */
 void lv_obj_set_style_opa(lv_obj_t *object, lv_opa_t opacity,
                           lv_style_selector_t selector);
@@ -700,8 +748,10 @@ void *lv_event_get_user_data(lv_event_t *event);
 lv_obj_t *lv_event_get_target(lv_event_t *event);
 /** @brief Return the fake event target as an object. */
 lv_obj_t *lv_event_get_target_obj(lv_event_t *event);
-/** @brief Return the fake event's current target as an object. */
+/** @brief Return a fake event's current target as an object. */
 lv_obj_t *lv_event_get_current_target_obj(lv_event_t *event);
+/** @brief Return the fake draw layer for a draw event. */
+lv_layer_t *lv_event_get_layer(lv_event_t *event);
 /** @brief Return the input device which generated a pointer event. */
 lv_indev_t *lv_event_get_indev(lv_event_t *event);
 /** @brief Return the fake event parameter. */

@@ -1546,15 +1546,65 @@ void lv_image_set_src(lv_obj_t *image, const void *source)
     {
         return;
     }
-
     image->image_source = source;
-    const lv_draw_buf_t *draw_buf = source;
-    if (draw_buf != NULL && draw_buf->data != NULL &&
-            draw_buf->header.w > 0U && draw_buf->header.h > 0U)
+}
+
+lv_layer_t *lv_event_get_layer(lv_event_t *event)
+{
+    (void)event;
+    return NULL;
+}
+
+void lv_obj_get_coords(const lv_obj_t *object, lv_area_t *coords)
+{
+    if (coords == NULL)
     {
-        image->width = (int32_t)draw_buf->header.w;
-        image->height = (int32_t)draw_buf->header.h;
+        return;
     }
+    if (object == NULL)
+    {
+        *coords = (lv_area_t)
+        {
+            0, 0, -1, -1
+        };
+        return;
+    }
+    *coords = (lv_area_t)
+    {
+        .x1 = object->x,
+        .y1 = object->y,
+        .x2 = object->x + object->width - 1,
+        .y2 = object->y + object->height - 1,
+    };
+}
+
+int32_t lv_area_get_width(const lv_area_t *area)
+{
+    return area != NULL ? area->x2 - area->x1 + 1 : 0;
+}
+
+int32_t lv_area_get_height(const lv_area_t *area)
+{
+    return area != NULL ? area->y2 - area->y1 + 1 : 0;
+}
+
+void lv_draw_rect_dsc_init(lv_draw_rect_dsc_t *dsc)
+{
+    if (dsc != NULL)
+    {
+        *dsc = (lv_draw_rect_dsc_t)
+        {
+            0
+        };
+    }
+}
+
+void lv_draw_rect(lv_layer_t *layer, const lv_draw_rect_dsc_t *dsc,
+                  const lv_area_t *coords)
+{
+    (void)layer;
+    (void)dsc;
+    (void)coords;
 }
 
 lv_result_t lv_draw_buf_init(lv_draw_buf_t *draw_buf, uint32_t width,
