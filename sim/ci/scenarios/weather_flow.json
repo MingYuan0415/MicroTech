@@ -82,6 +82,12 @@
         {"cmd": "step", "times": 30},
         {"cmd": "wait_idle"},
         {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "详细预报"}},
-        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "35.6°C", "flags.visible": true}}
+        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "35.6°C", "flags.visible": true}},
+        {"cmd": "drag", "x0": 270, "y0": 280, "x1": 60, "y1": 280, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "tree_assert", "contains": {"text": "09:00", "flags.visible": true}},
+        {"cmd": "drag", "x0": 160, "y0": 400, "x1": 160, "y1": 155, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "drag", "x0": 160, "y0": 400, "x1": 160, "y1": 155, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "drag", "x0": 160, "y0": 400, "x1": 160, "y1": 155, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "tree_assert", "contains": {"text": "16:00", "flags.visible": true}}
     ]
 }

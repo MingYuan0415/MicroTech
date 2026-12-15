@@ -270,6 +270,7 @@ typedef int lv_align_t;
 #define LV_ALIGN_OUT_BOTTOM_LEFT      5
 #define LV_ALIGN_OUT_LEFT_MID          17
 #define LV_ALIGN_OUT_RIGHT_MID         20
+#define LV_IMAGE_ALIGN_TOP_LEFT       1
 #define LV_IMAGE_ALIGN_TILE           11
 #define LV_IMAGE_ALIGN_COVER          12
 #define LV_ANIM_OFF                   0

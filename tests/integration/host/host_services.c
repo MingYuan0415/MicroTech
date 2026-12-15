@@ -21,6 +21,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -39,6 +40,7 @@ static bool s_power_snapshot_valid;
 static bool s_screen_resumed;
 static unsigned s_screen_resume_failures;
 static atomic_bool s_time_available;
+static atomic_int_fast64_t s_local_epoch;
 static atomic_bool s_imu_available;
 static atomic_bool s_audio_available;
 
@@ -98,6 +100,7 @@ void host_runtime_reset(void)
     s_screen_resumed = false;
     s_screen_resume_failures = 0U;
     atomic_store(&s_time_available, true);
+    atomic_store(&s_local_epoch, 0);
     atomic_store(&s_imu_available, true);
     pthread_mutex_lock(&s_audio_mutex);
     assert(s_audio_lease.token == 0U);
@@ -356,6 +359,13 @@ void host_weather_set_alert_truncated(bool truncated)
     s_weather_snapshots[index].alerts.truncated = truncated;
 }
 
+void host_weather_set_hour_count(uint8_t count)
+{
+    unsigned index = atomic_load(&s_weather_snapshot_index);
+    assert(count <= WEATHER_SERVICE_MAX_HOURS);
+    s_weather_snapshots[index].hourly.count = count;
+}
+
 void host_weather_set_hourly_freshness(bool stale, bool expired)
 {
     unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
@@ -488,7 +498,10 @@ esp_err_t weather_service_snapshot_acquire(
     }
     unsigned index = atomic_load_explicit(&s_weather_snapshot_index,
                                           memory_order_acquire);
-    *snapshot = &s_weather_snapshots[index];
+    weather_service_snapshot_t *copy = malloc(sizeof(*copy));
+    assert(copy != NULL);
+    *copy = s_weather_snapshots[index];
+    *snapshot = copy;
     atomic_fetch_add_explicit(&s_weather_snapshot_acquires, 1U,
                               memory_order_relaxed);
     atomic_fetch_add_explicit(&s_weather_snapshot_leases, 1U,
@@ -509,8 +522,7 @@ esp_err_t weather_service_display_acquire(const weather_service_snapshot_t **sna
 void weather_service_snapshot_release(
     const weather_service_snapshot_t *snapshot)
 {
-    assert(snapshot == &s_weather_snapshots[0] ||
-           snapshot == &s_weather_snapshots[1]);
+    free((void *)snapshot);
     unsigned previous = atomic_fetch_sub_explicit(
                             &s_weather_snapshot_leases, 1U,
                             memory_order_relaxed);
@@ -672,15 +684,25 @@ esp_err_t power_service_get_snapshot(power_service_snapshot_t *snapshot)
     return ESP_OK;
 }
 
+void host_time_set_local_epoch(int64_t epoch)
+{
+    atomic_store(&s_local_epoch, epoch);
+}
+
 esp_err_t time_service_get_local(struct tm *local_time)
 {
     if (local_time == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    if (!atomic_load(&s_time_available))
+    const time_t epoch = atomic_load(&s_local_epoch);
+    if (!atomic_load(&s_time_available) || epoch < 0)
     {
         return ESP_ERR_INVALID_STATE;
+    }
+    if (epoch > 0)
+    {
+        return localtime_r(&epoch, local_time) != NULL ? ESP_OK : ESP_FAIL;
     }
     *local_time = (struct tm)
     {

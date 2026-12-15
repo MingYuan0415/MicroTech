@@ -26,6 +26,7 @@
 #include "recorder_service.h"
 #include "settings_wifi_credentials.h"
 #include "weather_app_internal.h"
+#include "weather_background.h"
 #include "weather_service.h"
 #include "app_image_ids.h"
 #include "app_ui.h"
@@ -2009,6 +2010,85 @@ static void _initialize_stack(void)
     app_manager_lifecycle_host_set_observer(_lifecycle_observer);
 }
 
+static void _publish_weather_and_wait(void)
+{
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+}
+
+static void _test_weather_clock_changes(void)
+{
+    host_time_set_local_epoch(1785931210);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("预警记录"));
+    assert(_ui_has_text("时段已过"));
+
+    host_time_set_local_epoch(1785909590);
+    host_weather_set_hourly_freshness(true, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("暴雨红色预警"));
+    assert(_ui_has_text("2 条"));
+    assert(_ui_has_text("缓存预报"));
+
+    host_time_set_local_epoch(1785909600);
+    host_weather_set_hourly_freshness(false, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("高温橙色预警"));
+    assert(_ui_has_text("1 条"));
+
+    host_time_set_local_epoch(1785931210);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("时段已过"));
+    host_time_set_local_epoch(1785931190);
+    host_weather_set_alert_freshness(true, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("20时"));
+    assert(!_ui_has_text("时段已过"));
+
+    host_time_set_local_epoch(-1);
+    host_weather_set_alert_freshness(false, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("预警记录"));
+    host_time_set_local_epoch(1785909590);
+    host_weather_set_hourly_freshness(true, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("暴雨红色预警"));
+    host_time_set_local_epoch(0);
+    host_weather_set_hourly_freshness(false, false);
+    _publish_weather_and_wait();
+}
+
+static void _test_weather_hour_batches(void)
+{
+    const lv_resource_counts_t first = _lv_resource_counts();
+    assert(first.timers == 1U);
+    assert(_ui_has_text("12:00"));
+    assert(!_ui_has_text("13:00"));
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("14:00"));
+    assert(!_ui_has_text("15:00"));
+    _click_action("实况");
+    assert(_lv_resource_counts().timers == 0U);
+    const size_t paused = _lv_resource_counts().objects;
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_lv_resource_counts().objects == paused);
+    host_weather_set_hour_count(3U);
+    _publish_weather_and_wait();
+    _click_action("逐小时");
+    assert(_ui_has_text("09:00 - 11:00"));
+    assert(!_ui_has_text("12:00"));
+    assert(_lv_resource_counts().timers == 0U);
+    host_weather_set_hour_count(12U);
+    _publish_weather_and_wait();
+    assert(_lv_resource_counts().objects == first.objects);
+    for (unsigned step = 0U; step < 4U; ++step)
+    {
+        assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    }
+    assert(_ui_has_text("20:00"));
+    assert(_lv_resource_counts().timers == 0U);
+}
+
 static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
 {
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) ==
@@ -2073,6 +2153,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_text_has_font(LV_SYMBOL_RIGHT, LV_FONT_DEFAULT));
     _assert_event_slot_headroom(1U);
 
+    _test_weather_clock_changes();
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     const label_layout_query_t city_layout = _ui_label_layout(
@@ -2222,6 +2303,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(!_ui_has_text("实况数据来自缓存"));
 
     _click_action("逐小时");
+    _test_weather_hour_batches();
     assert(_ui_has_text("09:00 - 20:00"));
     assert(_ui_has_text("29° ~ 32°"));
     assert(_ui_text_has_font("29° ~ 32°", &s_theme_fonts[APP_THEME_FONT_SMALL]));
@@ -2265,7 +2347,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_label_ancestor_scroll_y(hourly_anchor, hourly_font, 2U) ==
            hourly_scroll);
     assert(_ui_label_ancestor_requested_scroll_y(hourly_anchor, hourly_font,
-            2U) == hourly_scroll);
+            2U) == hourly_requested);
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2468,6 +2550,10 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("请减少外出。"));
     assert(_ui_text_has_font("预计未来三小时有强降雨。",
                              &s_theme_fonts[APP_THEME_FONT_BODY]));
+    host_weather_set_alert_type_name("暴雨");
+    _publish_weather_and_wait();
+    assert(_ui_has_text("暴雨"));
+    assert(!_ui_has_text(long_type));
     assert(_navigate_weather_alert_detail(
                UINT64_C(0x5678), WEATHER_ARGUMENT_ALERT_KEY) == ESP_OK);
     assert(_ui_has_text("预计午后最高气温超过三十七度。"));
@@ -3535,13 +3621,87 @@ static void _exercise_real_page_screen_lifecycle(
                APP_MANAGER_LIFECYCLE_OBSERVER_AFTER) == pauses_before + 1U);
 }
 
+static esp_err_t _weather_cache_on_ui(void *arg)
+{
+    (void)arg;
+    const size_t baseline = host_lv_snapshot_live_allocation_count();
+    lv_obj_t *page = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(page, 368, 448);
+    weather_background_t background;
+    weather_background_create(&background, page);
+    weather_sky_selection_t sky;
+    weather_theme_resolve(306, true, false, false, 10, true, &sky);
+    weather_background_apply(&background, &sky);
+    assert(background.cache.data != NULL);
+    assert(background.cache.data_size == 368U * 448U * 2U);
+    assert(host_lv_snapshot_live_allocation_count() == baseline + 1U);
+    assert(lv_obj_has_flag(background.motif_layer, LV_OBJ_FLAG_HIDDEN));
+    const void *pixels = background.cache.data;
+    weather_theme_resolve(302, true, false, false, 22, true, &sky);
+    weather_background_apply(&background, &sky);
+    assert(background.cache.data == pixels);
+    assert(lv_obj_has_flag(background.bolt, LV_OBJ_FLAG_HIDDEN));
+    host_lv_snapshot_fail_next_captures(1U);
+    weather_background_apply(&background, &sky);
+    assert(background.cache.data == NULL);
+    assert(background.sky_dsc.header.w == 32U);
+    assert(!lv_obj_has_flag(background.motif_layer, LV_OBJ_FLAG_HIDDEN));
+    assert(!lv_obj_has_flag(background.bolt, LV_OBJ_FLAG_HIDDEN));
+    assert(host_lv_snapshot_live_allocation_count() == baseline);
+    host_lv_snapshot_fail_next_allocations(1U);
+    weather_background_apply(&background, &sky);
+    assert(background.cache.data == NULL);
+    assert(background.sky_dsc.header.w == 32U);
+    assert(memcmp(background.sky_pixels, background.sky_pixels + 8, 8) == 0);
+    lv_obj_set_size(background.root, 320, 480);
+    weather_background_apply(&background, &sky);
+    assert(background.cache.data_size == 320U * 480U * 2U);
+    weather_background_destroy(&background);
+    assert(host_lv_snapshot_live_allocation_count() == baseline);
+    lv_obj_delete(page);
+    return ESP_OK;
+}
+
+static esp_err_t _fail_weather_capture_on_ui(void *arg)
+{
+    (void)arg;
+    host_lv_snapshot_fail_next_captures(1U);
+    return ESP_OK;
+}
+
+static void _test_weather_cache_retry(void)
+{
+    const size_t live = _snapshot_transition_counts().live_allocations;
+    assert(live > 0U);
+    assert(app_manager_ui_call(_fail_weather_capture_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    host_weather_set_current_freshness(true, false);
+    _publish_weather_and_wait();
+    assert(_snapshot_transition_counts().live_allocations == live - 1U);
+    const size_t failed = _snapshot_transition_counts().captures;
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    _publish_weather_and_wait();
+    assert(_snapshot_transition_counts().captures == failed);
+    _click_action(LV_SYMBOL_REFRESH);
+    _publish_weather_and_wait();
+    assert(_snapshot_transition_counts().live_allocations == live);
+    assert(_snapshot_transition_counts().captures == failed + 1U);
+    host_weather_set_current_freshness(false, false);
+    _publish_weather_and_wait();
+}
+
 static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
 {
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
     assert(host_weather_snapshot_lease_count() == 0U);
+    assert(app_manager_ui_call(_weather_cache_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) ==
            ESP_OK);
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
+    const size_t captures = _snapshot_transition_counts().captures;
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_snapshot_transition_counts().captures == captures);
+    _test_weather_cache_retry();
     _test_real_page_pull_resume(APP_MANAGER_ID_WEATHER, "root", 1U);
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, "root", "Shenzhen", 1U, 0U, 1U, 1U);

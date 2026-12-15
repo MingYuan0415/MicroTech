@@ -65,6 +65,11 @@ void host_weather_set_alert_freshness(bool stale, bool expired);
 void host_weather_set_alert_type_name(const char *type_name);
 /** @brief Select whether the active weather snapshot's alert list is truncated. */
 void host_weather_set_alert_truncated(bool truncated);
+/**
+ * @brief Limit the active hourly dataset.
+ * @param count is the number of fixture entries to expose.
+ */
+void host_weather_set_hour_count(uint8_t count);
 /** @brief Select hourly-forecast freshness on the active snapshot. */
 void host_weather_set_hourly_freshness(bool stale, bool expired);
 /** @brief Select daily-forecast freshness on the active snapshot. */
@@ -84,6 +89,11 @@ void host_weather_set_service_state(int state,
                                     uint32_t retry_after_seconds);
 /** @brief Return whether the fake RTC alarm is currently enabled. */
 bool host_time_alarm_is_enabled(void);
+/**
+ * @brief Override the local clock for time-dependent UI tests.
+ * @param epoch is a Unix timestamp, zero for the default clock, or negative for invalid time.
+ */
+void host_time_set_local_epoch(int64_t epoch);
 /** @brief Return whether the fake SNTP request is owned by the clock page. */
 bool host_time_sync_is_owned(void);
 /** @brief Block or release the fake SNTP request inside its worker call. */
