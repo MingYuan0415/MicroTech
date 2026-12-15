@@ -410,9 +410,11 @@ opt-in real backend accepts `play_url` and `stream_status` for decoder bring-up,
 `sim.set_wifi_profile {ssid, password?}` (saves one network through the
 production `connectivity_manager_request_save_profile`, so UI review can build a
 multi-network list without BLE provisioning; a missing password saves an open
-network), `sim.start_wifi_sweep {ssid?}` (issues one real connect through the
-production manager so the fallback cursor becomes observable; `ssid` targets a
-named saved network and omitting it starts from the selected one),
+network), `sim.start_wifi_sweep {ssid?, power_on?}` (uses the production
+manager: `ssid` targets only a named saved network; without it, `power_on: true`
+uses the user switch, otherwise it starts a single saved-network cycle),
+`sim.complete_wifi_connection {ssid}` (submits association and IPv4 events for
+the matching connection and waits for the manager to report `10.0.0.1`),
 `sim.set_wifi_scan {records, request?, trigger?, wait_scan?, status?}`
 (loads
 port scan records; `trigger` injects a real SCAN_DONE, `wait_scan` polls the

@@ -879,11 +879,15 @@ static void _host_lv_normalize_screen(lv_obj_t *screen)
 static void _host_lv_delete_object(lv_obj_t *object)
 {
     _host_lv_reset_pointer_target(object);
+    (void)_host_lv_emit(object, LV_EVENT_DELETE);
+    (void)lv_anim_delete(object, NULL);
     for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
     {
         if (s_objects[index].live &&
                 _host_lv_is_descendant(&s_objects[index], object))
         {
+            (void)_host_lv_emit(&s_objects[index], LV_EVENT_DELETE);
+            (void)lv_anim_delete(&s_objects[index], NULL);
             s_objects[index].live = false;
         }
     }
@@ -4702,7 +4706,7 @@ bool host_lv_set_first_visible_textarea_text(const char *text)
     return host_lv_set_visible_textarea_text(0U, text);
 }
 
-bool host_lv_set_visible_textarea_text(size_t index, const char *text)
+static lv_obj_t *_host_lv_visible_textarea(size_t index)
 {
     size_t visible = 0U;
     for (size_t object_index = 0U; object_index < HOST_LV_OBJECT_CAPACITY;
@@ -4714,13 +4718,29 @@ bool host_lv_set_visible_textarea_text(size_t index, const char *text)
         {
             if (visible == index)
             {
-                lv_textarea_set_text(object, text);
-                return true;
+                return object;
             }
             ++visible;
         }
     }
-    return false;
+    return NULL;
+}
+
+bool host_lv_set_visible_textarea_text(size_t index, const char *text)
+{
+    lv_obj_t *object = _host_lv_visible_textarea(index);
+    if (object == NULL)
+    {
+        return false;
+    }
+    lv_textarea_set_text(object, text);
+    return true;
+}
+
+bool host_lv_visible_textarea_matches(size_t index, const char *text)
+{
+    lv_obj_t *object = _host_lv_visible_textarea(index);
+    return object != NULL && strcmp(lv_textarea_get_text(object), text) == 0;
 }
 
 bool host_lv_has_text(const char *text)

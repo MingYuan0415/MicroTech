@@ -780,10 +780,14 @@ static bool _test_scan_preempts_connect_after_terminal(void)
     CHECK(_wait_scan_running());
 
     CHECK(_submit_scan_done());
-    CHECK(_wait_scan_running());
-    /* Deinit owns the active scan here; the point of this test is that the
-     * foreground scan started after the connect terminal, not the following
-     * resumed-cycle timing. */
+    CHECK(_wait_scan_result(scan, ESP_OK));
+    CHECK(_wait_connect_calls(2U));
+    CHECK(_submit_disconnect());
+    CHECK(_wait_connect_calls(3U));
+    CHECK(_submit_disconnect());
+    CHECK(_wait_terminal(enable, ESP_FAIL));
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == CONNECTIVITY_MANAGER_MAX_CONNECT_FAILURES);
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START) == 2U);
     CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
     event_bus_deinit();
     CHECK(app_manager_mailbox_deinit() == ESP_OK);

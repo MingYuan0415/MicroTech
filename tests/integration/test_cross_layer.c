@@ -24,6 +24,7 @@
 #include "nv_storage.h"
 #include "power_service.h"
 #include "recorder_service.h"
+#include "settings_wifi_credentials.h"
 #include "weather_app_internal.h"
 #include "weather_service.h"
 #include "app_image_ids.h"
@@ -3090,7 +3091,8 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
         .profile_persisted = true,
         .wifi_enabled = true,
     };
-    memcpy(status.ssid, "Saved WiFi", sizeof("Saved WiFi"));
+    memcpy(status.ssid, "Selected WiFi", sizeof("Selected WiFi"));
+    memcpy(status.connected_ssid, "Saved WiFi", sizeof("Saved WiFi"));
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) ==
            ESP_OK);
@@ -3104,6 +3106,14 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     assert(_ui_text_has_font(
                "开启 2 分钟绑定窗口",
                &s_theme_fonts[APP_THEME_FONT_SMALL]));
+
+    status.profile_persisted = false;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接，但未保存"));
+    assert(_ui_has_text("Saved WiFi"));
+    status.profile_persisted = true;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接"));
 
     _click_action("关闭 Wi-Fi");
     connectivity_manager_operation_id_t operation =
@@ -3137,6 +3147,30 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
     assert(_wait_for_text("已忘记网络"));
 
+    terminal.operation_id = operation + 1U;
+    terminal.saved_profile = true;
+    memcpy(terminal.ssid, "Saved WiFi", sizeof("Saved WiFi"));
+    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
+    assert(_wait_for_text("重新连接"));
+    terminal = status;
+    terminal.operation_id = operation + 2U;
+    terminal.operation_complete = true;
+    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
+    assert(_wait_for_text("关闭 Wi-Fi"));
+    assert(_ui_has_text("Saved WiFi"));
+    terminal.operation_id = operation + 3U;
+    terminal.state = CONNECTIVITY_MANAGER_STATE_IDLE;
+    terminal.ipv4_address = 0U;
+    terminal.wifi_enabled = false;
+    terminal.connected_ssid[0] = '\0';
+    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
+    assert(_wait_for_text("重新连接"));
+    terminal.operation_id = operation + 4U;
+    terminal.saved_profile = false;
+    terminal.ssid[0] = '\0';
+    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
+    assert(_wait_for_text("当前未连接"));
+
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
     assert(_wait_for_text("已连接"));
 
@@ -3144,7 +3178,7 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     app_manager_mailbox_host_timer_pause(true);
     for (unsigned index = 0; index < 1000U; ++index)
     {
-        (void)snprintf(status.ssid, sizeof(status.ssid),
+        (void)snprintf(status.connected_ssid, sizeof(status.connected_ssid),
                        "WiFi %03u", index);
         assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
     }
@@ -3685,7 +3719,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "wifi"));
     _test_real_page_pull_resume(APP_MANAGER_ID_SETTINGS, "wifi", 1U);
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "wifi", "Wi-Fi 开关", 1U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "wifi", "Wi-Fi 开关", 1U, 0U, 1U, 0U);
     connectivity_manager_operation_id_t scan_operation =
         host_connectivity_manager_current_operation();
     if (scan_operation != 0U)
@@ -6830,6 +6864,222 @@ static void _set_textarea(size_t index, const char *text)
     assert(app_manager_ui_call(_set_textarea_on_ui, &input, UI_TIMEOUT_MS) == ESP_OK);
 }
 
+static esp_err_t _toggle_wifi_on_ui(void *argument)
+{
+    return host_lv_toggle_visible_switch(*(bool *)argument) ? ESP_OK : ESP_FAIL;
+}
+
+static void _test_wifi_snapshot_recovery(void)
+{
+    host_connectivity_manager_reset();
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
+    _click_action("Wi-Fi");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "wifi"));
+    _complete_animations();
+    bool checked = false;
+    assert(app_manager_ui_call(_toggle_wifi_on_ui, &checked, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text_with_timers("操作超时，请检查当前状态"));
+    host_connectivity_manager_reset();
+    assert(app_manager_ui_call(_toggle_wifi_on_ui, &checked, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    connectivity_manager_status_snapshot_t status =
+    {
+        .operation_id = host_connectivity_manager_current_operation(),
+        .available = true, .operation_complete = true, .state = CONNECTIVITY_MANAGER_STATE_IDLE,
+    };
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    ++status.operation_id;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text("已关闭"));
+    checked = true;
+    assert(app_manager_ui_call(_toggle_wifi_on_ui, &checked, UI_TIMEOUT_MS) == ESP_OK);
+    status.operation_id = host_connectivity_manager_current_operation();
+    status.wifi_enabled = true;
+    status.saved_profile = true;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("未连接"));
+    _click_action("重新扫描");
+    connectivity_manager_scan_snapshot_t scan =
+    {
+        .operation_id = host_connectivity_manager_current_operation(), .running = true,
+    };
+    assert(scan.operation_id != 0U);
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    assert(_wait_for_text_with_timers("扫描超时，请重试"));
+    assert(host_connectivity_manager_current_operation() == 0U);
+    _click_action("重新扫描");
+    scan.operation_id = host_connectivity_manager_current_operation();
+    assert(scan.operation_id != 0U);
+    scan.running = false;
+    scan.record_count = 1U;
+    memcpy(scan.records[0].ssid, "Home", sizeof("Home"));
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    assert(_wait_for_text("Home"));
+    _click_action("重新扫描");
+    scan.operation_id = host_connectivity_manager_current_operation();
+    scan.record_count = 0U;
+    scan.last_error = ESP_FAIL;
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    assert(_wait_for_text("扫描失败，显示上次结果"));
+    assert(_ui_has_text("Home"));
+    status.state = CONNECTIVITY_MANAGER_STATE_RETRY_WAIT;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_AUTHENTICATION;
+    status.recovery_waiting = true;
+    status.retry_delay_ms = 15000U;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("15 秒后重试"));
+    assert(_ui_has_text("认证失败，请检查密码"));
+    status.recovery_closing = true;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("15 秒后自动关闭"));
+    status.recovery_waiting = false;
+    status.recovery_closing = false;
+    status.state = CONNECTIVITY_MANAGER_STATE_IP_READY;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_NONE;
+    status.profile_persisted = true;
+    status.ipv4_address = UINT32_C(0x0100000a);
+    memcpy(status.connected_ssid, "Home", sizeof("Home"));
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接"));
+    assert(!_ui_has_text("认证失败，请检查密码"));
+    assert(_ui_has_text("IP 地址  10.0.0.1"));
+    status.profile_persisted = false;
+    memcpy(status.ssid, "Office", sizeof("Office"));
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接，但未保存此网络"));
+    status.saved_profile = false;
+    status.ssid[0] = '\0';
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("已连接，但未保存此网络"));
+    assert(_ui_has_text("IP 地址  10.0.0.1"));
+    connectivity_manager_profile_snapshot_t profiles =
+    {
+        .count = 2U,
+        .profiles = {{.ssid = "Home", .ssid_length = 4U}, {.ssid = "Office", .ssid_length = 6U}},
+    };
+    assert(host_connectivity_manager_publish_profiles(&profiles) == ESP_OK);
+    assert(_wait_for_text("Office"));
+    _click_action("Office");
+    assert(_wait_for_text("连接"));
+    _click_action("连接");
+    assert(_wait_for_text("正在连接…"));
+    status.operation_id = host_connectivity_manager_current_operation();
+    status.saved_profile = true;
+    status.profile_persisted = true;
+    status.last_error = ESP_FAIL;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_STORAGE;
+    memcpy(status.ssid, "Home", sizeof("Home"));
+    memcpy(status.connected_ssid, "Office", sizeof("Office"));
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接，但默认网络未更新"));
+    assert(!_ui_has_text("已连接，但未保存此网络"));
+    assert(_ui_has_text("已连接"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+}
+
+static void _test_wifi_forget_identity(void)
+{
+    host_connectivity_manager_reset();
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
+    _click_action("Wi-Fi");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "wifi"));
+    connectivity_manager_profile_snapshot_t profiles =
+    {
+        .count = 2U,
+        .profiles = {{.ssid = "Home", .ssid_length = 4U}, {.ssid = "Office", .ssid_length = 6U}},
+    };
+    assert(host_connectivity_manager_publish_profiles(&profiles) == ESP_OK);
+    assert(_wait_for_text("Office"));
+    _click_action("Office");
+    assert(_wait_for_text("忘记此网络"));
+    _click_action("忘记此网络");
+    assert(_wait_for_text("删除已保存的网络“Office”？"));
+    profiles.count = 1U;
+    assert(host_connectivity_manager_publish_profiles(&profiles) == ESP_OK);
+    _click_action("删除");
+    assert(_wait_for_text("网络列表已变化，请重新选择"));
+    assert(host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_FORGET) == 0U);
+    assert(host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_FORGET_NETWORK) == 0U);
+    _click_action("Home");
+    assert(_wait_for_text("忘记此网络"));
+    _click_action("忘记此网络");
+    assert(_wait_for_text("删除已保存的网络“Home”？"));
+    _click_action("删除");
+    assert(_wait_for_text("正在删除…"));
+    assert(host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_FORGET_NETWORK) == 1U);
+    const connectivity_manager_status_snapshot_t failed =
+    {
+        .operation_id = host_connectivity_manager_current_operation(),
+        .operation_complete = true, .available = true, .wifi_enabled = true,
+        .state = CONNECTIVITY_MANAGER_STATE_IDLE, .last_error = ESP_FAIL,
+        .failure = CONNECTIVITY_MANAGER_FAILURE_STORAGE,
+    };
+    assert(host_connectivity_manager_publish_status(&failed) == ESP_OK);
+    assert(_wait_for_text("删除失败，请重试"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+}
+
+static esp_err_t _check_replaced_credentials(void *argument)
+{
+    (void)argument;
+    return host_lv_visible_textarea_matches(0U, "Office") &&
+           host_lv_visible_textarea_matches(1U, "") ? ESP_OK : ESP_FAIL;
+}
+
+static void _test_wifi_credentials_replacement(bool late_success)
+{
+    _set_textarea(0U, "Home");
+    _set_textarea(1U, "password1");
+    _click_action("连接");
+    const connectivity_manager_operation_id_t old = host_connectivity_manager_current_operation();
+    assert(old != 0U);
+    host_connectivity_manager_block_cancel(true);
+    const unsigned cancels = host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_CANCEL);
+    settings_wifi_credentials_target_t target;
+    assert(settings_wifi_credentials_target_from_scan("Office", CONNECTIVITY_MANAGER_SECURITY_PERSONAL, &target));
+    app_manager_nav_request_t request =
+    {
+        .operation = APP_MANAGER_NAV_OP_OPEN_PAGE,
+        .app_id = APP_MANAGER_ID_SETTINGS,
+        .page_id = "wifi-credentials",
+        .has_arguments = true,
+        .arguments =
+        {
+            .version = APP_MANAGER_TYPED_BLOB_VERSION,
+            .type = SETTINGS_WIFI_CREDENTIALS_ARG_TYPE,
+            .size = sizeof(target),
+        },
+    };
+    memcpy(request.arguments.payload, &target, sizeof(target));
+    assert(app_manager_navigate(&request, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_check_replaced_credentials, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_connectivity_manager_current_operation() == old);
+    assert(host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_CANCEL) > cancels);
+    if (late_success)
+    {
+        const connectivity_manager_status_snapshot_t terminal =
+        {
+            .operation_id = old, .operation_complete = true, .available = true,
+            .state = CONNECTIVITY_MANAGER_STATE_IP_READY, .ipv4_address = 15U,
+            .profile_persisted = true, .wifi_enabled = true, .connected_ssid = "Home",
+        };
+        assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
+        assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    }
+    host_connectivity_manager_block_cancel(false);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_connectivity_manager_current_operation() == 0U);
+    assert(app_page_is_actived(APP_MANAGER_ID_SETTINGS, "wifi-credentials"));
+    assert(app_manager_ui_call(_check_replaced_credentials, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("连接"));
+}
+
 static void _test_settings_wifi_credentials_page(void)
 {
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
@@ -6877,6 +7127,8 @@ static void _test_settings_wifi_credentials_page(void)
     {
         .operation_id = success_operation,
         .state = CONNECTIVITY_MANAGER_STATE_IP_READY,
+        .ipv4_address = UINT32_C(0x0100000a),
+        .profile_persisted = true,
         .failure = CONNECTIVITY_MANAGER_FAILURE_NONE,
         .last_error = ESP_OK,
         .available = true,
@@ -6922,8 +7174,23 @@ static void _test_settings_wifi_credentials_page(void)
     };
     assert(host_connectivity_manager_publish_status(&failed_status) ==
            ESP_OK);
-    assert(_wait_for_text_with_timers("密码错误，请重试"));
+    assert(_wait_for_text_with_timers("认证失败，请检查密码"));
     assert(_ui_has_text("密码"));
+
+    _click_action("连接");
+    assert(_wait_for_text("连接中…"));
+    failed_status.operation_id = host_connectivity_manager_current_operation();
+    failed_status.operation_canceled = true;
+    failed_status.last_error = ESP_ERR_NOT_FINISHED;
+    failed_status.failure = CONNECTIVITY_MANAGER_FAILURE_NONE;
+    failed_status.state = CONNECTIVITY_MANAGER_STATE_IDLE;
+    assert(host_connectivity_manager_publish_status(&failed_status) == ESP_OK);
+    ++failed_status.operation_id;
+    failed_status.operation_canceled = false;
+    failed_status.last_error = ESP_OK;
+    failed_status.wifi_enabled = false;
+    assert(host_connectivity_manager_publish_status(&failed_status) == ESP_OK);
+    assert(_wait_for_text("连接已取消"));
 
     /* A missing terminal event leaves the page flow pending until its own
      * timeout expires; it must report timeout and cancel the manager op. */
@@ -6935,6 +7202,9 @@ static void _test_settings_wifi_credentials_page(void)
     assert(_wait_for_text_with_timers("连接超时"));
     assert(host_connectivity_manager_call_count(
                HOST_CONNECTIVITY_MANAGER_CALL_CANCEL) > 0U);
+
+    _test_wifi_credentials_replacement(false);
+    _test_wifi_credentials_replacement(true);
 
     assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
@@ -7001,6 +7271,8 @@ int main(void)
 #endif
     _test_standby_capability_ui();
     _test_settings_sound_page_volume();
+    _test_wifi_snapshot_recovery();
+    _test_wifi_forget_identity();
     _test_settings_wifi_credentials_page();
 
     assert(app_manager_back_gesture_shutdown_begin() == ESP_OK);

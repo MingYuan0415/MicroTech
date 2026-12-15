@@ -21,6 +21,7 @@ typedef struct host_connectivity_manager_state
 {
     pthread_mutex_t lock;
     bool available;
+    bool cancel_blocked;
     uint64_t generation;
     connectivity_manager_operation_id_t current_operation;
     host_connectivity_operation_t operation_kind;
@@ -184,7 +185,8 @@ void host_connectivity_manager_reset(void)
 {
     (void)pthread_mutex_lock(&s_connectivity.lock);
     s_connectivity.available = true;
-    s_connectivity.generation = 2U;
+    s_connectivity.cancel_blocked = false;
+    s_connectivity.generation = 3U;
     s_connectivity.current_operation = 0U;
     s_connectivity.operation_kind = HOST_CONNECTIVITY_OPERATION_NONE;
     memset(&s_connectivity.status, 0, sizeof(s_connectivity.status));
@@ -307,6 +309,13 @@ esp_err_t connectivity_manager_request_forget(
 }
 
 
+void host_connectivity_manager_block_cancel(bool blocked)
+{
+    (void)pthread_mutex_lock(&s_connectivity.lock);
+    s_connectivity.cancel_blocked = blocked;
+    (void)pthread_mutex_unlock(&s_connectivity.lock);
+}
+
 esp_err_t connectivity_manager_cancel(
     connectivity_manager_operation_id_t operation_id)
 {
@@ -321,6 +330,11 @@ esp_err_t connectivity_manager_cancel(
     {
         (void)pthread_mutex_unlock(&s_connectivity.lock);
         return ESP_ERR_NOT_FOUND;
+    }
+    if (s_connectivity.cancel_blocked)
+    {
+        (void)pthread_mutex_unlock(&s_connectivity.lock);
+        return ESP_ERR_NO_MEM;
     }
     _host_connectivity_complete_operation_locked();
     (void)pthread_mutex_unlock(&s_connectivity.lock);
@@ -376,6 +390,32 @@ esp_err_t connectivity_manager_request_forget_network(
     return _host_connectivity_admit_operation(
                HOST_CONNECTIVITY_MANAGER_CALL_FORGET_NETWORK,
                HOST_CONNECTIVITY_OPERATION_DISCONNECT, out_operation_id);
+}
+
+esp_err_t connectivity_manager_request_forget_network_if_current(
+    const char *ssid, size_t ssid_length, uint64_t expected_generation,
+    connectivity_manager_operation_id_t *out_operation_id)
+{
+    connectivity_manager_profile_snapshot_t profiles;
+    if (connectivity_manager_get_profiles(&profiles) != ESP_OK ||
+            profiles.generation != expected_generation)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return connectivity_manager_request_forget_network(ssid, ssid_length, out_operation_id);
+}
+
+esp_err_t connectivity_manager_request_forget_if_current(
+    uint64_t expected_generation,
+    connectivity_manager_operation_id_t *out_operation_id)
+{
+    connectivity_manager_profile_snapshot_t profiles;
+    if (connectivity_manager_get_profiles(&profiles) != ESP_OK ||
+            profiles.generation != expected_generation)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return connectivity_manager_request_forget(out_operation_id);
 }
 
 esp_err_t connectivity_manager_get_profiles(
@@ -459,6 +499,19 @@ esp_err_t host_connectivity_manager_publish_scan(
                CONNECTIVITY_MANAGER_MSG_SUB_TYPE_SCAN_SNAPSHOT,
                &published, sizeof(published),
                published.running ? EVENT_BUS_PUBLISH_FLAG_UI_LATEST : 0U);
+}
+
+esp_err_t host_connectivity_manager_publish_profiles(
+    const connectivity_manager_profile_snapshot_t *snapshot)
+{
+    connectivity_manager_profile_snapshot_t published = *snapshot;
+    (void)pthread_mutex_lock(&s_connectivity.lock);
+    published.generation = _host_connectivity_next_generation_locked();
+    s_connectivity.profiles = published;
+    (void)pthread_mutex_unlock(&s_connectivity.lock);
+    return event_bus_publish(CONNECTIVITY_MANAGER_MSG,
+                             CONNECTIVITY_MANAGER_MSG_SUB_TYPE_PROFILE_SNAPSHOT,
+                             &published, sizeof(published), EVENT_BUS_PUBLISH_FLAG_UI_LATEST);
 }
 
 esp_err_t host_connectivity_manager_publish_raw_scan(const void *payload,

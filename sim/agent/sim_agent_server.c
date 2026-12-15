@@ -1488,8 +1488,9 @@ static cJSON *_handle(cJSON *request, bool *ok)
         }
         else
         {
-            sweep_result = connectivity_manager_request_wifi_enable(
-                               &operation);
+            sweep_result = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "power_on")) ?
+                           connectivity_manager_request_wifi_power_on(&operation) :
+                           connectivity_manager_request_wifi_enable(&operation);
         }
         if (sweep_result != ESP_OK)
         {
@@ -1500,6 +1501,46 @@ static cJSON *_handle(cJSON *request, bool *ok)
         else
         {
             cJSON_AddNumberToObject(result, "operation", (double)operation);
+        }
+    }
+    else if (strcmp(method, "sim.complete_wifi_connection") == 0)
+    {
+        const char *ssid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "ssid"));
+        bool associated = false;
+        bool address_sent = false;
+        bool connected = false;
+        for (unsigned attempt = 0U; ssid != NULL && attempt < 300U; ++attempt)
+        {
+            wifi_service_status_snapshot_t radio;
+            connectivity_manager_status_snapshot_t status;
+            if (wifi_service_get_status(&radio) == ESP_OK && strcmp(radio.ssid, ssid) == 0)
+            {
+                wifi_service_port_event_t event = {.epoch = host_wifi_port_epoch()};
+                if (!associated && radio.state == WIFI_SERVICE_STATE_CONNECTING)
+                {
+                    event.type = WIFI_SERVICE_PORT_EVENT_STA_CONNECTED;
+                    associated = wifi_service_port_submit_event(&event) == ESP_OK;
+                }
+                else if (!address_sent && radio.state == WIFI_SERVICE_STATE_WAITING_IP)
+                {
+                    event.type = WIFI_SERVICE_PORT_EVENT_GOT_IP;
+                    event.ipv4_address = UINT32_C(0x0100000a);
+                    address_sent = wifi_service_port_submit_event(&event) == ESP_OK;
+                }
+            }
+            if (address_sent && connectivity_manager_get_status(&status) == ESP_OK &&
+                    status.state == CONNECTIVITY_MANAGER_STATE_IP_READY &&
+                    strcmp(status.connected_ssid, ssid) == 0)
+            {
+                connected = true;
+                break;
+            }
+            usleep(10000U);
+        }
+        if (!connected)
+        {
+            *ok = false;
+            cJSON_AddStringToObject(result, "error", "Wi-Fi connection did not reach IP_READY");
         }
     }
     else if (strcmp(method, "sim.set_wifi_scan") == 0)

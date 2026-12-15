@@ -144,14 +144,11 @@
           "expect_visible": [
             "Wi-Fi 开关",
             "状态",
-            "可用网络",
-            "重新扫描",
-            "手动添加网络"
+            "已关闭",
+            "尚未保存任何网络"
           ],
           "expect_absent": ["IP 地址"],
           "single_line": [
-            "手动添加网络",
-            "重新扫描",
             "尚未保存任何网络"
           ],
           "allow_disabled": []
@@ -159,6 +156,7 @@
         {
           "name": "scan_truncated",
           "seed": [
+            {"cmd": "start_wifi_sweep", "power_on": true},
             {
               "cmd": "set_wifi_scan",
               "records": [
@@ -213,6 +211,8 @@
         {
           "name": "manual_entry",
           "seed": [
+            {"cmd": "start_wifi_sweep", "power_on": true},
+            {"cmd": "step", "ms": 1320},
             {
               "cmd": "tap_text",
               "text": "手动添加网络"
@@ -258,30 +258,33 @@
             }
           ],
           "expect_visible": [
-            "已保存网络",
+            "已保存",
             "HomeNet",
-            "办公室 Mesh 主节点",
-            "当前"
+            "办公室 Mesh 主节点"
           ],
           "single_line": [
-            "已保存网络",
-            "清除已保存的凭据"
+            "清除全部网络"
           ],
           "allow_disabled": [
             "忘记网络"
           ]
         },
         {
-          "name": "connected",
-          "hardware_only": true
-        },
-        {
           "name": "forget_confirm",
-          "hardware_only": true
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "step", "ms": 1320},
+            {"cmd": "tap_text", "text": "HomeNet"},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "忘记此网络"},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["忘记此网络", "删除已保存的网络“HomeNet”？", "删除", "取消"]
         },
         {
           "name": "scan_list",
           "seed": [
+            {"cmd": "start_wifi_sweep", "power_on": true},
             {
               "cmd": "set_wifi_scan",
               "records": [
@@ -332,7 +335,7 @@
             "a very long neighbour guest netw"
           ],
           "single_line": [
-            "可用网络"
+            "附近网络"
           ],
           "allow_disabled": []
         },
@@ -408,6 +411,22 @@
           "allow_disabled": [
             "忘记网络"
           ]
+        },
+        {
+          "name": "connected",
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "start_wifi_sweep", "ssid": "HomeNet"},
+            {"cmd": "complete_wifi_connection", "ssid": "HomeNet"},
+            {"cmd": "set_wifi_scan", "request": true, "trigger": true, "wait_scan": true,
+             "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"},
+                         {"ssid": "Cafe Guest", "rssi": -55, "security": "personal"}]},
+            {"cmd": "step", "ms": 1320},
+            {"cmd": "find_assert", "query": {"text": "HomeNet"}, "expect": "count", "count": 1}
+          ],
+          "expect_visible": ["已连接", "HomeNet", "IP 地址  10.0.0.1", "Cafe Guest"],
+          "expect_absent": ["正在尝试", "尝试进度"],
+          "single_line": ["IP 地址  10.0.0.1"]
         }
       ]
     },
@@ -6682,6 +6701,23 @@
           "expect_visible": [
             "网络设置"
           ],
+          "single_line": [],
+          "allow_disabled": []
+        },
+        {
+          "name": "connected_other_selected",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "start_wifi_sweep", "ssid": "HomeNet"},
+            {"cmd": "complete_wifi_connection", "ssid": "HomeNet"},
+            {"cmd": "set_wifi_profile", "ssid": "Office", "password": "password2"},
+            {"cmd": "navigate", "app": "settings", "page": "wifi"},
+            {"cmd": "navigate", "app": "setup", "page": "root"},
+            {"cmd": "step", "ms": 1320}
+          ],
+          "expect_visible": ["已连接", "HomeNet"],
+          "expect_absent": ["Office"],
           "single_line": [],
           "allow_disabled": []
         }

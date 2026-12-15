@@ -106,7 +106,8 @@ static void _test_wifi_state_mapping(void)
 
     s_connectivity.state = CONNECTIVITY_MANAGER_STATE_IP_READY;
     s_connectivity.wifi_enabled = true;
-    memcpy(s_connectivity.ssid, "Home", sizeof("Home"));
+    memcpy(s_connectivity.ssid, "Office", sizeof("Office"));
+    memcpy(s_connectivity.connected_ssid, "Home", sizeof("Home"));
     ssid = NULL;
     assert(ops.get_wifi(&state, &ssid) == ESP_OK);
     assert(state == APP_MANAGER_RADIO_CONNECTED);

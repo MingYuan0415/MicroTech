@@ -1,6 +1,7 @@
 {
  "name": "scroll-persistence-pm",
  "steps": [
+  {"cmd": "start_wifi_sweep", "power_on": true},
   {
    "cmd": "set_wifi_scan",
    "records": [

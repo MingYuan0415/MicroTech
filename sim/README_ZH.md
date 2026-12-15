@@ -312,8 +312,9 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 `sim.set_wifi_profile {ssid, password?}`（经生产接口
 `connectivity_manager_request_save_profile` 保存一条已保存网络，使 UI 评审可在
 无 BLE 配网的情况下构造多网络列表；省略 password 时保存开放网络）、
-`sim.start_wifi_sweep {ssid?}`（经生产管理器发起一次真实连接，使回退游标可被观察；
-`ssid` 指定某个已保存网络，省略时从被选中的档位开始）、
+`sim.start_wifi_sweep {ssid?, power_on?}`（经生产管理器连接。指定 `ssid` 时只连接该已保存网络；
+省略时，`power_on: true` 使用用户开关，否则发起一轮已保存网络连接）、
+`sim.complete_wifi_connection {ssid}`（为匹配的连接提交关联和 IPv4 事件，等待管理器报告 `10.0.0.1`）、
 `sim.set_wifi_scan {records, request?, trigger?, wait_scan?, status?}`（灌 port
 扫描记录；`trigger` 注入真实 SCAN_DONE，`wait_scan` 轮询 port 扫描窗口确保事件
 落在扫描中，`request` 先经 connectivity_manager 发起一次扫描）、

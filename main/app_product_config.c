@@ -129,6 +129,9 @@ static const app_product_config_t s_product_config =
         .task_priority = APP_PRODUCT_CONNECTIVITY_TASK_PRIORITY,
         .wifi_task_priority = APP_PRODUCT_WIFI_TASK_PRIORITY,
         .no_profile_radio_window_ms = APP_PRODUCT_WIFI_NO_PROFILE_WINDOW_MS,
+        .recovery_window_ms = 5U * 60U * 1000U,
+        .recovery_initial_delay_ms = 10000U,
+        .recovery_max_delay_ms = 60000U,
     },
     .device_link = {
         .runtime_port = NULL,

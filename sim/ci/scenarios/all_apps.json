@@ -1079,14 +1079,14 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "可用网络"
+    "text": "状态"
    }
   },
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "重新扫描"
+    "text": "已关闭"
    }
   },
   {

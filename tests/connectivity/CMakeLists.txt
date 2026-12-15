@@ -16,6 +16,14 @@ set(APPS "${PROJECT_ROOT}/layers/apps")
 set(MIDDLEWARE "${PROJECT_ROOT}/layers/middleware/components")
 set(WIFI_SERVICE "${MIDDLEWARE}/wifi_service")
 set(CONNECTIVITY_MANAGER "${MIDDLEWARE}/connectivity_manager")
+set(MANAGER_SOURCES
+    "${CONNECTIVITY_MANAGER}/src/connectivity_manager.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_operation.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_policy.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_radio.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_profiles.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_snapshot.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c")
 
 add_executable(test_connectivity_pipeline
     test_connectivity_pipeline.c
@@ -24,8 +32,7 @@ add_executable(test_connectivity_pipeline
     host/host_mailbox_port.c
     host/nv_storage_fake.c
     host/wifi_service_port_fake.c
-    "${CONNECTIVITY_MANAGER}/src/connectivity_manager.c"
-    "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c"
+    ${MANAGER_SOURCES}
     "${WIFI_SERVICE}/src/wifi_service.c"
     "${WIFI_SERVICE}/src/wifi_service_credentials.c"
     "${WIFI_SERVICE}/src/wifi_service_worker.c"
@@ -39,6 +46,8 @@ add_executable(test_connectivity_pipeline
 target_compile_features(test_connectivity_pipeline PRIVATE c_std_11)
 target_compile_definitions(test_connectivity_pipeline PRIVATE
     HOST_TEST=1
+    CONNECTIVITY_MANAGER_RADIO_INIT_WAIT_MS=300
+    CONNECTIVITY_MANAGER_RADIO_WAIT_MS=300
     WIFI_SERVICE_TESTING=1
     WIFI_SERVICE_RETRY_DELAY_1_MS=100
     WIFI_SERVICE_RETRY_DELAY_2_MS=200
@@ -76,8 +85,7 @@ add_executable(test_wifi_cycle
     host/host_mailbox_port.c
     host/nv_storage_fake.c
     host/wifi_service_port_fake.c
-    "${CONNECTIVITY_MANAGER}/src/connectivity_manager.c"
-    "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c"
+    ${MANAGER_SOURCES}
     "${WIFI_SERVICE}/src/wifi_service.c"
     "${WIFI_SERVICE}/src/wifi_service_credentials.c"
     "${WIFI_SERVICE}/src/wifi_service_worker.c"
@@ -126,7 +134,20 @@ target_compile_options(test_wifi_service_idf_port PRIVATE
     -UNDEBUG
 )
 
+add_executable(test_connectivity_policy test_connectivity_policy.c
+    "${CONNECTIVITY_MANAGER}/src/connectivity_policy.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_operation.c")
+target_compile_features(test_connectivity_policy PRIVATE c_std_11)
+target_include_directories(test_connectivity_policy PRIVATE
+    host/include host/idf/include
+    "${CONNECTIVITY_MANAGER}/include" "${CONNECTIVITY_MANAGER}/src"
+    "${WIFI_SERVICE}/include" "${MIDDLEWARE}/event_bus/include")
+target_compile_options(test_connectivity_policy PRIVATE
+    -include "${PROJECT_ROOT}/tests/host/sdkconfig.h"
+    -Wall -Wextra -Werror -Wpedantic -Wno-variadic-macros -UNDEBUG)
+
 add_library(connectivity_sanitizer INTERFACE)
+target_link_libraries(test_connectivity_policy PRIVATE connectivity_sanitizer)
 target_link_libraries(test_connectivity_pipeline PRIVATE connectivity_sanitizer)
 target_link_libraries(test_wifi_cycle PRIVATE connectivity_sanitizer)
 target_link_libraries(test_wifi_service_idf_port PRIVATE connectivity_sanitizer)
@@ -159,7 +180,7 @@ if(CONNECTIVITY_SANITIZER STREQUAL "thread" AND
         CONNECTIVITY_SETARCH AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
     set(CONNECTIVITY_TEST_LAUNCHER ${CONNECTIVITY_SETARCH} x86_64 -R)
 endif()
-foreach(suite wifi_cycle connectivity_pipeline wifi_service_idf_port)
+foreach(suite connectivity_policy wifi_cycle connectivity_pipeline wifi_service_idf_port)
     add_test(NAME ${suite} COMMAND ${CONNECTIVITY_TEST_LAUNCHER} $<TARGET_FILE:test_${suite}>)
 endforeach()
 set_tests_properties(wifi_cycle PROPERTIES TIMEOUT 20)

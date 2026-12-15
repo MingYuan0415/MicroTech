@@ -1586,7 +1586,7 @@ static esp_err_t _app_runtime_start_deferred_wifi(void)
      * boot. Start the persisted-on Wi-Fi cycle only after the first LVGL frame
      * and startup commit, so Wi-Fi DMA allocations cannot starve the panel. */
     connectivity_manager_operation_id_t operation_id = 0U;
-    const esp_err_t result = connectivity_manager_request_wifi_enable(
+    const esp_err_t result = connectivity_manager_request_wifi_power_on(
                                  &operation_id);
     if (result != ESP_OK)
     {

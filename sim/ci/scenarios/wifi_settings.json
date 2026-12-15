@@ -1,0 +1,31 @@
+{
+ "name": "wifi-settings",
+ "steps": [
+  {"cmd": "navigate", "app": "settings", "page": "wifi"},
+  {"cmd": "step", "ms": 990},
+  {"cmd": "tree_assert", "contains": {"text": "已关闭"}},
+  {"cmd": "tap_text", "text": "Wi-Fi 开关"},
+  {"cmd": "set_wifi_scan", "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"}], "trigger": true, "wait_scan": true},
+  {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+  {"cmd": "step", "ms": 1320},
+  {"cmd": "find_assert", "query": {"text": "HomeNet"}, "expect": "count", "count": 1},
+  {"cmd": "tap_text", "text": "HomeNet"},
+  {"cmd": "tree_assert", "contains": {"text": "连接"}},
+  {"cmd": "tap_text", "text": "修改密码"},
+  {"cmd": "tree_assert", "contains": {"text": "连接网络"}},
+  {"cmd": "tree_assert", "contains": {"text": "密码"}},
+  {"cmd": "touch_bottom", "action": "down", "x": 24, "y_from_bottom": 22},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_bottom", "action": "up", "x": 24, "y_from_bottom": 22},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "drag", "x0": 2, "y0": 240, "x1": 210, "y1": 240, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+  {"cmd": "step", "ms": 990},
+  {"cmd": "wait_idle"},
+  {"cmd": "tree_assert", "contains": {"text": "Wi-Fi 开关"}},
+  {"cmd": "tap_text", "text": "Wi-Fi 开关"},
+  {"cmd": "wait_text", "text": "已关闭"},
+  {"cmd": "tap_text", "text": "HomeNet"},
+  {"cmd": "tree_assert", "contains": {"text": "忘记此网络"}, "absent": {"text": "修改密码"}},
+  {"cmd": "tap_text", "text": "取消"}
+ ]
+}

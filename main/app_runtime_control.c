@@ -49,7 +49,7 @@ static esp_err_t _control_get_wifi(app_manager_radio_state_t *state,
         if (*state == APP_MANAGER_RADIO_CONNECTED)
         {
             (void)snprintf(s_wifi_ssid, sizeof(s_wifi_ssid), "%s",
-                           status.ssid);
+                           status.connected_ssid);
             *ssid = s_wifi_ssid;
         }
         else

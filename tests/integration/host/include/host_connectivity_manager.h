@@ -32,6 +32,9 @@ typedef enum
 /** @brief Reset the process-lifetime connectivity-manager fake. */
 void host_connectivity_manager_reset(void);
 
+/** @brief Simulate a full command queue for cancellation requests. */
+void host_connectivity_manager_block_cancel(bool blocked);
+
 /** @brief Return how often one manager entry point was called. */
 unsigned host_connectivity_manager_call_count(
     host_connectivity_manager_call_t call);
@@ -51,6 +54,10 @@ esp_err_t host_connectivity_manager_publish_status(
 /** @brief Cache and publish a canonical scan snapshot. */
 esp_err_t host_connectivity_manager_publish_scan(
     const connectivity_manager_scan_snapshot_t *snapshot);
+
+/** @brief Replace the saved list and publish its new generation. */
+esp_err_t host_connectivity_manager_publish_profiles(
+    const connectivity_manager_profile_snapshot_t *snapshot);
 
 /** @brief Publish a scan payload without changing the canonical cache. */
 esp_err_t host_connectivity_manager_publish_raw_scan(const void *payload,
