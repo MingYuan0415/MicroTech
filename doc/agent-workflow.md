@@ -162,8 +162,13 @@ When a failure is not clear from the summary, read the log with `mt.py log` or
 
 ## Raw Evidence
 
-Keep original reports and device logs on disk. Inspect the relevant raw patch,
-stack trace or log excerpt; use `--full` when needed.
+Use local tool output to inspect a patch, stack trace or failure. Report what
+was checked, the results and any gaps in the conversation. Leave generated
+artifacts local; skip writing a separate process or verification report.
+
+For documentation and commit messages, ask what someone with a fresh checkout
+can verify. For example, the buffer dimensions and pixel format establish the
+allocation size. A frame rate observed on one device belongs in the conversation.
 
 ## Formatting
 

@@ -43,7 +43,8 @@ not trigger this gate. When a change affects another
 target or product, configure and build that composition as well. Changes to the
 standalone `firmware/c6-cp/` project use its own `idf.py build`.
 
-Keep the log and `build/build-context.json` as evidence for the commit.
+Use the log and `build/build-context.json` locally to check the artifact.
+Report the outcome in the conversation, outside the commit and its message.
 
 ## Simulator Build Gate
 

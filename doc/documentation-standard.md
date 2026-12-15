@@ -25,7 +25,7 @@ The tiers follow [`doc/code-style.md`](code-style.md):
 | Design contract | `doc/design/README.md`, `doc/design/profiles/`, `doc/design/targets/`, `doc/design/evals/` | visual language, target capability and evaluation fixtures | LVGL layout mechanics or runtime theme behavior |
 | Skill package | `.agents/skills/<skill>/` | one executable workflow: trigger, sources, steps, constraints, handoff | a responsibility owned by another skill |
 | Module README | `<module>/README.md` and `README_ZH.md` | module contract: interface, dependencies, state/concurrency and verification boundary where applicable | the parent layer's complete design |
-| Review evidence | reports, logs, `build-context.json`, snapshots | evidence for one conclusion and its unverified parts | a long-term specification |
+| Local review evidence | generated logs, `build-context.json`, snapshots | support for findings in the conversation | tracked documentation or commit messages |
 
 A new long-lived document MUST fit one row. A document that spans several rows
 is split by ownership, not by file size.
@@ -78,8 +78,9 @@ work.
 
 ## 4. Writing Rules
 
-1. [MUST] State current implementation facts. Do not narrate the implementation
-   process and do not present unimplemented behavior as current.
+1. [MUST] State current implementation facts a reader can verify from tracked
+   sources, tests or reproducible checks. Exclude process records, one-off
+   measurements and facts that depend on a particular machine or conversation.
 2. [MUST] Cover only the owned module. Explain an unrelated module only by
    linking to its owner.
 3. [MUST] Use the requirement tiers for normative content. A rule that is not
@@ -228,7 +229,8 @@ dependencies, state/concurrency ownership and test boundary where they apply.
 
 ### 5.5 Review Evidence
 
-A review or handoff report MUST contain:
+Give review findings in the conversation, without creating a report file.
+Include the applicable details:
 
 - the resolved subject: product, profile, target, artifact or session;
 - evidence paths: screenshots, `sim.tree`, logs or `build-context.json`;
@@ -259,8 +261,7 @@ A review or handoff report MUST contain:
 }
 ```
 
-Keep raw reports and device logs on disk. Do not paste a complete log into a
-document or commit it. The example uses the design-review severity scale. A
+Keep generated reports and device logs local. The example uses the design-review severity scale. A
 review that has no design pair uses the subject and evidence fields that apply
 and keeps `findings` and `limitations`.
 
@@ -297,8 +298,8 @@ literal link syntax.
       twin, the line-1 switchers are correct and both files change together.
 - [ ] A skill satisfies the registry contract and has no unlinked reference or
       asset.
-- [ ] A review or handoff report contains evidence paths, scope, findings with
-      severity where the review defines it, and unverified items.
+- [ ] The document and commit message stand on their own without local
+      artifacts, verification transcripts or session history.
 - [ ] `python3 tools/agent/mt.py py docs` passes; skill helper changes also run
       `skill-tools` or `design-skills`.
 - [ ] No build gate, Kconfig switch or new prohibition was added to enforce the

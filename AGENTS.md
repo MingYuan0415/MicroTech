@@ -42,7 +42,7 @@ Follow [`doc/code-style.md`](doc/code-style.md) for C/C++ changes; `python3 tool
 
 ## Documentation Style
 
-Reference documentation states current implementation facts; it does not narrate the implementation process or present unimplemented behavior as current. A document covers only the module it owns and does not explain unrelated modules.
+Reference documentation states current implementation facts that a reader can check from a fresh checkout. Document behavior, constraints and reproducible checks, not work diaries, session reports or local measurements. Keep generated evidence local and report verification results and limitations in the conversation. A document covers only the module it owns.
 
 Language: agent-facing documents (`AGENTS.md`, `.agents/skills/`, `doc/`) and tool documents under `tests/` are English only. Every module `README.md` ships with a Simplified Chinese `README_ZH.md` twin, and both carry a language switcher on line 1: `**English** | [简体中文](README_ZH.md)` in the English file and `[English](README.md) | **简体中文**` in the Chinese one. A `README.md` edit and its `README_ZH.md` counterpart change in the same commit. Quoted product strings that appear on screen stay in their shipped language.
 
@@ -50,7 +50,7 @@ The full standard — document tiers, routing, templates, the skill package cont
 
 ## Commits
 
-Header `<type>(<scope>): <subject>`, body states motivation and impact, trailer `Refs:` or `BREAKING CHANGE:`; a PR lists changes, tests, and resource impact. Include the updated gitlink with the related parent integration changes and their verification evidence; pointer-only bumps are forbidden. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
+Header `<type>(<scope>): <subject>`, body describes the change and its verifiable effect, trailer `Refs:` or `BREAKING CHANGE:`. The diff and tracked sources should explain the message without the conversation, a local path, a test run or a particular device. Pair gitlink updates with the related parent integration changes, such as a consumer or regression test; pointer-only bumps are forbidden. A PR lists changes, test coverage and resource impact. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
 
 ## Skills
 
