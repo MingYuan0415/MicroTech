@@ -57,7 +57,7 @@ struct lv_event_dsc_t
 
 struct lv_display_t
 {
-    uint8_t marker;
+    lv_color_format_t format;
 };
 
 struct lv_obj_t
@@ -219,7 +219,7 @@ static lv_obj_t s_initial_screen;
 static lv_obj_t s_top_layer;
 static lv_obj_t s_sys_layer;
 static lv_obj_t *s_active_screen;
-static lv_display_t s_display = {.marker = 1U};
+static lv_display_t s_display = {.format = LV_COLOR_FORMAT_RGB565};
 static lv_indev_t s_pointer_indev;
 static lv_indev_t *s_event_indev;
 static lv_obj_t s_objects[HOST_LV_OBJECT_CAPACITY];
@@ -1120,6 +1120,7 @@ void host_lv_reset(void)
            sizeof(s_generic_animation_completion_values));
     s_generic_animation_start_count = 0U;
     s_generic_animation_completion_count = 0U;
+    s_display.format = LV_COLOR_FORMAT_RGB565;
     memset(s_snapshot_captures, 0, sizeof(s_snapshot_captures));
     s_snapshot_capture_count = 0U;
     memset(&s_snapshot_failures, 0, sizeof(s_snapshot_failures));
@@ -1146,6 +1147,27 @@ lv_obj_t *lv_screen_active(void)
 lv_display_t *lv_display_get_default(void)
 {
     return &s_display;
+}
+
+void lv_display_set_color_format(lv_display_t *display, lv_color_format_t format)
+{
+    display->format = format;
+}
+
+lv_color_format_t lv_display_get_color_format(lv_display_t *display)
+{
+    return display->format;
+}
+
+void lv_draw_rgb565_swap(void *buffer, uint32_t pixels)
+{
+    uint8_t *data = buffer;
+    for (uint32_t index = 0U; index < pixels; ++index, data += 2)
+    {
+        const uint8_t first = data[0];
+        data[0] = data[1];
+        data[1] = first;
+    }
 }
 
 lv_obj_t *lv_display_get_screen_active(lv_display_t *display)
@@ -1719,6 +1741,10 @@ lv_result_t lv_snapshot_take_to_draw_buf(lv_obj_t *object,
     };
     memset(draw_buf->data, (int)(s_snapshot_capture_count & UINT8_MAX),
            (size_t)stride * height);
+    draw_buf->data[0] = 0x12;
+    draw_buf->data[1] = 0x34;
+    draw_buf->data[stride * height - 2U] = 0x56;
+    draw_buf->data[stride * height - 1U] = 0x78;
     return LV_RESULT_OK;
 }
 
@@ -3569,15 +3595,14 @@ bool host_lv_object_child_snapshot(const lv_obj_t *parent, size_t index,
         .parent = child->parent,
         .live = child->live,
         .image = child->kind == HOST_LV_OBJECT_IMAGE,
-        .has_draw_buf_source = child->kind == HOST_LV_OBJECT_IMAGE &&
-                               child->image_source != NULL,
-                               .flags = child->flags,
-                               .x = child->x,
-                               .y = child->y,
-                               .width = child->width,
-                               .height = child->height,
-                               .opacity = child->opacity,
-                               .background_opacity = child->background_opacity,
+        .image_source = child->image_source,
+        .flags = child->flags,
+        .x = child->x,
+        .y = child->y,
+        .width = child->width,
+        .height = child->height,
+        .opacity = child->opacity,
+        .background_opacity = child->background_opacity,
     };
     return true;
 }

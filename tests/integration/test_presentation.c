@@ -262,7 +262,7 @@ static snapshot_image_state_t _snapshot_overlay_images(
     assert(host_lv_object_child_snapshot(overlay.object, 0U, &first_image));
     assert(host_lv_object_child_snapshot(overlay.object, 1U, &second_image));
     assert(first_image.image && second_image.image);
-    assert(first_image.has_draw_buf_source && second_image.has_draw_buf_source);
+    assert(first_image.image_source != NULL && second_image.image_source != NULL);
     assert(first_image.width == 368 && first_image.height == 448);
     assert(second_image.width == 368 && second_image.height == 448);
 
@@ -275,11 +275,25 @@ static snapshot_image_state_t _snapshot_overlay_images(
     };
 }
 
+static void _assert_snapshot_format(const lv_draw_buf_t *buffer, lv_color_format_t format)
+{
+    const bool swapped = format == LV_COLOR_FORMAT_RGB565_SWAPPED;
+    assert(buffer->header.cf == format);
+    assert(buffer->data[0] == (swapped ? 0x34 : 0x12));
+    assert(buffer->data[1] == (swapped ? 0x12 : 0x34));
+    assert(buffer->data[TEST_SNAPSHOT_BUFFER_BYTES - 2U] == (swapped ? 0x78 : 0x56));
+    assert(buffer->data[TEST_SNAPSHOT_BUFFER_BYTES - 1U] == (swapped ? 0x56 : 0x78));
+}
+
 static void _assert_snapshot_images(lv_obj_t *target,
                                     app_manager_transition_effect_t effect,
                                     int32_t progress)
 {
     snapshot_image_state_t actual = _snapshot_overlay_images(target, effect);
+    const lv_color_format_t format = lv_display_get_color_format(lv_display_get_default());
+    _assert_snapshot_format(actual.from.image_source, format);
+    _assert_snapshot_format(actual.to.image_source, effect == APP_MANAGER_TRANSITION_FADE ?
+                            LV_COLOR_FORMAT_RGB565 : format);
     snapshot_image_state_t expected;
     _snapshot_expected_state(effect, progress, &expected);
     assert(actual.from.x == expected.from.x);
@@ -329,9 +343,10 @@ static void _assert_snapshot_buffers(void)
 }
 #endif
 
-static void _test_effect_matrix(void)
+static void _test_effect_matrix(lv_color_format_t format)
 {
     host_lv_reset();
+    lv_display_set_color_format(lv_display_get_default(), format);
     assert(app_manager_presentation_init() == ESP_OK);
 #if TEST_SNAPSHOT_ANIMATION_ENABLED
     assert(host_lv_snapshot_allocation_call_count() == 0U);
@@ -969,7 +984,8 @@ static void _test_snapshot_target_deleted_during_load(void)
 
 int main(void)
 {
-    _test_effect_matrix();
+    _test_effect_matrix(LV_COLOR_FORMAT_RGB565);
+    _test_effect_matrix(LV_COLOR_FORMAT_RGB565_SWAPPED);
     _test_no_animation_does_not_report_diagnostics();
     _test_barrier_and_fast_forward();
 #if TEST_SNAPSHOT_ANIMATION_ENABLED

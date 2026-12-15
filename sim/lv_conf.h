@@ -10,6 +10,8 @@
 #ifndef LV_CONF_H
 #define LV_CONF_H
 
+#include "sdkconfig.h"
+
 /* ---- Memory / OS (root CMakeLists gates; production LV_OS_NONE) ---- */
 #define LV_USE_OS                       LV_OS_NONE
 #define LV_USE_CLIB_MALLOC              1
@@ -144,7 +146,7 @@
 #define LV_USE_QRCODE                                1
 #define LV_USE_FREETYPE                              1
 #define LV_FREETYPE_USE_LVGL_PORT                    1
-#define LV_FREETYPE_CACHE_FT_GLYPH_CNT               64
+#define LV_FREETYPE_CACHE_FT_GLYPH_CNT               CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT
 #define LV_USE_SNAPSHOT                              1
 #define LV_USE_OBSERVER                              1
 

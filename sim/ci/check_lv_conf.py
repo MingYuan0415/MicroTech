@@ -4,7 +4,7 @@
 Compares, for every CONFIG_LV_* macro:
   1. sim/lv_conf.h
   2. build/sim/gen_inc/sdkconfig.h (generated mirror of the device Kconfig)
-  3. sdkconfig.defaults      (device source of truth)
+  3. sdkconfig.defaults and its target-specific overrides
 and, when the device build tree exists, build/config/sdkconfig.h (expanded
 Kconfig). Also enforces the hard gates the root CMakeLists.txt imposes on the
 firmware (RGB565, libc allocator/string/sprintf, style cache) plus the
@@ -110,6 +110,10 @@ def main():
     if lv_conf is None or mirror is None:
         print('missing lv_conf.h or sim sdkconfig mirror', file=sys.stderr)
         return 2
+    target = mirror.get('CONFIG_IDF_TARGET', '').strip('"')
+    target_defaults = os.path.join(MT_ROOT, 'sdkconfig.defaults.' + target)
+    if os.path.isfile(target_defaults):
+        defaults.update(parse_defaults(target_defaults))
 
     # Every CONFIG_LV_* in the mirror must have an agreeing LV_* in lv_conf.h.
     special = {
@@ -158,6 +162,8 @@ def main():
             continue
         lv_name = name[len('CONFIG_'):]
         lv_val = norm(lv_conf.get(lv_name))
+        if lv_val == name:
+            lv_val = norm(mirror[name])
         if lv_val is None:
             fail(errors, 'lv_conf.h does not define %s (mirror has %s=%s)'
                  % (lv_name, name, mval))

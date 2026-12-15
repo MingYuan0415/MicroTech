@@ -193,6 +193,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/resources.cmake")
 set(SIM_SDKCONFIG_AUTOCONF "${MT_ROOT}/build/config/sdkconfig.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 set(SIM_SDKCONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sdkconfig.h")
+target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
+target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SIM_SDKCONFIG_AUTOCONF}"
     "${MT_ROOT}/sdkconfig"

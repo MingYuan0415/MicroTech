@@ -431,6 +431,9 @@ typedef int lv_flex_align_t;
 lv_obj_t *lv_screen_active(void);
 /** @brief Return the singleton fake display. */
 lv_display_t *lv_display_get_default(void);
+void lv_display_set_color_format(lv_display_t *display, lv_color_format_t format);
+lv_color_format_t lv_display_get_color_format(lv_display_t *display);
+void lv_draw_rgb565_swap(void *buffer, uint32_t pixels);
 /** @brief Return the active screen for the fake display. */
 lv_obj_t *lv_display_get_screen_active(lv_display_t *display);
 /** @brief Return the top layer for the fake display. */
@@ -896,7 +899,7 @@ typedef struct host_lv_object_snapshot
     const lv_obj_t *parent;
     bool live;
     bool image;
-    bool has_draw_buf_source;
+    const void *image_source;
     lv_obj_flag_t flags;
     int32_t x;
     int32_t y;
