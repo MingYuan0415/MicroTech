@@ -2062,7 +2062,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("72%"));
     assert(_ui_has_text("1.8 mm"));
     assert(_ui_visible_text_count(LV_SYMBOL_IMAGE) >= 1U);
-    assert(_ui_text_has_font("Shenzhen", &s_theme_fonts[APP_THEME_FONT_BIGL]));
+    assert(_ui_text_has_font("Shenzhen", &s_theme_fonts[APP_THEME_FONT_HEAD]));
     assert(_ui_text_has_font("31°", &s_theme_fonts[APP_THEME_FONT_TITLE]));
     assert(_ui_text_has_font("多云", &s_theme_fonts[APP_THEME_FONT_HEAD]));
     assert(_ui_text_has_font("08-05 08:00 更新",
@@ -2076,7 +2076,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     const label_layout_query_t city_layout = _ui_label_layout(
-            "Shenzhen", &s_theme_fonts[APP_THEME_FONT_BIGL]);
+            "Shenzhen", &s_theme_fonts[APP_THEME_FONT_HEAD]);
     const label_layout_query_t hero_layout = _ui_label_layout(
             "31°", &s_theme_fonts[APP_THEME_FONT_TITLE]);
     const label_layout_query_t range_layout = _ui_label_layout(
@@ -2107,10 +2107,11 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     const label_layout_query_t long_city_layout =
         _ui_label_layout("Shenzhen-Guangdong-Weather-Location",
-                         &s_theme_fonts[APP_THEME_FONT_BIGL]);
+                         &s_theme_fonts[APP_THEME_FONT_HEAD]);
     assert(long_city_layout.long_mode == LV_LABEL_LONG_WRAP);
+    assert(long_city_layout.parent_height == LV_SIZE_CONTENT);
     assert(_ui_text_has_font("Shenzhen-Guangdong-Weather-Location",
-                             &s_theme_fonts[APP_THEME_FONT_BIGL]));
+                             &s_theme_fonts[APP_THEME_FONT_HEAD]));
 
     host_weather_set_city("Shenzhen");
     host_weather_set_district("Nanshan");
@@ -2118,7 +2119,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text("Shenzhen·Nanshan"));
     assert(_ui_text_has_font("Shenzhen·Nanshan",
-                             &s_theme_fonts[APP_THEME_FONT_BIGL]));
+                             &s_theme_fonts[APP_THEME_FONT_HEAD]));
     host_weather_set_district(NULL);
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
