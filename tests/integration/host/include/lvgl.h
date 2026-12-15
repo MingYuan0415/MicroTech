@@ -308,6 +308,10 @@ typedef int lv_align_t;
 #define LV_EVENT_LONG_PRESSED         15
 #define LV_EVENT_LONG_PRESSED_REPEAT  16
 #define LV_EVENT_GESTURE              17
+#define LV_EVENT_GESTURE_UP           24
+#define LV_EVENT_GESTURE_DOWN         25
+#define LV_EVENT_GESTURE_LEFT         26
+#define LV_EVENT_GESTURE_RIGHT        27
 #define LV_EVENT_SCROLL_BEGIN         18
 #define LV_EVENT_SCROLL_END           19
 #define LV_EVENT_SCROLL               20

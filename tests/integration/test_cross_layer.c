@@ -2095,8 +2095,6 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
            ESP_OK);
     assert(_ui_has_text("08:30"));
     assert(_ui_has_text("00"));
-    assert(_ui_has_text("全部应用"));
-    assert(_ui_has_text("常用"));
     assert(app_manager_is_page_present(APP_MANAGER_ID_HOME, "root"));
     assert(_lv_resource_counts().screens == 2U);
 

@@ -22,7 +22,7 @@
         {"cmd": "drag", "x0": 180, "y0": 200, "x1": 180, "y1": 350, "steps": 8, "hold_steps": 1},
         {"cmd": "step", "times": 30},
         {"cmd": "wait_idle"},
-        {"cmd": "tree_assert", "contains": {"text": "常用", "flags.visible": true}},
+        {"cmd": "tree_assert", "contains": {"text": "8月5日  周三", "flags.visible": true}},
         {"cmd": "set_time", "epoch": 1785888101},
         {"cmd": "step", "times": 40},
         {"cmd": "tree_assert", "contains": {"text": "08:01"}},

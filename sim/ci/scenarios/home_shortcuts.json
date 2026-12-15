@@ -3,7 +3,7 @@
     "steps": [
         {"cmd": "navigate", "app": "home", "page": "root"},
         {"cmd": "step", "times": 30},
-        {"cmd": "tap_text", "text": "常用"},
+        {"cmd": "drag", "x0": 260, "y0": 220, "x1": 80, "y1": 220, "steps": 8, "hold_steps": 1, "settle_ms": 330},
         {"cmd": "step", "times": 30},
         {"cmd": "wait_idle"},
         {"cmd": "tap_text", "text": "编辑常用"},

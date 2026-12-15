@@ -2228,12 +2228,10 @@
             "天气",
             "82%",
             "08:01",
-            "40",
-            "全部应用",
-            "常用"
+            "40"
           ],
           "expect_absent": ["计算器", "未连接", "不可用"],
-          "single_line": ["08:01", "40", "全部应用", "常用", "暂无天气", "82%"],
+          "single_line": ["08:01", "40", "暂无天气", "82%"],
           "allow_disabled": []
         },
         {
@@ -2244,7 +2242,7 @@
             {"cmd": "set_power", "voltage": 4200, "pct": 100, "charging": false},
             {"cmd": "wait_text", "text": "100%", "timeout_ms": 8000}
           ],
-          "expect_visible": ["1月1日", "00:00", "00", "100%", "全部应用", "常用"],
+          "expect_visible": ["1月1日", "00:00", "00", "100%"],
           "expect_absent": ["时间未校准", "逐小时", "充电中"],
           "single_line": ["1月1日", "00:00", "100%"]
         },
@@ -2263,7 +2261,7 @@
             {"cmd": "sleep_ms", "ms": 9000},
             {"cmd": "step", "times": 80}
           ],
-          "expect_visible": ["08:01", "40", "新界·北区", "Cloudy", "31.2°", "逐小时", "全部应用", "常用"],
+          "expect_visible": ["08:01", "40", "新界·北区", "Cloudy", "31.2°", "逐小时"],
           "single_line": ["新界·北区", "Cloudy", "31.2°"],
           "expect_absent": ["时间未校准", "缓存", "已过期"]
         },
@@ -2282,7 +2280,7 @@
             {"cmd": "sleep_ms", "ms": 9000},
             {"cmd": "step", "times": 80}
           ],
-          "expect_visible": ["08:01", "40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时", "全部应用", "常用"],
+          "expect_visible": ["08:01", "40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时"],
           "expect_absent": ["体感", "降水概率", "未来三小时", "09时"],
           "single_line": ["08:01", "40", "-12.3°", "逐小时", "缓存"],
           "allow_truncation": ["呼伦贝尔"]
@@ -2302,7 +2300,7 @@
             {"cmd": "sleep_ms", "ms": 9000},
             {"cmd": "step", "times": 80}
           ],
-          "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时", "全部应用", "常用"],
+          "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时"],
           "expect_absent": ["降水概率", "未来三小时"],
           "allow_truncation": ["呼伦贝尔"]
         },
@@ -2317,7 +2315,7 @@
             {"cmd": "navigate", "app": "home", "page": "root"},
             {"cmd": "step", "times": 30}
           ],
-          "expect_visible": ["天气", "常用"],
+          "expect_visible": ["天气"],
           "expect_absent": ["专注", "已暂停", "未来三小时"]
         },
         {
@@ -2331,7 +2329,7 @@
             {"cmd": "navigate", "app": "home", "page": "root"},
             {"cmd": "step", "times": 30}
           ],
-          "expect_visible": ["天气", "常用"],
+          "expect_visible": ["天气"],
           "expect_absent": ["倒计时", "进行中", "未来三小时"]
         },
         {
