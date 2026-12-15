@@ -22,7 +22,7 @@
 #define HOST_LV_GENERIC_ANIM_COMPLETION_CAPACITY 64U
 #define HOST_LV_SNAPSHOT_CAPTURE_CAPACITY 64U
 #define HOST_LV_SNAPSHOT_ALLOCATION_CAPACITY 8U
-#define HOST_LV_SNAPSHOT_ALLOCATION_CALL_CAPACITY 16U
+#define HOST_LV_SNAPSHOT_ALLOCATION_CALL_CAPACITY 32U
 #define HOST_LV_TEXT_BYTES      160U
 #define HOST_LV_HOR_RES         368
 #define HOST_LV_VER_RES         448
@@ -3669,6 +3669,11 @@ void *host_lv_heap_caps_aligned_calloc(size_t alignment, size_t count,
         s_snapshot_allocation_calls[call_index].succeeded = true;
     }
     return pointer;
+}
+
+void *heap_caps_aligned_alloc(size_t alignment, size_t size, uint32_t caps)
+{
+    return host_lv_heap_caps_aligned_calloc(alignment, 1U, size, caps);
 }
 
 void host_lv_heap_caps_free(void *pointer)

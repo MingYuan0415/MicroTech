@@ -4410,7 +4410,7 @@ static void _test_fifo_navigation_finishes_snapshot_transition(void)
     assert(snapshot_finished.animation_starts >=
            snapshot_baseline.animation_starts + 2U);
     assert(snapshot_finished.live_animations == 0U);
-    assert(snapshot_finished.live_allocations == 2U);
+    assert(snapshot_finished.live_allocations == snapshot_baseline.live_allocations);
 
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
@@ -4419,7 +4419,7 @@ static void _test_fifo_navigation_finishes_snapshot_transition(void)
     assert(restored.objects == baseline.objects);
     assert(restored.screens == baseline.screens);
     assert(restored.timers == baseline.timers);
-    assert(_snapshot_transition_counts().live_allocations == 2U);
+    assert(_snapshot_transition_counts().live_allocations == snapshot_baseline.live_allocations);
 }
 
 static void _test_home_screen_lifecycle(void)

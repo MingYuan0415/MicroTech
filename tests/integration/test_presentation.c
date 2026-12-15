@@ -100,6 +100,7 @@ static void _transition_completed(void *context)
     assert(host_lv_object_child_count(completion->target) ==
            completion->target_child_count);
     assert(host_lv_generic_animation_count() == 0U);
+    assert(host_lv_snapshot_live_allocation_count() == 0U);
 #endif
     (*completion->count)++;
 }
@@ -308,15 +309,15 @@ static void _assert_snapshot_captures(lv_obj_t *source, lv_obj_t *target,
 }
 #endif
 
-static void _test_effect_matrix(void)
-{
-    host_lv_reset();
-    assert(app_manager_presentation_init() == ESP_OK);
 #if TEST_SNAPSHOT_ANIMATION_ENABLED
+static void _assert_snapshot_buffers(void)
+{
     assert(host_lv_snapshot_live_allocation_count() == 2U);
     assert(host_lv_snapshot_live_allocation_bytes() ==
            2U * TEST_SNAPSHOT_BUFFER_BYTES);
-    for (size_t index = 0U; index < 2U; ++index)
+    const size_t calls = host_lv_snapshot_allocation_call_count();
+    assert(calls >= 2U);
+    for (size_t index = calls - 2U; index < calls; ++index)
     {
         host_lv_snapshot_allocation_call_t call;
         assert(host_lv_snapshot_allocation_call_at(index, &call));
@@ -325,6 +326,15 @@ static void _test_effect_matrix(void)
         assert(call.caps == (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
         assert((call.caps & (MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)) == 0U);
     }
+}
+#endif
+
+static void _test_effect_matrix(void)
+{
+    host_lv_reset();
+    assert(app_manager_presentation_init() == ESP_OK);
+#if TEST_SNAPSHOT_ANIMATION_ENABLED
+    assert(host_lv_snapshot_allocation_call_count() == 0U);
 #endif
 
     lv_obj_t *screens[2] =
@@ -381,6 +391,7 @@ static void _test_effect_matrix(void)
             assert(s_snapshot_prepare_finish_count == 1U);
             assert(s_snapshot_fallback_count == 0U);
             assert(s_snapshot_prepare_effect == effect);
+            _assert_snapshot_buffers();
             _assert_snapshot_captures(screens[active_index],
                                       screens[target_index], capture_base);
             assert(lv_screen_active() == screens[target_index]);
@@ -408,9 +419,8 @@ static void _test_effect_matrix(void)
             assert(host_lv_generic_animation_count() == 0U);
             assert(host_lv_object_child_count(screens[target_index]) == 1U);
             assert(host_lv_live_object_count() == live_object_count);
-            assert(host_lv_snapshot_live_allocation_count() == 2U);
-            assert(host_lv_snapshot_live_allocation_bytes() ==
-                   2U * TEST_SNAPSHOT_BUFFER_BYTES);
+            assert(host_lv_snapshot_live_allocation_count() == 0U);
+            assert(host_lv_snapshot_live_allocation_bytes() == 0U);
 #endif
             app_manager_presentation_finish_now();
             assert(s_completion_count == 1U);
@@ -419,6 +429,7 @@ static void _test_effect_matrix(void)
 #if TEST_SNAPSHOT_ANIMATION_ENABLED
         if (effect == APP_MANAGER_TRANSITION_NONE)
         {
+            assert(host_lv_snapshot_allocation_call_count() == 0U);
             assert(host_lv_snapshot_capture_count() == capture_base);
             assert(host_lv_generic_animation_start_count() ==
                    animation_start_base);
@@ -462,7 +473,7 @@ static void _test_no_animation_does_not_report_diagnostics(void)
     host_lv_reset();
     assert(app_manager_presentation_init() == ESP_OK);
 #if TEST_SNAPSHOT_ANIMATION_ENABLED
-    assert(host_lv_snapshot_live_allocation_count() == 2U);
+    assert(host_lv_snapshot_allocation_call_count() == 0U);
 #endif
 
     lv_obj_t *source = app_manager_presentation_create_page_screen();
@@ -621,13 +632,7 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
         expected_captures = 0U;
     }
     assert(app_manager_presentation_init() == ESP_OK);
-    const bool initialization_fallback =
-        fallback_case <= SNAPSHOT_FALLBACK_DRAW_BUFFER;
-    assert(host_lv_snapshot_live_allocation_count() ==
-           (initialization_fallback ? 0U : 2U));
-    assert(host_lv_snapshot_live_allocation_bytes() ==
-           (initialization_fallback ? 0U :
-            2U * TEST_SNAPSHOT_BUFFER_BYTES));
+    assert(host_lv_snapshot_allocation_call_count() == 0U);
 
     lv_obj_t *source = app_manager_presentation_create_page_screen();
     lv_obj_t *target = app_manager_presentation_create_page_screen();
@@ -694,6 +699,7 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
     assert(app_manager_presentation_is_running());
     assert(s_completion_count == 0U);
     assert(host_lv_snapshot_capture_count() == expected_captures);
+    assert(host_lv_snapshot_live_allocation_count() == 0U);
     assert(host_lv_generic_animation_count() == 0U);
     assert(host_lv_object_child_count(source) == source_children);
     assert(host_lv_object_child_count(target) == target_children);
@@ -711,6 +717,19 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
     assert(lv_screen_active() == target);
     assert(host_lv_object_child_count(source) == source_children);
     assert(host_lv_object_child_count(target) == target_children);
+
+    if (fallback_case == SNAPSHOT_FALLBACK_PARTIAL_ALLOCATION)
+    {
+        _diagnostics_reset();
+        _prepare_completion(source);
+        assert(app_manager_presentation_start(target, source, APP_MANAGER_TRANSITION_PUSH_RIGHT,
+                                              220U, _transition_completed, &s_completion_context) == ESP_OK);
+        _assert_snapshot_buffers();
+        assert(s_snapshot_fallback_count == 0U);
+        app_manager_presentation_finish_now();
+        assert(lv_screen_active() == source);
+        assert(host_lv_snapshot_live_allocation_count() == 0U);
+    }
 
     assert(app_manager_presentation_load_immediate(
                app_manager_presentation_neutral_screen()) == ESP_OK);
