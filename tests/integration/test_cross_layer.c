@@ -5614,6 +5614,12 @@ static esp_err_t _query_cc_card_order_on_ui(void *arg)
         return ESP_OK;
     }
 
+    lv_obj_t *system_layer = lv_display_get_layer_sys(lv_display_get_default());
+    lv_obj_t *root = _cc_direct_child_under(system_layer, hosts[0]);
+    assert(root != NULL && lv_obj_get_style_bg_opa(root, LV_PART_MAIN) == LV_OPA_TRANSP);
+    lv_obj_t *sheet = _cc_direct_child_under(root, hosts[0]);
+    assert(sheet != NULL && lv_obj_get_style_bg_opa(sheet, LV_PART_MAIN) == LV_OPA_COVER);
+
     lv_obj_t *content = lv_obj_get_parent(hosts[0]);
     while (content != NULL &&
             !_cc_object_contains(content,
