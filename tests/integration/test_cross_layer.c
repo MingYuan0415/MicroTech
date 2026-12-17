@@ -2028,6 +2028,10 @@ static void _test_weather_clock_changes(void)
     _publish_weather_and_wait();
     assert(_ui_has_text("暴雨红色预警"));
     assert(_ui_has_text("2 条"));
+    const label_layout_query_t alert_layout =
+        _ui_label_layout("暴雨红色预警", &s_theme_fonts[APP_THEME_FONT_SMALL]);
+    assert(alert_layout.long_mode == LV_LABEL_LONG_WRAP);
+    assert(alert_layout.parent_height == APP_UI_CHIP_HEIGHT);
     assert(_ui_has_text("最高降水率 24%"));
     assert(!_ui_has_text("缓存预报"));
 
@@ -2432,6 +2436,9 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("预警记录"));
     assert(!_ui_has_text("暴雨红色预警"));
     assert(_ui_has_text("2 条\n已截断"));
+    const label_layout_query_t truncated_alert_layout =
+        _ui_label_layout("2 条\n已截断", &s_theme_fonts[APP_THEME_FONT_SMALL]);
+    assert(truncated_alert_layout.parent_height > APP_UI_CHIP_HEIGHT);
     host_weather_set_alert_truncated(false);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2481,6 +2488,20 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
 
+    host_weather_set_available_mask(0U);
+    host_weather_set_service_state(WEATHER_SERVICE_STATE_WAITING_NETWORK, 0U);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("等待网络"));
+    assert(_ui_has_text("Wi-Fi 设置"));
+    host_weather_set_available_mask(
+        WEATHER_SERVICE_DATA_LOCATION | WEATHER_SERVICE_DATA_CURRENT |
+        WEATHER_SERVICE_DATA_ALERTS | WEATHER_SERVICE_DATA_HOURLY |
+        WEATHER_SERVICE_DATA_DAILY);
+    host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
+    assert(host_weather_publish(true) == ESP_OK);
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+
     host_weather_set_alert_freshness(true, false);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2525,7 +2546,8 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text("共 2 条气象预警"));
-    assert(_ui_has_text("severe · active"));
+    assert(_ui_has_text("严重 · 预警中"));
+    assert(_ui_has_text("中等 · 预警中"));
     assert(_ui_text_has_font("08-05 08:00 - 14:00",
                              &s_theme_fonts[APP_THEME_FONT_SMALL]));
     assert(_ui_text_has_font("暴雨红色预警",

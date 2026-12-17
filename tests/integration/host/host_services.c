@@ -244,10 +244,10 @@ void host_runtime_reset(void)
            sizeof("高温橙色预警"));
     memcpy(s_weather_snapshots[0].alerts.items[1].type_name, "高温",
            sizeof("高温"));
-    memcpy(s_weather_snapshots[0].alerts.items[1].severity, "moderate",
-           sizeof("moderate"));
-    memcpy(s_weather_snapshots[0].alerts.items[1].status, "active",
-           sizeof("active"));
+    memcpy(s_weather_snapshots[0].alerts.items[1].severity, "中等",
+           sizeof("中等"));
+    memcpy(s_weather_snapshots[0].alerts.items[1].status, "预警中",
+           sizeof("预警中"));
     memcpy(s_weather_snapshots[0].alerts.items[1].description,
            "预计午后最高气温超过三十七度。",
            sizeof("预计午后最高气温超过三十七度。"));
