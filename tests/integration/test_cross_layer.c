@@ -2665,6 +2665,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     _click_action("关于与维护");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "about"));
     assert(_ui_has_text("test-version"));
+    const label_layout_query_t version_layout = _ui_label_layout(
+            "test-version", &s_theme_fonts[APP_THEME_FONT_SMALL]);
+    const label_input_query_t version_input = _ui_label_input(
+            "test-version", &s_theme_fonts[APP_THEME_FONT_SMALL]);
+    assert(version_layout.parent_height == LV_SIZE_CONTENT);
+    assert(!version_input.parent_clickable);
+    assert(!version_input.parent_scrollable);
+    assert(!version_input.grandparent_clickable);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     assert(!app_manager_is_page_present(APP_MANAGER_ID_SETTINGS, "about"));
