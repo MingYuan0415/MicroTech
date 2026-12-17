@@ -40,6 +40,7 @@ typedef struct sim_options
 {
     bool headless;
     bool ci;
+    bool setup_complete;
     const char *res_dir;
     const char *nvs_dir;
     const char *sd_dir;
@@ -83,10 +84,10 @@ static void _script_advance(bool ci_mode, int steps)
 
 static void _usage(const char *argv0)
 {
-    printf("usage: %s [--headless] [--ci] [--res-dir DIR] [--nvs-dir DIR]\n"
+    printf("usage: %s [--headless] [--ci] [--setup-complete] [--res-dir DIR] [--nvs-dir DIR]\n"
            "          [--sd-dir DIR]\n"
            "          [--out-dir DIR] [--agent-port N] [--window-scale N]\n"
-           "          [--frames N] [--screenshot NAME]\n", argv0);
+           "          [--frames N] [--navigate APP_ID] [--screenshot NAME]\n", argv0);
 }
 
 static bool _parse_nonnegative_int(const char *raw, int *value_out)
@@ -118,6 +119,10 @@ static bool _parse_args(int argc, char **argv, sim_options_t *opt,
         else if (strcmp(argv[i], "--ci") == 0)
         {
             opt->ci = true;
+        }
+        else if (strcmp(argv[i], "--setup-complete") == 0)
+        {
+            opt->setup_complete = true;
         }
         else if ((strcmp(argv[i], "--res-dir") == 0) && ((i + 1) < argc))
         {
@@ -497,7 +502,7 @@ int main(int argc, char **argv)
                                     6ULL * 1024 * 1024 * 1024);
     }
 
-    if (sim_runtime_boot() != ESP_OK)
+    if (sim_runtime_boot(opt.setup_complete, opt.navigate != NULL) != ESP_OK)
     {
         fprintf(stderr, "sim runtime boot failed\n");
         rc = EXIT_FAILURE;

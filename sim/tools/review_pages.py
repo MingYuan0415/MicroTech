@@ -143,7 +143,7 @@ def _launch_sim(build, port, nvs, shots, sd):
     environment = dict(os.environ)
     environment['SIM_DATA_DIR'] = data
     proc = subprocess.Popen(
-        [os.path.join(build, 'microtech_sim'), '--headless', '--ci',
+        [os.path.join(build, 'microtech_sim'), '--headless', '--ci', '--setup-complete',
          '--res-dir', os.path.join(build, 'sim_res_fs'),
          '--nvs-dir', nvs, '--sd-dir', sd, '--out-dir', shots,
          '--agent-port', str(port)], stdout=log, stderr=subprocess.STDOUT,

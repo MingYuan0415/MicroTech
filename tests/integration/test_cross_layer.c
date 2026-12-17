@@ -22,9 +22,10 @@
 #include "music_app_internal.h"
 #include "home_shortcuts_page.h"
 #include "nv_storage.h"
+#include "onboarding_service.h"
 #include "power_service.h"
 #include "recorder_service.h"
-#include "settings_wifi_credentials.h"
+#include "app_wifi_credentials.h"
 #include "weather_app_internal.h"
 #include "weather_background.h"
 #include "weather_service.h"
@@ -1958,6 +1959,7 @@ static void _initialize_stack(void)
     }
     assert(app_manager_mailbox_init() == ESP_OK);
     assert(event_bus_init() == ESP_OK);
+    assert(onboarding_service_init() == ESP_OK);
     assert(music_service_init(NULL) == ESP_OK);
     const timer_service_config_t timer_config =
     {
@@ -2092,6 +2094,26 @@ static void _test_weather_hour_batches(void)
     }
     assert(_ui_has_text("20:00"));
     assert(_lv_resource_counts().timers == 0U);
+}
+
+static void MT_TEST_MAYBE_UNUSED _test_first_run_setup(void)
+{
+    assert(_navigate(APP_MANAGER_NAV_OP_START_EXCLUSIVE, APP_MANAGER_ID_SETUP, NULL) == ESP_OK);
+    assert(_wait_for_text("欢迎使用 MicroTech"));
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_ERR_INVALID_STATE);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_INVALID_STATE);
+    host_onboarding_set_save_result(ESP_FAIL);
+    _click_action("稍后设置");
+    assert(_wait_for_text("引导记录未保存"));
+    _click_action("重试保存");
+    assert(_wait_for_text("仅本次进入主页"));
+    _click_action("仅本次进入主页");
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!app_manager_is_page_present(APP_MANAGER_ID_SETUP, "root"));
+    assert(app_manager_get_running_apps() == 1U);
+    onboarding_service_state_t state;
+    assert(onboarding_service_get_state(&state) == ESP_OK && state == ONBOARDING_SERVICE_PENDING);
+    host_onboarding_set_save_result(ESP_OK);
 }
 
 static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
@@ -2685,10 +2707,10 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_is_page_present(APP_MANAGER_ID_SETTINGS, "root"));
     assert(app_manager_is_page_present(APP_MANAGER_ID_SETUP, "root"));
     assert(host_connectivity_manager_current_operation() == 0U);
-    assert(_wait_for_text("手机绑定"));
-    assert(!_ui_has_text("扫描网络"));
-    assert(!_ui_has_text("选择网络"));
-    assert(!_ui_has_text("输入密码"));
+    assert(_wait_for_text("手机配网"));
+    assert(_ui_has_text("在设备上配网"));
+    assert(_ui_has_text("返回设置"));
+    assert(!_ui_has_text("忘记网络"));
 
     assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
     const unsigned opens = host_device_link_service_open_count();
@@ -2700,7 +2722,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     pending.transitioning = true;
     ++pending.generation;
     assert(host_device_link_service_publish_status(&pending) == ESP_OK);
-    _click_action("手机绑定");
+    _click_action("手机配网");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
     assert(_wait_for_text("正在开启蓝牙"));
     assert(host_device_link_service_open_count() == opens);
@@ -2710,10 +2732,11 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(host_device_link_service_open_count() == opens);
     assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
-    _click_action("手机绑定");
+    _click_action("手机配网");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
     assert(_wait_for_text("MT"));
-    assert(_wait_for_text("等待手机连接"));
+    assert(_wait_for_text("在配套 App 中查找 MT"));
+    assert(host_pm_display_hold_ms() == DEVICE_LINK_SERVICE_WINDOW_MS);
     assert(host_device_link_service_open_count() == opens + 1U);
     device_link_service_status_t pairing;
     assert(device_link_service_get_status(&pairing) == ESP_OK);
@@ -3198,6 +3221,16 @@ static esp_err_t _publish_status_and_exit_setup_on_ui(void *arg)
     return app_manager_navigate_async(&request, NULL, NULL);
 }
 
+static esp_err_t _finish_setup_on_ui(void *arg)
+{
+    (void)arg;
+    assert(host_lv_click_action("完成并返回设置"));
+    assert(host_lv_has_text("Wi-Fi 已连接"));
+    assert(host_lv_has_text("WiFi 999"));
+    assert(host_lv_has_text("完成并返回设置"));
+    return ESP_OK;
+}
+
 static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
 {
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
@@ -3219,82 +3252,44 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETUP));
-    assert(_wait_for_text("已连接"));
+    assert(_wait_for_text("尚未连接所选网络"));
+    assert(!_ui_has_text("完成并返回设置"));
+    status.profile_persisted = false;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_STORAGE;
+    status.last_error = ESP_ERR_NO_MEM;
+    status.profile_count = CONNECTIVITY_MANAGER_MAX_PROFILES;
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("已连接但未保存，列表已满\n请在设置中删除旧网络"));
+    assert(!_ui_has_text("尚未连接所选网络"));
+    assert(!_ui_has_text("完成并返回设置"));
+    status.profile_persisted = true;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_NONE;
+    status.last_error = ESP_OK;
+    memcpy(status.ssid, "Saved WiFi", sizeof("Saved WiFi"));
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("Wi-Fi 已连接"));
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_text_has_font(
-               "已连接", &s_theme_fonts[APP_THEME_FONT_HEAD]));
+               "Wi-Fi 已连接", &s_theme_fonts[APP_THEME_FONT_HEAD]));
     assert(_ui_text_has_font(
                "Saved WiFi", &s_theme_fonts[APP_THEME_FONT_BODY]));
-    assert(_ui_text_has_font(
-               "开启 2 分钟绑定窗口",
-               &s_theme_fonts[APP_THEME_FONT_SMALL]));
+    assert(_ui_has_text("完成并返回设置"));
 
     status.profile_persisted = false;
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
-    assert(_wait_for_text("已连接，但未保存"));
-    assert(_ui_has_text("Saved WiFi"));
+    assert(_wait_for_text("已连接，但未保存此网络"));
+    assert(!_ui_has_text("完成并返回设置"));
     status.profile_persisted = true;
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_STORAGE;
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
-    assert(_wait_for_text("已连接"));
-
-    _click_action("关闭 Wi-Fi");
-    connectivity_manager_operation_id_t operation =
-        host_connectivity_manager_current_operation();
-    connectivity_manager_status_snapshot_t terminal = status;
-    terminal.operation_id = operation;
-    terminal.operation_complete = true;
-    terminal.state = CONNECTIVITY_MANAGER_STATE_IDLE;
-    terminal.ipv4_address = 0U;
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("已断开连接"));
-
-    _click_action("重新连接");
-    operation = host_connectivity_manager_current_operation();
-    terminal = status;
-    terminal.operation_id = operation;
-    terminal.operation_complete = true;
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("已连接"));
-
-    _click_action("忘记网络");
-    operation = host_connectivity_manager_current_operation();
-    memset(&terminal, 0, sizeof(terminal));
-    terminal.operation_id = operation;
-    terminal.operation_complete = true;
-    terminal.state = CONNECTIVITY_MANAGER_STATE_IDLE;
-    terminal.failure = CONNECTIVITY_MANAGER_FAILURE_NONE;
-    terminal.last_error = ESP_OK;
-    terminal.available = true;
-    terminal.radio_available = true;
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("已忘记网络"));
-
-    terminal.operation_id = operation + 1U;
-    terminal.saved_profile = true;
-    memcpy(terminal.ssid, "Saved WiFi", sizeof("Saved WiFi"));
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("重新连接"));
-    terminal = status;
-    terminal.operation_id = operation + 2U;
-    terminal.operation_complete = true;
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("关闭 Wi-Fi"));
-    assert(_ui_has_text("Saved WiFi"));
-    terminal.operation_id = operation + 3U;
-    terminal.state = CONNECTIVITY_MANAGER_STATE_IDLE;
-    terminal.ipv4_address = 0U;
-    terminal.wifi_enabled = false;
-    terminal.connected_ssid[0] = '\0';
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("重新连接"));
-    terminal.operation_id = operation + 4U;
-    terminal.saved_profile = false;
-    terminal.ssid[0] = '\0';
-    assert(host_connectivity_manager_publish_status(&terminal) == ESP_OK);
-    assert(_wait_for_text("当前未连接"));
-
+    assert(_wait_for_text("已连接，但设置未保存"));
+    status.failure = CONNECTIVITY_MANAGER_FAILURE_NONE;
+    status.ipv4_address = 0U;
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
-    assert(_wait_for_text("已连接"));
+    assert(_wait_for_text("手机配网"));
+    status.ipv4_address = UINT32_C(0x0100000a);
+    assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
+    assert(_wait_for_text("Wi-Fi 已连接"));
 
     atomic_store(&s_noop_count, 0U);
     app_manager_mailbox_host_timer_pause(true);
@@ -3302,6 +3297,7 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     {
         (void)snprintf(status.connected_ssid, sizeof(status.connected_ssid),
                        "WiFi %03u", index);
+        memcpy(status.ssid, status.connected_ssid, sizeof(status.ssid));
         assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
     }
 
@@ -3324,15 +3320,9 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     app_manager_mailbox_host_timer_pause(false);
     assert(_ui_has_text("WiFi 999"));
 
-    const unsigned disconnects = host_connectivity_manager_call_count(
-                                     HOST_CONNECTIVITY_MANAGER_CALL_REQUEST_DISCONNECT);
-    _click_action("关闭 Wi-Fi");
-    const connectivity_manager_operation_id_t old_operation =
-        host_connectivity_manager_current_operation();
-    assert(old_operation != 0U);
-    assert(host_connectivity_manager_call_count(
-               HOST_CONNECTIVITY_MANAGER_CALL_REQUEST_DISCONNECT) ==
-           disconnects + 1U);
+    assert(!_ui_has_text("关闭 Wi-Fi"));
+    assert(!_ui_has_text("忘记网络"));
+    const connectivity_manager_operation_id_t old_operation = 99U;
     connectivity_manager_status_snapshot_t queued =
     {
         .generation = UINT64_C(100000),
@@ -3350,8 +3340,9 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     _assert_event_slot_headroom(3);
 
-    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) ==
-           ESP_OK);
+    assert(onboarding_service_complete() == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    _click_action("连接向导");
     assert(_wait_for_active(APP_MANAGER_ID_SETUP));
     assert(host_connectivity_manager_current_operation() == 0U);
     connectivity_manager_status_snapshot_t stale =
@@ -3374,9 +3365,11 @@ static void MT_TEST_MAYBE_UNUSED _test_latest_wifi_backpressure_and_reopen(void)
     assert(!_ui_has_text("操作已取消"));
     assert(_ui_has_text("WiFi 999"));
     assert(!_ui_has_text("扫描网络"));
-    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETUP, NULL) ==
-           ESP_OK);
+    assert(app_manager_ui_call(_finish_setup_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(onboarding_service_reset() == ESP_OK);
     _assert_event_slot_headroom(3);
 }
 
@@ -3434,7 +3427,21 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
     _click_action("连接向导");
     assert(_wait_for_active(APP_MANAGER_ID_SETUP));
-    assert(_wait_for_text("Wi-Fi 不可用"));
+    assert(_wait_for_text("Wi-Fi 服务不可用，请重启设备"));
+    assert(!_ui_has_text("重试"));
+    assert(!_ui_has_text("手机配网"));
+    assert(_ui_has_text("返回设置"));
+    _complete_animations();
+    connectivity_manager_status_snapshot_t radio_fault = offline;
+    radio_fault.available = true;
+    assert(host_connectivity_manager_publish_status(&radio_fault) == ESP_OK);
+    assert(_wait_for_text("Wi-Fi 启动失败，请重新扫描"));
+    _click_action("重新扫描");
+    assert(_wait_for_text("正在扫描附近网络…"));
+    assert(host_connectivity_manager_current_operation() != 0U);
+    _complete_animations();
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
+    assert(host_connectivity_manager_current_operation() == 0U);
     _complete_animations();
     assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
@@ -4541,16 +4548,16 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETUP));
-    assert(_wait_for_text("手机绑定"));
-    _click_action("手机绑定");
+    assert(_wait_for_text("手机配网"));
+    _click_action("手机配网");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
-    assert(_wait_for_text("等待手机连接"));
+    assert(_wait_for_text("在配套 App 中查找 MT"));
     assert(_ui_text_has_font(
-               "手机绑定", &s_theme_fonts[APP_THEME_FONT_BIGL]));
+               "手机配网", &s_theme_fonts[APP_THEME_FONT_BIGL]));
     assert(_ui_text_has_font(
-               "MT", &s_theme_fonts[APP_THEME_FONT_BIGL]));
+               "MT", &s_theme_fonts[APP_THEME_FONT_HUGE]));
     assert(_ui_text_has_font(
-               "等待手机连接", &s_theme_fonts[APP_THEME_FONT_BODY]));
+               "在配套 App 中查找 MT", &s_theme_fonts[APP_THEME_FONT_BODY]));
     assert(_ui_text_has_font(
                "剩余 2:00", &s_theme_fonts[APP_THEME_FONT_SMALL]));
     const unsigned closes_before =
@@ -4586,7 +4593,12 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
     assert(resources.objects > 0);
     assert(resources.screens == 2U);
     assert(resources.timers == 1U);
-    _assert_event_slot_headroom(1);
+    _assert_event_slot_headroom(2);
+    assert(!device_link_service_is_active());
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(_wait_for_text("重新配对"));
+    _click_action("重新配对");
+    assert(_wait_for_text("在配套 App 中查找 MT"));
 
     assert(_lifecycle_observed(
                APP_MANAGER_ID_SETUP, "provisioning", APP_MANAGER_MSG_ONSTART,
@@ -4624,13 +4636,24 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
                "核对手机上的数字后确认",
                &s_theme_fonts[APP_THEME_FONT_BODY]));
     assert(_ui_text_has_font(
-               "123456", &s_theme_fonts[APP_THEME_FONT_BIGL]));
+               "123456", &s_theme_fonts[APP_THEME_FONT_HUGE]));
     assert(_ui_text_has_font(
                "确认绑定", &s_theme_fonts[APP_THEME_FONT_BODY]));
     assert(_ui_text_has_font(
                "拒绝", &s_theme_fonts[APP_THEME_FONT_BODY]));
     const unsigned confirmations_before =
         host_device_link_service_confirm_count();
+
+    host_device_link_service_set_close_result(ESP_ERR_NO_MEM);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_NO_MEM);
+    assert(app_page_is_actived(APP_MANAGER_ID_SETUP, "provisioning"));
+    assert(host_pm_display_hold_ms() > 0U);
+    assert(_ui_has_text("123456"));
+    ++confirmation.generation;
+    confirmation.window_remaining_ms = 90000U;
+    assert(host_device_link_service_publish_status(&confirmation) == ESP_OK);
+    assert(_wait_for_text("剩余 1:30"));
+    host_device_link_service_set_close_result(ESP_OK);
 
     host_device_link_service_set_confirm_result(ESP_FAIL);
     _click_action("确认绑定");
@@ -4646,23 +4669,100 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_screen_lifecycle(void)
            confirmations_before + 2U);
     assert(host_device_link_service_last_confirmation_token() ==
            confirmation.confirmation_token);
+    assert(_wait_for_text("正在确认绑定"));
+    ++confirmation.generation;
+    confirmation.last_error = ESP_FAIL;
+    assert(host_device_link_service_publish_status(&confirmation) == ESP_OK);
+    assert(_wait_for_text("确认提交失败，请重试"));
+    assert(_ui_has_text("123456"));
+    _click_action("确认绑定");
+    assert(_wait_for_text("正在确认绑定"));
+    assert(host_device_link_service_confirm_count() == confirmations_before + 3U);
+    assert(host_device_link_service_last_confirmation_token() == confirmation.confirmation_token);
 
     device_link_service_status_t fault = confirmation;
-    ++fault.generation;
+    fault.generation += 2U;
     fault.state = DEVICE_LINK_SERVICE_STATE_ERROR;
     fault.last_error = ESP_FAIL;
     fault.window_remaining_ms = 0U;
+    fault.active = false;
     fault.client_connected = false;
     fault.pending_confirmation = false;
     fault.confirmation_token = 0U;
     assert(host_device_link_service_publish_status(&fault) == ESP_OK);
-    assert(_wait_for_text("蓝牙关闭失败，需要重启"));
+    assert(_wait_for_text("蓝牙不可用，请重试"));
 
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETUP, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(host_device_link_service_close_count() >= closes_before + 1U);
     assert(!device_link_service_is_active());
+    host_device_link_service_reset();
+    _assert_event_slot_headroom(3);
+}
+
+static esp_err_t _publish_overlapping_scans_on_ui(void *arg)
+{
+    (void)arg;
+    connectivity_manager_scan_snapshot_t scan =
+    {
+        .operation_id = host_connectivity_manager_current_operation(),
+        .record_count = 1U,
+        .records = {{.ssid = "Cafe", .security = CONNECTIVITY_MANAGER_SECURITY_OPEN}},
+    };
+    assert(scan.operation_id != 0U);
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    ++scan.operation_id;
+    memcpy(scan.records[0].ssid, "Other", sizeof("Other"));
+    return host_connectivity_manager_publish_scan(&scan);
+}
+
+static void MT_TEST_MAYBE_UNUSED _test_setup_scan(void)
+{
+    host_connectivity_manager_reset();
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) == ESP_OK);
+    _complete_animations();
+    _click_action("在设备上配网");
+    assert(_wait_for_text("正在扫描附近网络…"));
+    _complete_animations();
+    host_connectivity_manager_block_cancel(true);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_NO_MEM);
+    assert(app_page_is_actived(APP_MANAGER_ID_SETUP, "wifi"));
+    host_connectivity_manager_block_cancel(false);
+    assert(app_manager_ui_call(_publish_overlapping_scans_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text("Cafe"));
+    assert(!_ui_has_text("Other"));
+    _click_action("重新扫描");
+    connectivity_manager_scan_snapshot_t scan =
+    {
+        .operation_id = host_connectivity_manager_current_operation(),
+        .last_error = ESP_FAIL,
+    };
+    assert(scan.operation_id != 0U);
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    assert(_wait_for_text("扫描失败，显示上次结果"));
+    _click_action("手动添加");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "wifi-credentials"));
+    _complete_animations();
+    _click_action("取消");
+    assert(_wait_for_text("扫描失败，显示上次结果"));
+    _complete_animations();
+    assert(_ui_has_text("Cafe"));
+    _click_action("重新扫描");
+    scan.operation_id = host_connectivity_manager_current_operation();
+    scan.last_error = ESP_OK;
+    assert(scan.operation_id != 0U);
+    assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
+    assert(_wait_for_text("未发现网络，可重新扫描"));
+    assert(!_ui_has_text("Cafe"));
+    _click_action("重新扫描");
+    assert(_wait_for_text_with_timers("扫描超时，请重试"));
+    assert(host_connectivity_manager_current_operation() == 0U);
+    _click_action("重新扫描");
+    assert(host_connectivity_manager_current_operation() != 0U);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETUP, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(host_connectivity_manager_current_operation() == 0U);
     _assert_event_slot_headroom(3);
 }
 
@@ -5010,7 +5110,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_edge_back_gesture(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETUP, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETUP));
-    _click_action("手机绑定");
+    _click_action("手机配网");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "provisioning"));
     assert(device_link_service_is_active());
     assert(_touch(TOUCH_ACTION_PRESS, 0, 300));
@@ -7243,8 +7343,8 @@ static void _test_wifi_credentials_replacement(bool late_success)
     assert(old != 0U);
     host_connectivity_manager_block_cancel(true);
     const unsigned cancels = host_connectivity_manager_call_count(HOST_CONNECTIVITY_MANAGER_CALL_CANCEL);
-    settings_wifi_credentials_target_t target;
-    assert(settings_wifi_credentials_target_from_scan("Office", CONNECTIVITY_MANAGER_SECURITY_PERSONAL, &target));
+    app_wifi_credentials_target_t target;
+    assert(app_wifi_credentials_target_from_scan("Office", CONNECTIVITY_MANAGER_SECURITY_PERSONAL, &target));
     app_manager_nav_request_t request =
     {
         .operation = APP_MANAGER_NAV_OP_OPEN_PAGE,
@@ -7254,7 +7354,7 @@ static void _test_wifi_credentials_replacement(bool late_success)
         .arguments =
         {
             .version = APP_MANAGER_TYPED_BLOB_VERSION,
-            .type = SETTINGS_WIFI_CREDENTIALS_ARG_TYPE,
+            .type = APP_WIFI_CREDENTIALS_ARG_TYPE,
             .size = sizeof(target),
         },
     };
@@ -7282,7 +7382,20 @@ static void _test_wifi_credentials_replacement(bool late_success)
     assert(_ui_has_text("连接"));
 }
 
-static void _test_settings_wifi_credentials_page(void)
+static esp_err_t _check_locked_credentials(void *arg)
+{
+    (void)arg;
+    assert(host_lv_visible_textarea_matches(0U, "HomeNet"));
+    assert(host_lv_visible_textarea_matches(1U, "password1"));
+    assert(!host_lv_set_visible_textarea_text(0U, "Other"));
+    assert(!host_lv_set_visible_textarea_text(1U, "password2"));
+    assert(!host_lv_click_action("显示"));
+    assert(!host_lv_click_action("开放"));
+    assert(!host_lv_click_action("加密"));
+    return ESP_OK;
+}
+
+static void _test_app_wifi_credentials_page(void)
 {
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
@@ -7304,10 +7417,15 @@ static void _test_settings_wifi_credentials_page(void)
     _click_action("连接");
     assert(_wait_for_text("连接中…"));
 
-    /* Switching security during a pending flow cancels it instead of
-     * leaving the old operation behind. */
+    assert(_try_tap_action("加密") == ESP_ERR_NOT_FOUND);
+    host_connectivity_manager_block_cancel(true);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_NO_MEM);
+    assert(_ui_has_text("正在取消…"));
+    assert(_try_tap_action("加密") == ESP_ERR_NOT_FOUND);
+    host_connectivity_manager_block_cancel(false);
+    assert(_wait_for_text_with_timers("连接"));
+    assert(host_connectivity_manager_current_operation() == 0U);
     _click_action("加密");
-    assert(_wait_for_text("已取消连接"));
     assert(_ui_has_text("密码"));
 
     /* An empty SSID is rejected through the transient toast, and the page
@@ -7358,6 +7476,16 @@ static void _test_settings_wifi_credentials_page(void)
     _complete_animations();
     _set_textarea(0U, "HomeNet");
     _set_textarea(1U, "password1");
+    _click_action("显示");
+    _click_action("连接");
+    assert(_wait_for_text("连接中…"));
+    assert(_ui_has_text("显示"));
+    assert(app_manager_ui_call(_check_locked_credentials, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    host_connectivity_manager_block_cancel(true);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_NO_MEM);
+    assert(app_manager_ui_call(_check_locked_credentials, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    host_connectivity_manager_block_cancel(false);
+    assert(_wait_for_text_with_timers("连接"));
     _click_action("连接");
     assert(_wait_for_text("连接中…"));
     const connectivity_manager_operation_id_t failed_operation =
@@ -7419,6 +7547,7 @@ int main(void)
 {
     _initialize_stack();
 #if defined(MT_FULL_PRODUCT_TEST)
+    _test_first_run_setup();
     _test_real_app_navigation();
     _test_weather_page_screen_lifecycles();
     _test_home_resume_before_first_draw();
@@ -7435,6 +7564,7 @@ int main(void)
     _test_fifo_navigation_finishes_snapshot_transition();
     _test_home_screen_lifecycle();
     _test_setup_screen_lifecycle();
+    _test_setup_scan();
     _test_system_edge_back_gesture();
     _test_system_task_switcher();
     _test_pull_refresh_hold();
@@ -7475,7 +7605,7 @@ int main(void)
     _test_settings_sound_page_volume();
     _test_wifi_snapshot_recovery();
     _test_wifi_forget_identity();
-    _test_settings_wifi_credentials_page();
+    _test_app_wifi_credentials_page();
 
     assert(app_manager_back_gesture_shutdown_begin() == ESP_OK);
     assert(app_manager_navigation_deinit() == ESP_OK);
@@ -7483,6 +7613,7 @@ int main(void)
     assert(app_manager_ui_call(_runtime_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(timer_service_deinit() == ESP_OK);
+    assert(onboarding_service_deinit() == ESP_OK);
     assert(!app_manager_back_gesture_is_enabled());
     assert(_lv_resource_counts().screens == 0U);
     assert(_system_gesture_snapshot().object_count == 0U);

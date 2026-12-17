@@ -275,22 +275,21 @@ typedef struct setup_observer
 } setup_observer_t;
 
 static void _setup_status(const connectivity_manager_status_snapshot_t *snapshot,
-                          setup_wifi_status_scope_t scope,
-                          setup_wifi_operation_kind_t kind, void *argument)
+                          setup_wifi_status_scope_t scope, void *argument)
 {
     setup_observer_t *observer = argument;
     if (!app_manager_mailbox_is_worker())
     {
         return;
     }
-    if (scope == SETUP_WIFI_STATUS_GLOBAL && kind == SETUP_WIFI_OPERATION_NONE)
+    if (scope == SETUP_WIFI_STATUS_GLOBAL)
     {
         observer->initial_status = true;
     }
     if (scope == SETUP_WIFI_STATUS_OPERATION && snapshot->operation_complete)
     {
         ++observer->terminals;
-        if (kind == SETUP_WIFI_OPERATION_RECONNECT && snapshot->last_error == ESP_ERR_NOT_FOUND)
+        if (snapshot->last_error == ESP_ERR_NOT_FOUND)
         {
             observer->completed = snapshot->operation_id;
         }
@@ -300,10 +299,9 @@ static void _setup_status(const connectivity_manager_status_snapshot_t *snapshot
 static esp_err_t _setup_reconnect(void *argument)
 {
     setup_observer_t *observer = argument;
-    const setup_wifi_adapter_callbacks_t callbacks = {.status = _setup_status};
-    if (setup_wifi_adapter_open(&observer->adapter, &callbacks, observer) != ESP_OK ||
+    if (setup_wifi_adapter_open(&observer->adapter, _setup_status, observer) != ESP_OK ||
             !observer->initial_status ||
-            setup_wifi_adapter_reconnect_saved(&observer->adapter) != ESP_OK ||
+            setup_wifi_adapter_reconnect_saved(&observer->adapter, "Missing") != ESP_OK ||
             !setup_wifi_adapter_has_operation(&observer->adapter))
     {
         return ESP_FAIL;
@@ -1206,6 +1204,8 @@ static bool _test_profile_persistence_rollback(void)
     CHECK(connectivity_manager_request_wifi_enable(&unchanged) == ESP_OK);
     CHECK(_wait_terminal(unchanged, ESP_OK, false));
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.link_operation_id == unchanged);
+    CHECK(strcmp(status.requested_ssid, "Persist AP") == 0);
     CHECK(status.profile_revision == 1U);
     CHECK(host_nv_storage_set_count() == policy_writes);
 
@@ -1220,6 +1220,7 @@ static bool _test_profile_persistence_rollback(void)
                                &status));
     CHECK(strcmp(status.ssid, "Persist AP") == 0);
     CHECK(strcmp(status.connected_ssid, "Candidate AP") == 0);
+    CHECK(status.link_operation_id == 0U && status.requested_ssid[0] == '\0');
     CHECK(status.attempt_ssid[0] == '\0');
     CHECK(status.saved_profile);
     CHECK(!status.profile_persisted);
@@ -3618,8 +3619,27 @@ static bool _test_strict_connected(void)
         connectivity_manager_status_snapshot_t status;
         CHECK(connectivity_manager_get_status(&status) == ESP_OK);
         CHECK(strcmp(status.connected_ssid, names[index]) == 0 && status.profile_persisted);
+        CHECK(status.link_operation_id == operation && strcmp(status.requested_ssid, names[index]) == 0);
     }
     CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_CONNECT) == 3U);
+    const connectivity_manager_operation_id_t previous = operation;
+    CHECK(_save_profile("Other", "password3", &operation));
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    connectivity_manager_status_snapshot_t status;
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.link_operation_id == previous && strcmp(status.requested_ssid, "Work") == 0);
+    CHECK(connectivity_manager_request_wifi_enable(&operation) == ESP_OK);
+    CHECK(_wait_scan_operation(operation, true));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE, WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+    CHECK(_complete_connection(22U));
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.link_operation_id == operation && strcmp(status.requested_ssid, "Other") == 0);
+    CHECK(strcmp(status.connected_ssid, "Work") == 0 && strcmp(status.ssid, "Work") == 0);
+    CHECK(connectivity_manager_request_wifi_disable(&operation) == ESP_OK);
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.link_operation_id == 0U && status.requested_ssid[0] == '\0');
     CHECK(connectivity_manager_deinit(TEST_TIMEOUT_MS) == ESP_OK);
     return true;
 }

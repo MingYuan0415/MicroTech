@@ -1492,7 +1492,7 @@
           "allow_disabled": []
         },
         {
-          "name": "cancel_pending",
+          "name": "connecting",
           "seed": [
             {
               "cmd": "touch",
@@ -1542,23 +1542,13 @@
               "cmd": "tap_text",
               "text": "连接"
             },
-            {
-              "cmd": "tap_text",
-              "text": "加密"
-            }
+            {"cmd": "tree_assert", "contains": {"type": "lv_textarea", "state.disabled": true, "flags.visible": true}}
           ],
-          "expect_visible": [
-            "已取消连接",
-            "加密"
-          ],
-          "expect_absent": [
-            "连接中…",
-            "完成"
-          ],
-          "single_line": [
-            "已取消连接"
-          ],
-          "allow_disabled": []
+          "expect_visible": ["连接中…", "加密", "开放网络，无需密码"],
+          "expect_absent": ["已取消连接", "完成"],
+          "single_line": ["连接中…"],
+          "allow_disabled": ["开放", "加密", "连接中…"],
+          "allow_disabled_types": ["lv_textarea"]
         },
         {
           "name": "pinyin_done",
@@ -6697,12 +6687,22 @@
       "states": [
         {
           "name": "root",
+          "fresh": true,
           "seed": [],
-          "expect_visible": [
-            "网络设置"
+          "expect_visible": ["连接向导", "联网后同步时间和天气", "手机配网", "在设备上配网", "返回设置"],
+          "single_line": ["连接向导", "联网后同步时间和天气", "手机配网", "在设备上配网", "返回设置"]
+        },
+        {
+          "name": "connected",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "start_wifi_sweep", "ssid": "HomeNet"},
+            {"cmd": "complete_wifi_connection", "ssid": "HomeNet"},
+            {"cmd": "step", "ms": 1320}
           ],
-          "single_line": [],
-          "allow_disabled": []
+          "expect_visible": ["Wi-Fi 已连接", "HomeNet", "完成并返回设置", "更换网络"],
+          "single_line": ["Wi-Fi 已连接", "完成并返回设置", "更换网络"]
         },
         {
           "name": "connected_other_selected",
@@ -6716,10 +6716,187 @@
             {"cmd": "navigate", "app": "setup", "page": "root"},
             {"cmd": "step", "ms": 1320}
           ],
-          "expect_visible": ["已连接", "HomeNet"],
-          "expect_absent": ["Office"],
-          "single_line": [],
-          "allow_disabled": []
+          "expect_visible": ["尚未连接所选网络", "手机配网"],
+          "expect_absent": ["完成并返回设置"]
+        },
+        {
+          "name": "fallback",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "set_wifi_profile", "ssid": "Office", "password": "password2"},
+            {"cmd": "start_wifi_sweep"},
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true,
+             "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"}]},
+            {"cmd": "complete_wifi_connection", "ssid": "HomeNet"}
+          ],
+          "expect_visible": ["未连上目标网络", "当前：HomeNet", "手机配网", "在设备上配网", "使用当前网络"],
+          "expect_absent": ["完成并返回设置", "Wi-Fi 已连接"]
+        }
+      ]
+    },
+    {
+      "app": "setup",
+      "page": "provisioning",
+      "states": [
+        {
+          "name": "pairing",
+          "fresh": true,
+          "seed": [],
+          "expect_visible": ["手机配网", "MT", "在配套 App 中查找 MT", "改用本机配网", "返回"],
+          "single_line": ["手机配网", "在配套 App 中查找 MT", "改用本机配网"]
+        },
+        {
+          "name": "confirm",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": false, "active": true, "client_connected": true, "window_remaining_ms": 90000},
+            {"cmd": "offer_pairing", "token": 42, "passkey": 123456}
+          ],
+          "expect_visible": ["123456", "核对手机上的数字后确认", "确认绑定", "拒绝", "返回"],
+          "single_line": ["123456", "确认绑定", "拒绝"]
+        },
+        {
+          "name": "expired",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": false, "active": false, "window_remaining_ms": 0}
+          ],
+          "expect_visible": ["配对窗口已关闭", "重新配对", "改用本机配网", "返回"]
+        },
+        {
+          "name": "unavailable",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "available": false}],
+          "seed": [],
+          "expect_visible": ["蓝牙不可用，请重试", "重试", "改用本机配网", "返回"]
+        },
+        {
+          "name": "bound",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true}
+          ],
+          "seed": [],
+          "expect_visible": ["已绑定", "用手机为设备连接 Wi-Fi", "改用本机配网", "返回"],
+          "single_line": ["用手机为设备连接 Wi-Fi"]
+        },
+        {
+          "name": "profiles_full",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true},
+            {"cmd": "set_wifi_profile", "ssid": "Cafe0"},
+            {"cmd": "set_wifi_profile", "ssid": "Cafe1"},
+            {"cmd": "set_wifi_profile", "ssid": "Cafe2"},
+            {"cmd": "set_wifi_profile", "ssid": "Cafe3"},
+            {"cmd": "set_wifi_profile", "ssid": "Cafe4"}
+          ],
+          "seed": [{"cmd": "set_wifi_profile", "ssid": "SixthNet"}],
+          "expect_visible": ["网络列表已满\n请在设置中删除旧网络", "改用本机配网", "返回"],
+          "expect_absent": ["连接已保存网络", "Cafe4"]
+        },
+        {
+          "name": "retry_target",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true}
+          ],
+          "seed": [
+            {"cmd": "set_wifi_profile", "ssid": "HomeNet", "password": "password1"},
+            {"cmd": "set_wifi_profile", "ssid": "MicroTech-LivingRoom-Workshop-01", "password": "password2"},
+            {"cmd": "start_wifi_sweep"},
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true,
+             "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"}]},
+            {"cmd": "complete_wifi_connection", "ssid": "HomeNet"}
+          ],
+          "expect_visible": ["未连上目标网络", "MicroTech-LivingRoom-Workshop-01", "重试连接", "改用本机配网", "返回"],
+          "expect_absent": ["Wi-Fi 已连接"]
+        }
+      ]
+    },
+    {
+      "app": "setup",
+      "page": "wifi",
+      "states": [
+        {
+          "name": "scan",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true,
+             "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"},
+                         {"ssid": "Cafe Guest", "rssi": -70, "security": "open"}]},
+            {"cmd": "step", "ms": 660}
+          ],
+          "expect_visible": ["连接 Wi-Fi", "HomeNet", "Cafe Guest", "重新扫描", "手动添加", "返回"],
+          "single_line": ["连接 Wi-Fi", "重新扫描", "手动添加", "返回"]
+        },
+        {
+          "name": "long_names",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true, "truncated": true,
+             "records": [{"ssid": "MicroTech-LivingRoom-Workshop-01", "rssi": -40, "security": "personal"},
+                         {"ssid": "MicroTech-LivingRoom-Workshop-02", "rssi": -70, "security": "open"}]},
+            {"cmd": "step", "ms": 660}
+          ],
+          "expect_visible": ["仅显示部分网络", "MicroTech-LivingRoom-Workshop-01", "MicroTech-LivingRoom-Workshop-02", "返回"]
+        },
+        {
+          "name": "rescan_failed",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true,
+             "records": [{"ssid": "Cafe", "rssi": -60, "security": "open"}]},
+            {"cmd": "wait_text", "text": "Cafe"},
+            {"cmd": "tap_text", "text": "重新扫描"},
+            {"cmd": "set_wifi_scan", "records": [], "trigger": true, "wait_scan": true, "status": 1},
+            {"cmd": "wait_text", "text": "扫描失败，显示上次结果"},
+            {"cmd": "tap_text", "text": "手动添加"},
+            {"cmd": "wait_idle"},
+            {"cmd": "wait_text", "text": "连接网络"},
+            {"cmd": "drag", "x0": 0, "y0": 180, "x1": 190, "y1": 180, "steps": 8, "hold_steps": 1, "settle_ms": 990},
+            {"cmd": "wait_idle"}
+          ],
+          "expect_visible": ["扫描失败，显示上次结果", "Cafe", "重新扫描", "手动添加", "返回"],
+          "single_line": ["扫描失败，显示上次结果"]
+        },
+        {
+          "name": "empty",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_wifi_scan", "trigger": true, "wait_scan": true, "records": []},
+            {"cmd": "step", "ms": 660}
+          ],
+          "expect_visible": ["未发现网络，可重新扫描", "重新扫描", "手动添加", "返回"]
+        }
+      ]
+    },
+    {
+      "app": "setup",
+      "page": "wifi-credentials",
+      "states": [
+        {
+          "name": "manual",
+          "fresh": true,
+          "seed": [],
+          "expect_visible": ["连接网络", "网络名称", "安全类型", "密码", "开放", "加密", "取消", "连接"],
+          "single_line": ["连接网络", "取消", "连接"]
+        },
+        {
+          "name": "connecting",
+          "fresh": true,
+          "seed": [
+            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 168},
+            {"cmd": "step", "ms": 66},
+            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 168},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "开放"},
+            {"cmd": "tap_text", "text": "连接"}
+          ],
+          "expect_visible": ["连接网络", "开放网络，无需密码", "取消", "连接中…"],
+          "allow_disabled": ["开放", "加密", "连接中…"],
+          "allow_disabled_types": ["lv_textarea"]
         }
       ]
     },

@@ -417,6 +417,8 @@ def _launch_session(navigate, headless, online):
     os.makedirs(OUT_DIR, exist_ok=True)
     common = [BINARY, '--res-dir', RES_DIR, '--nvs-dir', NVS_DIR,
               '--out-dir', OUT_DIR, '--agent-port', str(PORT)]
+    if navigate:
+        common.append('--setup-complete')
     if headless or not (os.environ.get('DISPLAY') or
                         os.environ.get('WAYLAND_DISPLAY')):
         cmd = common + ['--headless']
@@ -599,7 +601,7 @@ def do_on_session(app, action):
         return False
     temp = not running()
     if temp:
-        if not start_session(headless=True, online=LAST_NETWORK_ONLINE):
+        if not start_session(navigate=app, headless=True, online=LAST_NETWORK_ONLINE):
             return False
         pid = session_pid()
     else:
@@ -607,7 +609,7 @@ def do_on_session(app, action):
     try:
         sock = _connect()
         try:
-            if app:
+            if app and not temp:
                 reply = rpc(sock, 'sim.navigate', {'app': app})
                 if not isinstance(reply, dict) or not reply.get('ok'):
                     print('  导航失败：%s' % reply)

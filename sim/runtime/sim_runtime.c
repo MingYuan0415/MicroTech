@@ -18,6 +18,7 @@
 #include "network_runtime.h"
 #include "chore_service.h"
 #include "factory_reset_service.h"
+#include "host_device_link_service.h"
 #include "app_theme.h"
 #include "esp_timer.h"
 #include "sim_res_meta.h"
@@ -255,7 +256,7 @@ static uint32_t _sim_ui_dispatch_depth(void)
            depth : EVENT_BUS_MAX_PENDING_UI_BATCHES;
 }
 
-esp_err_t sim_runtime_boot(void)
+esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
 {
     app_manager_ui_dispatch_fn dispatch = NULL;
     esp_err_t result;
@@ -531,6 +532,7 @@ esp_err_t sim_runtime_boot(void)
 
     if (product->radio_enabled)
     {
+        host_device_link_service_reset();
         result = weather_service_init(&product->weather);
         if (result != ESP_OK)
         {
@@ -577,6 +579,16 @@ esp_err_t sim_runtime_boot(void)
     }
     const bool setup_available =
         app_manager_builtin_has_app(APP_MANAGER_ID_SETUP);
+    if (setup_complete && product->radio_enabled && setup_available &&
+            onboarding == ONBOARDING_SERVICE_PENDING)
+    {
+        result = onboarding_service_complete();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        onboarding = ONBOARDING_SERVICE_COMPLETED;
+    }
     if (onboarding == ONBOARDING_SERVICE_PENDING &&
             (!product->radio_enabled || !setup_available))
     {
@@ -591,11 +603,12 @@ esp_err_t sim_runtime_boot(void)
                     esp_err_to_name(result));
         }
     }
+    const bool first_run = !direct_navigation && product->radio_enabled && setup_available &&
+                           onboarding == ONBOARDING_SERVICE_PENDING;
     const app_manager_nav_request_t request =
     {
-        .operation = APP_MANAGER_NAV_OP_RUN,
-        .app_id = onboarding == ONBOARDING_SERVICE_PENDING && setup_available ?
-        APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME,
+        .operation = first_run ? APP_MANAGER_NAV_OP_START_EXCLUSIVE : APP_MANAGER_NAV_OP_RUN,
+        .app_id = first_run ? APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME,
         .transition = {
             .effect = APP_MANAGER_TRANSITION_NONE,
         },

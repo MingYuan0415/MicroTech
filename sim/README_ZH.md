@@ -65,6 +65,13 @@ python3 tools/agent/mt.py build sim
 `config_target` 标明实际编入的配置镜像来自哪个目标；旧清单没有该字段时显示 `unknown`。
 两者不同不影响产品组合测试，两者相同也不代表已验证 IDF 固件。
 
+使用空白 NVS 时，具备无线能力且安装了 Setup 的产品启动后进入首次使用向导。
+`--setup-complete` 仅将这类产品的待引导状态预置为已完成。页面审查、指定目标的开发会话
+和普通场景使用该参数。直接向模拟器传入 `--navigate <app_id>` 时，仅本次启动跳过向导，
+不会将引导标为已完成。`setup_phone`、`setup_local`、`setup_storage` 和 `setup_skip`
+场景从空白 NVS 的待引导状态开始，通过模拟蓝牙和 Wi-Fi 事件验证进入 Home 的真实导航流程，
+包括已保存网络列表已满的情况。
+
 `SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
 检查冷启动进入 Home、首次引导已推迟，以及网络、天气和音乐均未联网。无无线能力的产品接受
 `sim.set_wifi` 的 `disconnected` 请求，拒绝 `connected`；在开发助手中选择联网也会保留离线会话。
@@ -328,7 +335,7 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
 `attempt_index`/`attempt_total` 上报的回退游标）、`sim.switcher {get?|action?}`（任务切换器可见性/显示/清空）、
  `sim.control_center {get?|action: show|hide}`（控制中心可见性/打开/关闭；顶部下拉手势
  也可用 `sim.touch` 的 `down`/`move`/`up` 或 CLI 的 `--swipe` 复现）、
-`sim.set_bluetooth {enabled?,bound?,active?,client_connected?,window_remaining_ms?}`、
+`sim.set_bluetooth {available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?}`、
 `sim.offer_pairing {token?,passkey?}`、`sim.exit`。客户端：
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。

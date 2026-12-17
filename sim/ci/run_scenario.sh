@@ -102,8 +102,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+case "$name" in
+    setup_*) setup_flag='' ;;
+    *) setup_flag='--setup-complete' ;;
+esac
 SIM_DATA_DIR="$data" \
-    "$BUILD/microtech_sim" --headless --ci --res-dir "$BUILD/sim_res_fs" \
+    "$BUILD/microtech_sim" --headless --ci $setup_flag --res-dir "$BUILD/sim_res_fs" \
     --nvs-dir "$nvs" --sd-dir "$sd" --out-dir "$shots" \
     --agent-port "$PORT" >"$log" 2>&1 &
 SIM_PID=$!

@@ -1050,7 +1050,8 @@ esp_err_t app_manager_navigate(const app_manager_nav_request_t *request,
                                uint32_t timeout_ms)
 {
     assert(request != NULL);
-    assert(request->operation == APP_MANAGER_NAV_OP_RUN);
+    assert(request->operation == (g_host_onboarding_pending ?
+                                  APP_MANAGER_NAV_OP_START_EXCLUSIVE : APP_MANAGER_NAV_OP_RUN));
     assert(strcmp(request->app_id, g_host_onboarding_pending ?
                   APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME) == 0);
     assert(request->transition.effect == APP_MANAGER_TRANSITION_NONE);

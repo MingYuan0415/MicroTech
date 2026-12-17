@@ -1291,14 +1291,14 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "网络设置"
+    "text": "连接向导"
    }
   },
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "请使用手机配置新网络"
+    "text": "手机配网"
    }
   },
   {

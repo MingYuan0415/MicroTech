@@ -1,6 +1,7 @@
 {
  "name": "control-center",
  "steps": [
+  {"cmd": "set_bluetooth", "available": false},
   {
    "cmd": "wait_idle"
   },

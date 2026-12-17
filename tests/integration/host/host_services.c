@@ -34,6 +34,7 @@ static uint8_t s_brightness = 192;
 static int32_t s_screen_timeout_ms = 30000;
 static int32_t s_standby_timeout_ms = 5000;
 static bool s_standby_supported = true;
+static atomic_uint s_display_hold_ms;
 static atomic_bool s_power_available;
 static power_service_snapshot_t s_power_snapshot;
 static bool s_power_snapshot_valid;
@@ -1163,6 +1164,16 @@ void host_power_reset_screen(void)
 void host_power_fail_screen_resume(unsigned count)
 {
     s_screen_resume_failures = count;
+}
+
+void app_manager_pm_hold_display(uint32_t duration_ms)
+{
+    atomic_store(&s_display_hold_ms, duration_ms);
+}
+
+uint32_t host_pm_display_hold_ms(void)
+{
+    return atomic_load(&s_display_hold_ms);
 }
 
 esp_err_t app_manager_pm_request_screen_off(void)

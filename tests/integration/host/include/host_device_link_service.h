@@ -18,6 +18,9 @@ unsigned host_device_link_service_open_count(void);
 /** @brief Return how often the binding window was closed. */
 unsigned host_device_link_service_close_count(void);
 
+/** @brief Configure pairing-window close command admission. */
+void host_device_link_service_set_close_result(esp_err_t result);
+
 /** @brief Configure binding-confirmation command admission. */
 void host_device_link_service_set_confirm_result(esp_err_t result);
 

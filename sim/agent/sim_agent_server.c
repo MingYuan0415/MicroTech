@@ -1351,6 +1351,7 @@ static cJSON *_handle(cJSON *request, bool *ok)
             memset(&status, 0, sizeof(status));
             status.generation = 0U;
         }
+        const cJSON *available = cJSON_GetObjectItemCaseSensitive(params, "available");
         const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(params,
             "enabled");
         const cJSON *desired = cJSON_GetObjectItemCaseSensitive(params,
@@ -1365,7 +1366,7 @@ static cJSON *_handle(cJSON *request, bool *ok)
                                      params, "client_connected");
         const cJSON *remaining = cJSON_GetObjectItemCaseSensitive(
                                      params, "window_remaining_ms");
-        status.available = true;
+        status.available = !cJSON_IsFalse(available);
         status.transitioning = false;
         status.policy_error = ESP_OK;
         if (cJSON_IsBool(enabled))

@@ -1,0 +1,33 @@
+{
+    "name": "setup-skip",
+    "steps": [
+        {"cmd": "set_time", "epoch": 1785888119},
+        {"cmd": "wait_text", "text": "欢迎使用 MicroTech"},
+        {"cmd": "key", "button": "boot", "action": "click"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "key", "button": "boot", "action": "click"},
+        {"cmd": "key", "button": "boot", "action": "click"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "assert_result", "method": "sim.switcher", "params": {"get": true}, "expect": {"visible": false}},
+        {"cmd": "drag", "x0": 160, "y0": 2, "x1": 160, "y1": 360, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
+        {"cmd": "drag", "x0": 2, "y0": 240, "x1": 210, "y1": 240, "steps": 8, "hold_steps": 1, "settle_ms": 495},
+        {"cmd": "tree_assert", "contains": {"text": "欢迎使用 MicroTech"}},
+        {"cmd": "tap_text", "text": "手机配网"},
+        {"cmd": "tap_text", "text": "改用本机配网"},
+        {"cmd": "tap_text", "text": "返回"},
+        {"cmd": "wait_text", "text": "欢迎使用 MicroTech"},
+        {"cmd": "wait_idle"},
+        {"cmd": "tap_text", "text": "稍后设置"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "wait_text", "text": "08:01"},
+        {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 1}},
+        {"cmd": "navigate", "app": "settings", "page": "root"},
+        {"cmd": "step", "times": 30},
+        {"cmd": "tap_text", "text": "连接向导"},
+        {"cmd": "wait_idle"},
+        {"cmd": "tap_text", "text": "返回设置"},
+        {"cmd": "wait_text", "text": "系统设置"},
+        {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 1}}
+    ]
+}

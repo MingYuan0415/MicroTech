@@ -78,6 +78,15 @@ simulated product's board; `config_target` identifies the device target in the
 compiled configuration mirror (`unknown` for older manifests). Different values
 are valid for composition tests. Neither value verifies an IDF build.
 
+With fresh NVS, radio products that include Setup start in the first-use
+wizard. `--setup-complete` seeds completion only for pending onboarding on
+these products. Page review, development sessions launched with a destination
+and ordinary scenarios use this flag. Passing `--navigate <app_id>` directly
+to the binary bypasses the wizard for this launch without marking onboarding
+complete. The `setup_phone`, `setup_local`, `setup_storage` and `setup_skip`
+scenarios use fresh, pending onboarding to exercise the real transition to
+Home with simulated Bluetooth and Wi-Fi events, including a full profile list.
+
 `SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
 checks cold start on Home, deferred onboarding, and offline network, weather and
 music status. On a product without radio, `sim.set_wifi` accepts `disconnected`
@@ -437,7 +446,7 @@ visibility/display/clear), `sim.control_center {get?|action: show|hide}`
 (control center visibility/open/close; the top pull-down gesture can also be
 reproduced with `sim.touch` `down`/`move`/`up` or the `--swipe` CLI option),
 `sim.set_bluetooth
-{enabled?,bound?,active?,client_connected?,window_remaining_ms?}`,
+{available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?}`,
 `sim.offer_pairing {token?,passkey?}`, `sim.exit`. Client:
 `python3 sim/tools/simctl.py <command>`; the query client also accepts
 `simctl find`, `simctl inspect`, `simctl hit-test`, and `simctl query-geometry`.

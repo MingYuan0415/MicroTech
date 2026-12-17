@@ -1672,11 +1672,12 @@ static esp_err_t _app_runtime_start_initial_app(
             LOG_W("onboarding defer failed: %s", esp_err_to_name(result));
         }
     }
+    const bool first_run = product->radio_enabled && setup_available &&
+                           onboarding == ONBOARDING_SERVICE_PENDING;
     const app_manager_nav_request_t request =
     {
-        .operation = APP_MANAGER_NAV_OP_RUN,
-        .app_id = onboarding == ONBOARDING_SERVICE_PENDING &&
-        setup_available ? APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME,
+        .operation = first_run ? APP_MANAGER_NAV_OP_START_EXCLUSIVE : APP_MANAGER_NAV_OP_RUN,
+        .app_id = first_run ? APP_MANAGER_ID_SETUP : APP_MANAGER_ID_HOME,
         .transition = {
             .effect = APP_MANAGER_TRANSITION_NONE,
         },

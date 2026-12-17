@@ -14,6 +14,7 @@ typedef struct host_device_link_context
     device_link_service_status_t status;
     unsigned open_count;
     unsigned close_count;
+    esp_err_t close_result;
     esp_err_t confirm_result;
     unsigned confirm_count;
     device_link_confirmation_token_t last_confirmation_token;
@@ -44,6 +45,7 @@ void host_device_link_service_reset(void)
     s_device_link.status.desired_enabled = true;
     s_device_link.open_count = 0U;
     s_device_link.close_count = 0U;
+    s_device_link.close_result = ESP_OK;
     s_device_link.confirm_result = ESP_OK;
     s_device_link.confirm_count = 0U;
     s_device_link.last_confirmation_token = 0U;
@@ -64,6 +66,13 @@ unsigned host_device_link_service_close_count(void)
     const unsigned count = s_device_link.close_count;
     (void)pthread_mutex_unlock(&s_device_link.lock);
     return count;
+}
+
+void host_device_link_service_set_close_result(esp_err_t result)
+{
+    (void)pthread_mutex_lock(&s_device_link.lock);
+    s_device_link.close_result = result;
+    (void)pthread_mutex_unlock(&s_device_link.lock);
 }
 
 void host_device_link_service_set_confirm_result(esp_err_t result)
@@ -197,6 +206,12 @@ esp_err_t device_link_service_close_window(void)
     device_link_service_status_t status;
     (void)pthread_mutex_lock(&s_device_link.lock);
     ++s_device_link.close_count;
+    const esp_err_t result = s_device_link.close_result;
+    if (result != ESP_OK)
+    {
+        (void)pthread_mutex_unlock(&s_device_link.lock);
+        return result;
+    }
     s_device_link.status.state = DEVICE_LINK_SERVICE_STATE_ADVERTISING;
     s_device_link.status.last_error = ESP_OK;
     s_device_link.status.window_remaining_ms = 0U;

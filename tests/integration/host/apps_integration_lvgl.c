@@ -4759,7 +4759,7 @@ static lv_obj_t *_host_lv_visible_textarea(size_t index)
 bool host_lv_set_visible_textarea_text(size_t index, const char *text)
 {
     lv_obj_t *object = _host_lv_visible_textarea(index);
-    if (object == NULL)
+    if (object == NULL || (object->state & LV_STATE_DISABLED) != 0U)
     {
         return false;
     }

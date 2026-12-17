@@ -1,10 +1,17 @@
 #include "onboarding_service.h"
+#include "apps_integration_runtime.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 
 static bool s_initialized;
 static onboarding_service_state_t s_state;
+static esp_err_t s_save_result;
+
+void host_onboarding_set_save_result(esp_err_t result)
+{
+    s_save_result = result;
+}
 
 esp_err_t onboarding_service_init(void)
 {
@@ -41,24 +48,27 @@ esp_err_t onboarding_service_get_state(onboarding_service_state_t *state)
     return ESP_OK;
 }
 
-esp_err_t onboarding_service_defer(void)
+static esp_err_t _save(onboarding_service_state_t state)
 {
     if (!s_initialized)
     {
         return ESP_ERR_INVALID_STATE;
     }
-    s_state = ONBOARDING_SERVICE_DEFERRED;
-    return ESP_OK;
+    if (s_save_result == ESP_OK)
+    {
+        s_state = state;
+    }
+    return s_save_result;
+}
+
+esp_err_t onboarding_service_defer(void)
+{
+    return _save(ONBOARDING_SERVICE_DEFERRED);
 }
 
 esp_err_t onboarding_service_complete(void)
 {
-    if (!s_initialized)
-    {
-        return ESP_ERR_INVALID_STATE;
-    }
-    s_state = ONBOARDING_SERVICE_COMPLETED;
-    return ESP_OK;
+    return _save(ONBOARDING_SERVICE_COMPLETED);
 }
 
 esp_err_t onboarding_service_reset(void)

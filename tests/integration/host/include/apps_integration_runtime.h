@@ -39,6 +39,10 @@ void host_runtime_reset(void);
 void host_lv_set_object_identity(lv_obj_t *object, const char *identity);
 /** @brief Select whether the fake product supports CPU standby. */
 void host_pm_set_standby_supported(bool supported);
+
+uint32_t host_pm_display_hold_ms(void);
+
+void host_onboarding_set_save_result(esp_err_t result);
 /**
  * @brief Toggle all optional non-Wi-Fi service fakes.
  * @param available selects normal snapshots or unavailable responses.
