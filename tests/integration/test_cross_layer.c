@@ -2028,7 +2028,8 @@ static void _test_weather_clock_changes(void)
     _publish_weather_and_wait();
     assert(_ui_has_text("暴雨红色预警"));
     assert(_ui_has_text("2 条"));
-    assert(_ui_has_text("缓存预报"));
+    assert(_ui_has_text("最高降水率 24%"));
+    assert(!_ui_has_text("缓存预报"));
 
     host_time_set_local_epoch(1785909600);
     host_weather_set_hourly_freshness(false, false);
@@ -2136,14 +2137,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("31°"));
     assert(_ui_has_text("多云"));
     assert(_ui_has_text("体感36°  高34°  低27°"));
-    assert(_ui_has_text("08-05 08:00 更新"));
+    assert(_ui_has_text("更新于26/08/05-08:00:00"));
     assert(_ui_has_text("72%"));
     assert(_ui_has_text("1.8 mm"));
     assert(_ui_visible_text_count(LV_SYMBOL_IMAGE) >= 1U);
     assert(_ui_text_has_font("Shenzhen", &s_theme_fonts[APP_THEME_FONT_HEAD]));
     assert(_ui_text_has_font("31°", &s_theme_fonts[APP_THEME_FONT_TITLE]));
     assert(_ui_text_has_font("多云", &s_theme_fonts[APP_THEME_FONT_HEAD]));
-    assert(_ui_text_has_font("08-05 08:00 更新",
+    assert(_ui_text_has_font("更新于26/08/05-08:00:00",
                              &s_theme_fonts[APP_THEME_FONT_SMALL]));
     assert(_ui_text_has_font("72%", &s_theme_fonts[APP_THEME_FONT_SMALL]));
     assert(_ui_text_has_font(LV_SYMBOL_REFRESH, LV_FONT_DEFAULT));
@@ -2161,7 +2162,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     const label_layout_query_t range_layout = _ui_label_layout(
             "体感36°  高34°  低27°", &s_theme_fonts[APP_THEME_FONT_SMALL]);
     const label_layout_query_t status_layout =
-        _ui_label_layout("08-05 08:00 更新",
+        _ui_label_layout("更新于26/08/05-08:00:00",
                          &s_theme_fonts[APP_THEME_FONT_SMALL]);
     const label_layout_query_t metric_layout = _ui_label_layout(
             "72%", &s_theme_fonts[APP_THEME_FONT_SMALL]);
@@ -2175,7 +2176,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(metric_layout.long_mode == LV_LABEL_LONG_WRAP);
     assert(metric_layout.parent_height == LV_SIZE_CONTENT);
     assert(metric_layout.grandparent_height == LV_SIZE_CONTENT);
-    assert(detail_layout.parent_height == LV_SIZE_CONTENT);
+    assert(detail_layout.parent_height == APP_UI_CHIP_HEIGHT);
     assert(_ui_has_text("最高降水率 9%"));
     assert(_ui_has_text("09时"));
     assert(_ui_has_text("12时"));
@@ -2410,8 +2411,9 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_alert_freshness(true, false);
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("预警数据来自缓存"));
+    assert(_ui_has_text("预警数据暂不可用"));
     assert(!_ui_has_text("当前无气象预警"));
+    assert(!_ui_has_text("缓存"));
     host_weather_set_alert_freshness(false, false);
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2419,8 +2421,9 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_alert_freshness(false, true);
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("预警数据已过期"));
+    assert(_ui_has_text("预警数据暂不可用"));
     assert(!_ui_has_text("当前无气象预警"));
+    assert(!_ui_has_text("已过期"));
     host_weather_set_alert_freshness(false, false);
     assert(host_weather_publish(true) == ESP_OK);
     host_weather_set_alert_truncated(true);
@@ -2449,13 +2452,15 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_service_state(WEATHER_SERVICE_STATE_AUTH_ERROR, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("认证失败 · 实况过期"));
-    assert(!_ui_has_text("认证失败 · 实况过期 · 沿用位置"));
+    assert(_ui_has_text("认证失败"));
+    assert(!_ui_has_text("沿用位置"));
+    assert(!_ui_has_text("实况过期"));
     host_weather_set_current_freshness(false, false);
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("沿用位置 08-05 08:00"));
+    assert(_ui_has_text("更新于26/08/05-08:00:00"));
+    assert(!_ui_has_text("沿用位置"));
     host_weather_set_location_reused(false);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2464,11 +2469,13 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_service_state(WEATHER_SERVICE_STATE_DEGRADED, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("服务降级 · 缓存实况"));
+    assert(_ui_has_text("服务降级"));
+    assert(!_ui_has_text("缓存"));
     host_weather_set_current_freshness(false, true);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("服务降级 · 实况过期"));
+    assert(_ui_has_text("服务降级"));
+    assert(!_ui_has_text("实况过期"));
     host_weather_set_current_freshness(false, false);
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);

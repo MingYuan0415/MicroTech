@@ -188,9 +188,10 @@ non-`--ci` mode (the networked session of `python3 sim/dev.py`, or a bare
   connectivity is ready;
 - **Wait for the weather service to finish fetching**: data starts appearing at
   roughly 20 s, and location→current/alerts/hourly/daily all being fetched and
-  stable as "… update" usually takes **1–2 minutes**; before that, a brief
-  `缓存实况` ("cached live") / `服务降级` ("service degraded") display is a
-  fetch transition state, **not a defect** — do not draw conclusions from it;
+  stable as an `更新于…` ("updated at …") timestamp usually takes
+  **1–2 minutes**; before that, a brief `服务降级` ("service degraded") or
+  other service-state display is a fetch transition state, **not a defect** —
+  do not draw conclusions from it;
 - **Direct connection by default, no proxy**: a proxy changes the egress IP and
   shifts the geolocation (for example landing on an overseas city), making the
   result inconsistent with hardware or a direct connection; enable a proxy
