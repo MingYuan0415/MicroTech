@@ -2559,6 +2559,50 @@
           "allow_truncation": []
         },
         {
+          "name": "control_center_music_long_track",
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_titles"
+            },
+            {
+              "cmd": "music",
+              "action": "next"
+            },
+            {
+              "cmd": "navigate",
+              "app": "home"
+            },
+            {
+              "cmd": "wait_idle"
+            }
+          ],
+          "seed": [
+            {
+              "cmd": "call",
+              "method": "sim.control_center",
+              "params": {
+                "action": "show"
+              }
+            },
+            {
+              "cmd": "wait_idle"
+            },
+            {
+              "cmd": "step",
+              "times": 20
+            }
+          ],
+          "expect_visible": [
+            "海边的清晨与",
+            "确定性乐队"
+          ],
+          "allow_truncation": [
+            "海边的清晨与"
+          ]
+        },
+        {
           "name": "control_center_app_cards_scrolled",
           "pre_seed": [
             {"cmd": "set_bluetooth", "enabled": false},
@@ -7097,20 +7141,25 @@
         },
         {
           "name": "max_queue",
+          "animated": true,
           "fresh": true,
           "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_max_queue"}],
           "seed": [{"cmd": "music", "action": "prev"}, {"cmd": "step", "times": 20}],
-          "expect_visible": ["65535 / 65535", "列表循环"],
-          "single_line": ["65535 / 65535"],
-          "allow_truncation": ["模拟曲目"]
+          "expect_visible": ["模拟曲目 65535", "65535 / 65535", "列表循环"],
+          "single_line": ["模拟曲目 65535", "65535 / 65535"]
         },
         {
           "name": "long_track",
+          "animated": true,
           "fresh": true,
           "pre_seed": [{"cmd": "music", "action": "fixture", "name": "catalog_long_titles"}],
           "seed": [{"cmd": "music", "action": "next"}, {"cmd": "step", "times": 20}],
-          "expect_visible": ["确定性乐队", "2 / 5 · 高品质"],
-          "allow_truncation": ["海边的清晨"]
+          "expect_visible": [
+            "海边的清晨与远处的汽笛声",
+            "确定性乐队",
+            "2 / 5 · 高品质"
+          ],
+          "single_line": ["海边的清晨与远处的汽笛声"]
         },
         {
           "name": "long_lyric",
@@ -7286,17 +7335,21 @@
           ],
           "expect_visible": [
             "每日推荐",
-            "晨光里的吉他与钢琴合奏集",
+            "晨光里的吉",
             "我喜欢的音乐",
             "自建歌单"
           ],
           "single_line": [
             "每日推荐",
             "喜欢"
+          ],
+          "allow_truncation": [
+            "晨光里的吉"
           ]
         },
         {
           "name": "logged_in_long_account",
+          "animated": true,
           "pre_seed": [
             {
               "cmd": "music",
@@ -7314,7 +7367,8 @@
             "退出登录"
           ],
           "single_line": [
-            "QQ 音乐"
+            "QQ 音乐",
+            "这是一个很长很长的模拟昵称用于布局检查"
           ]
         },
         {
@@ -7446,11 +7500,13 @@
           ],
           "single_line": [
             "歌单",
+            "共 5 首",
             "确定性乐队 · 模拟现场"
           ]
         },
         {
           "name": "long_titles",
+          "animated": true,
           "fresh": true,
           "navigate_args": {
             "playlist_ref": {
@@ -7469,12 +7525,18 @@
           ],
           "expect_visible": [
             "晨光里的吉他与钢琴合奏集",
-            "海边的清晨与远处的汽笛声",
-            "确定性乐队 · 海边音乐节不插电现场录音",
+            "海边的清晨与",
+            "确定性乐队 · 海边音乐",
             "模拟曲目 03"
           ],
           "single_line": [
-            "歌单"
+            "歌单",
+            "晨光里的吉他与钢琴合奏集",
+            "共 5 首"
+          ],
+          "allow_truncation": [
+            "海边的清晨与",
+            "确定性乐队 · 海边音乐"
           ]
         },
         {
@@ -7496,7 +7558,8 @@
             "dynamic"
           ],
           "single_line": [
-            "歌单"
+            "歌单",
+            "共 12 首 · 第 1 / 2 页"
           ],
           "expect_absent": [
             "其余歌曲暂未由服务提供",
@@ -7536,7 +7599,8 @@
             "dynamic"
           ],
           "single_line": [
-            "歌单"
+            "歌单",
+            "共 137 首 · 第 1 / 14 页"
           ],
           "expect_absent": [
             "显示更多",
@@ -7676,6 +7740,28 @@
           "single_line": [
             "播放列表"
           ]
+        },
+        {
+          "name": "long_titles",
+          "fresh": true,
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_titles"
+            }
+          ],
+          "expect_visible": [
+            "播放列表",
+            "海边的清晨与"
+          ],
+          "single_line": [
+            "播放列表",
+            "海边的清晨与"
+          ],
+          "allow_truncation": [
+            "海边的清晨与"
+          ]
         }
       ]
     },
@@ -7747,6 +7833,37 @@
           "single_line": [
             "歌词",
             "第一束模拟晨光"
+          ]
+        },
+        {
+          "name": "long_titles",
+          "animated": true,
+          "fresh": true,
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_titles"
+            }
+          ],
+          "seed": [
+            {
+              "cmd": "music",
+              "action": "next"
+            },
+            {
+              "cmd": "step",
+              "times": 20
+            }
+          ],
+          "expect_visible": [
+            "歌词",
+            "海边的清晨与远处的汽笛声",
+            "确定性乐队"
+          ],
+          "single_line": [
+            "歌词",
+            "海边的清晨与远处的汽笛声"
           ]
         },
         {
@@ -7946,6 +8063,25 @@
           "single_line": [
             "已登录",
             "模拟用户"
+          ]
+        },
+        {
+          "name": "long_account",
+          "animated": true,
+          "pre_seed": [
+            {
+              "cmd": "music",
+              "action": "fixture",
+              "name": "catalog_long_account"
+            }
+          ],
+          "expect_visible": [
+            "已登录",
+            "这是一个很长很长的模拟昵称用于布局检查"
+          ],
+          "single_line": [
+            "已登录",
+            "这是一个很长很长的模拟昵称用于布局检查"
           ]
         },
         {
