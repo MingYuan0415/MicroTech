@@ -4,6 +4,7 @@
 #include "app_manager_config.h"
 #include "apps_persistence.h"
 #include "app_runtime_pm.h"
+#include "app_storage.h"
 #include "chore_service.h"
 #include "connectivity_manager.h"
 #include "audio_service.h"
@@ -48,6 +49,7 @@ typedef enum
     TEST_EVENT_MUSIC_RESET_PERSISTED_STATE,
     TEST_EVENT_FS_INIT,
     TEST_EVENT_FS_WIPE_DATA,
+    TEST_EVENT_APP_STORAGE_INIT,
     TEST_EVENT_EVENT_BUS_INIT,
     TEST_EVENT_BSP_INIT,
     TEST_EVENT_TIME_REGISTER_RTC,
@@ -97,6 +99,7 @@ typedef enum
     TEST_EVENT_CHORE_DEINIT,
     TEST_EVENT_TIME_DEINIT,
     TEST_EVENT_BSP_DEINIT,
+    TEST_EVENT_APP_STORAGE_DEINIT,
     TEST_EVENT_FS_DEINIT,
     TEST_EVENT_FACTORY_RESET_DEINIT,
     TEST_EVENT_NV_DEINIT,
@@ -536,6 +539,18 @@ bool fs_storage_is_initialized(void)
 esp_err_t fs_storage_wipe_data(void)
 {
     return _test_result(TEST_EVENT_FS_WIPE_DATA);
+}
+
+esp_err_t app_storage_init(const char *root_directory)
+{
+    assert(root_directory != NULL);
+    assert(strcmp(root_directory, "/data/apps") == 0);
+    return _test_result(TEST_EVENT_APP_STORAGE_INIT);
+}
+
+esp_err_t app_storage_deinit(void)
+{
+    return _test_result(TEST_EVENT_APP_STORAGE_DEINIT);
 }
 
 esp_err_t event_bus_init(void)
@@ -1450,6 +1465,7 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_FACTORY_RESET_INIT,
         TEST_EVENT_FACTORY_RESET_RECOVERY_PENDING,
         TEST_EVENT_FS_INIT,
+        TEST_EVENT_APP_STORAGE_INIT,
         TEST_EVENT_EVENT_BUS_INIT,
         TEST_EVENT_BLE_INIT,
         TEST_EVENT_BSP_INIT,
@@ -1502,6 +1518,7 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_CHORE_DEINIT,
         TEST_EVENT_TIME_DEINIT,
         TEST_EVENT_BSP_DEINIT,
+        TEST_EVENT_APP_STORAGE_DEINIT,
         TEST_EVENT_FS_DEINIT,
         TEST_EVENT_FACTORY_RESET_DEINIT,
         TEST_EVENT_NV_DEINIT,
@@ -1630,6 +1647,7 @@ static void _test_fatal_start_failures(void)
         TEST_EVENT_FACTORY_RESET_INIT,
         TEST_EVENT_FACTORY_RESET_RECOVERY_PENDING,
         TEST_EVENT_FS_INIT,
+        TEST_EVENT_APP_STORAGE_INIT,
         TEST_EVENT_EVENT_BUS_INIT,
         TEST_EVENT_BLE_INIT,
         TEST_EVENT_BSP_INIT,
@@ -1696,6 +1714,8 @@ static void _test_factory_reset_recovery_order(void)
     assert(_test_event_index(TEST_EVENT_FS_INIT) <
            _test_event_index(TEST_EVENT_FS_WIPE_DATA));
     assert(_test_event_index(TEST_EVENT_FS_WIPE_DATA) <
+           _test_event_index(TEST_EVENT_APP_STORAGE_INIT));
+    assert(_test_event_index(TEST_EVENT_APP_STORAGE_INIT) <
            _test_event_index(TEST_EVENT_BLE_INIT));
     assert(_test_event_index(TEST_EVENT_CONNECTIVITY_CLEAR_PROFILE) <
            _test_event_index(TEST_EVENT_BLE_INIT));
@@ -1816,6 +1836,7 @@ static void _test_every_cleanup_failure_is_retryable(void)
         TEST_EVENT_CHORE_DEINIT,
         TEST_EVENT_TIME_DEINIT,
         TEST_EVENT_BSP_DEINIT,
+        TEST_EVENT_APP_STORAGE_DEINIT,
         TEST_EVENT_FS_DEINIT,
         TEST_EVENT_FACTORY_RESET_DEINIT,
         TEST_EVENT_NV_DEINIT,

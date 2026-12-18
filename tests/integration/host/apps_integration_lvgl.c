@@ -3027,6 +3027,14 @@ void *lv_timer_get_user_data(lv_timer_t *timer)
     return timer == NULL ? NULL : timer->user_data;
 }
 
+void lv_timer_reset(lv_timer_t *timer)
+{
+    if (timer != NULL && timer->live)
+    {
+        timer->ready = false;
+    }
+}
+
 lv_anim_t *lv_anim_get(void *variable, lv_anim_exec_xcb_t execute_callback)
 {
     if (s_transition.new_animation_live &&

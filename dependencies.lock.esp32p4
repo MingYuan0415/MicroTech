@@ -354,7 +354,7 @@ dependencies:
       type: service
     version: 1.23.0
   lvgl/lvgl:
-    component_hash: 7d82410747bbfb319531449749e940f440f8414f041f9eaba13f0d1dd7f58cdd
+    component_hash: 86513f796e0ea4ffdff9f59463996e174aa76ffcd45ff2456f425db0ef6c722b
     dependencies:
     - name: espressif/freetype
       registry_url: https://components.espressif.com
@@ -383,7 +383,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 9.6.0~1
+    version: 9.6.1
   mt_log:
     dependencies: []
     source:
@@ -429,6 +429,6 @@ direct_dependencies:
 - nv_storage
 - sd_storage_service
 - wifi_service
-manifest_hash: d77283e81354bfb98feb828e5c504d37670438d72b258e2e55a5f1f6e044ea1c
+manifest_hash: c209d46e71c9add0d3e9723255a08bfa1863c2cadf211f693f3402037a29627d
 target: esp32p4
 version: 3.0.0

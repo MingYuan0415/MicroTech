@@ -112,6 +112,7 @@ target_include_directories(app_runtime_test PRIVATE
     ../../../layers/middleware/components/connectivity_manager/include
     ../../../layers/middleware/components/event_bus/include
     ../../../layers/middleware/components/mt_log/include
+    ../../../layers/middleware/components/app_storage/include
     ../../../layers/middleware/components/nv_storage/include
     ../../../layers/middleware/components/power_service/include
     ../../../layers/middleware/components/imu_service/include
@@ -146,6 +147,7 @@ set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     ../../../layers/middleware/components/connectivity_manager/include
     ../../../layers/middleware/components/event_bus/include
     ../../../layers/middleware/components/mt_log/include
+    ../../../layers/middleware/components/app_storage/include
     ../../../layers/middleware/components/nv_storage/include
     ../../../layers/middleware/components/power_service/include
     ../../../layers/middleware/components/imu_service/include

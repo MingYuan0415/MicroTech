@@ -12,6 +12,7 @@ idf_component_register(
     INCLUDE_DIRS "." "${CMAKE_CURRENT_BINARY_DIR}"
     PRIV_REQUIRES
         apps
+        app_storage
         bsp
         chore_service
         mt_log

@@ -438,6 +438,7 @@ def _launch_session(navigate, headless, online):
     log = open(LOG_FILE, 'w')
     # 天气缓存等模拟存储根固定落在 build/ 下，避免产物落在仓库根目录；
     # 开发会话按设备语义保留跨重启状态，因此这里只补默认值、不清空。
+    os.makedirs(DATA_DIR, exist_ok=True)
     environment = dict(os.environ)
     environment.setdefault('SIM_DATA_DIR', DATA_DIR)
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,

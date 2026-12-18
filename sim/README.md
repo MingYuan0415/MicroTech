@@ -607,22 +607,27 @@ one.
 
 The states of the same page share one sim session, and `set_*` state persists
 across states (for example the Wi-Fi scan list is not cleared by switching to
-the next state), so every state must be self-sufficient: the `home/root` control
-center state explicitly does `set_bluetooth {enabled:false}` so that the
-Bluetooth tile does not depend on a `bound` value left over from a previous
-state.
+ the next state), so every state must be self-sufficient: the `home/root` control
+ center state explicitly does `set_bluetooth {enabled:false}` so that the
+ Bluetooth tile does not depend on a `bound` value left over from a previous
+ state. Host-side note seeding (`seed_notes`, `notes_block`, `notes_root_block`)
+ writes under the simulator data root; pass `--data-dir PATH` or set
+ `SIM_DATA_DIR` to match the session, including when `review_pages.py
+ --no-launch` attaches to an external simulator.
 
 Pages do not share a session: when `review_pages.py` launches sim itself, each
 page uses an independent process (independent NVS and SD directories) and
 rebuilds the folder fixture after starting. Otherwise a page that ends with a
 `faulted`/`unmounted` medium would be inherited by the next page, and the
 snapshot would no longer describe its own page. The cost is one cold start per
-page. When driving an external sim with `--no-launch`, a single session is kept
-and this isolation is not applied. That mode must also identify the reviewed
-binary: pass `--build-context PATH` (it may describe a build other than the
-selected `--build` directory), keep the matching `build-context.json` in the
-selected `--build` directory, or let the harness observe runtime identity from
-`--build` without recording Git build provenance. The live process is checked
+ page. When driving an external sim with `--no-launch`, a single session is kept
+ and this isolation is not applied; pass `--data-dir PATH` (or set
+ `SIM_DATA_DIR`) when the external session needs host-side notes seeding. That
+ mode must also identify the reviewed
+ binary: pass `--build-context PATH` (it may describe a build other than the
+ selected `--build` directory), keep the matching `build-context.json` in the
+ selected `--build` directory, or let the harness observe runtime identity from
+ `--build` without recording Git build provenance. The live process is checked
 against the manifest artifact hash through the `sim.ping` pid when the platform
 exposes `/proc/<pid>/exe`; otherwise the check falls back to the live
 product/target/panel identity. If the manifest declares a `config_target`, the

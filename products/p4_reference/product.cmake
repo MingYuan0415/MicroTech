@@ -25,6 +25,7 @@ set(MT_PRODUCT_APPS
     files
     flybirds
     music
+    notes
     diagnostics
 )
 set(MT_PRODUCT_REQUIRED_APPS home menu settings)

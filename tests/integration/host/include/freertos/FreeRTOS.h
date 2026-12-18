@@ -31,7 +31,18 @@ typedef struct host_static_task
 typedef StaticTask_t *TaskHandle_t;
 /** @brief Opaque host queue handle. */
 typedef struct host_queue *QueueHandle_t;
-/** @brief Opaque host semaphore handle. */
+/** @brief Host semaphore state; static storage shares this layout. */
+typedef struct host_semaphore
+{
+    bool available;
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    bool dynamically_allocated;
+    bool recursive;
+} host_semaphore_t;
+/** @brief Static host semaphore storage. */
+typedef host_semaphore_t StaticSemaphore_t;
+/** @brief Host semaphore handle. */
 typedef struct host_semaphore *SemaphoreHandle_t;
 /** @brief Opaque host event-group handle. */
 typedef struct host_event_group *EventGroupHandle_t;

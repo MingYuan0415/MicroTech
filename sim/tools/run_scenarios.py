@@ -54,8 +54,10 @@ import os
 import re
 import shutil
 import socket
+import struct
 import sys
 import time  # noqa: E401
+import zlib
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 MT_ROOT = os.path.dirname(os.path.dirname(TOOLS_DIR))
@@ -115,6 +117,21 @@ def _safe_evidence_name(name):
     return re.sub(r'[^A-Za-z0-9_.-]+', '_', name).strip('._') or 'scenario'
 
 
+def _image_targets(node, semantic, ancestors=(), blocked=False):
+    """Yield the nearest actionable ancestor for an image semantic id."""
+    blocked = blocked or node.get('flags', {}).get('hidden', False) or node.get('state', {}).get('disabled', False)
+    target = node if node.get('flags', {}).get('clickable') else None
+    for ancestor in reversed(ancestors):
+        if ancestor.get('flags', {}).get('clickable'):
+            target = ancestor
+            break
+    if (not blocked and node.get('image_semantic_id') == semantic and
+            target is not None):
+        yield node, target
+    for child in node.get('children', []) + node.get('overlays', []):
+        yield from _image_targets(child, semantic, ancestors + (node,), blocked)
+
+
 def _text_targets(node, text, ancestors=(), blocked=False):
     """Yield the nearest actionable ancestor (or the text node itself)."""
     blocked = blocked or node.get('flags', {}).get('hidden', False) or node.get('state', {}).get('disabled', False)
@@ -150,6 +167,7 @@ class Runner:
     def __init__(self, host, port, out_dir, keep_going=False):
         self.host, self.port = host, port
         self.out_dir = out_dir
+        self.data_dir = None
         self.keep_going = keep_going
         self.sock = None
         self._lost_connection = False
@@ -693,8 +711,116 @@ class Runner:
             frame()
         self._step({'cmd': 'screenshot', 'name': 'flybirds_second_over_zero.png'})
 
+    def _seed_notes(self, step):
+        if not self.data_dir:
+            raise RuntimeError(
+                'seed_notes requires a session data directory '
+                '(pass --data-dir or set SIM_DATA_DIR)')
+        notes_dir = os.path.join(self.data_dir, 'apps', 'notes')
+        if step.get('clear', True):
+            shutil.rmtree(notes_dir, ignore_errors=True)
+        os.makedirs(notes_dir, exist_ok=True)
+        for record in step.get('records', []):
+            identifier = int(record['id'])
+            text = str(record['text']).encode('utf-8')
+            flags = int(record.get('flags', 0)) & 0x07
+            payload = struct.pack('<BBH', 1, flags, len(text)) + text
+            body = struct.pack('<BBI', 1, 0, len(payload))
+            crc = zlib.crc32(body + payload) & 0xFFFFFFFF
+            envelope = b'MTAPP1' + body + struct.pack('<I', crc) + payload
+            with open(os.path.join(notes_dir, '%08x' % identifier),
+                      'wb') as handle:
+                handle.write(envelope)
+        for index in range(int(step.get('corrupt', 0))):
+            identifier = 0x000000f0 + index
+            payload = bytes((2, 0, 1, 0, ord('a')))
+            body = struct.pack('<BBI', 1, 0, len(payload))
+            crc = zlib.crc32(body + payload) & 0xFFFFFFFF
+            envelope = b'MTAPP1' + body + struct.pack('<I', crc) + payload
+            with open(os.path.join(notes_dir, '%08x' % identifier),
+                      'wb') as handle:
+                handle.write(envelope)
+
+    def _notes_block(self, step):
+        if not self.data_dir:
+            raise RuntimeError(
+                'notes_block requires a session data directory '
+                '(pass --data-dir or set SIM_DATA_DIR)')
+        notes_dir = os.path.join(self.data_dir, 'apps', 'notes')
+        os.makedirs(notes_dir, exist_ok=True)
+        identifier = int(step.get('id', 1))
+        path = os.path.join(notes_dir, '%08x' % identifier)
+        if step.get('remove'):
+            if os.path.isdir(path):
+                os.rmdir(path)
+            return
+        os.makedirs(path, exist_ok=True)
+
+    def _notes_root_block(self, step):
+        if not self.data_dir:
+            raise RuntimeError(
+                'notes_root_block requires a session data directory '
+                '(pass --data-dir or set SIM_DATA_DIR)')
+        notes_dir = os.path.join(self.data_dir, 'apps', 'notes')
+        if step.get('remove'):
+            if os.path.isdir(notes_dir):
+                shutil.rmtree(notes_dir)
+            elif os.path.exists(notes_dir) or os.path.islink(notes_dir):
+                os.remove(notes_dir)
+            return
+        if os.path.isdir(notes_dir):
+            shutil.rmtree(notes_dir)
+        elif os.path.exists(notes_dir) or os.path.islink(notes_dir):
+            os.remove(notes_dir)
+        os.makedirs(os.path.dirname(notes_dir), exist_ok=True)
+        with open(notes_dir, 'wb') as handle:
+            handle.write(b'blocked')
+
     def _step(self, step):
         cmd = step['cmd']
+        if cmd == 'seed_notes':
+            self._seed_notes(step)
+            return
+        if cmd == 'notes_block':
+            self._notes_block(step)
+            return
+        if cmd == 'notes_root_block':
+            self._notes_root_block(step)
+            return
+        if cmd == 'tap_image':
+            semantic = step['semantic']
+            candidates = []
+            for _ in range(12):
+                tree = self.call('sim.tree')['tree']
+                time.sleep(0.05)
+                candidates = []
+                for label, target in _image_targets(tree, semantic):
+                    box = label.get('coords') or {}
+                    if (label.get('flags', {}).get('visible', True) and
+                            box.get('x', -1) >= 0 and
+                            box.get('y', -1) >= 0 and
+                            box.get('x', 0) + box.get('w', 0) <= self.width and
+                            box.get('y', 0) + box.get('h', 0) <= self.height):
+                        candidates.append((label, target))
+                if candidates:
+                    break
+                self.call('sim.step', {'ms': 330})
+            assert candidates, 'visible image not found: %s' % semantic
+            index = int(step.get('index', 0))
+            assert 0 <= index < len(candidates), \
+                'image index %d out of range for %s (%d)' % (
+                    index, semantic, len(candidates))
+            _label, target = candidates[index]
+            box = target['coords']
+            x = box['x'] + box['w'] // 2
+            y = box['y'] + box['h'] // 2
+            self.call('sim.touch', {'action': 'down', 'x': x, 'y': y})
+            self.call('sim.step', {'ms': 66})
+            self.call('sim.touch', {'action': 'up', 'x': x, 'y': y})
+            self.call('sim.step', {'ms': int(step.get('settle_ms', 660))})
+            time.sleep(0.05)
+            self.call('sim.step', {'ms': 330})
+            return
         if cmd == 'flybirds_restart_regression':
             self._flybirds_restart_regression()
             return
@@ -745,20 +871,22 @@ class Runner:
                 raise AssertionError('file browser root not reachable')
         elif cmd == 'tap_text':
             nodes = []
+            min_y = 0 if step.get('include_header') else 64
             for attempt in range(12):
                 tree = self.call('sim.tree')['tree']
                 time.sleep(0.05)
                 nodes = [target for label, target in
                          _text_targets(tree, step['text'])
                          if label.get('flags', {}).get('visible', True) and
-                         64 <= label['coords']['y'] and
+                         min_y <= label['coords']['y'] and
                          label['coords']['y'] + label['coords']['h'] <=
                          self.height]
                 if nodes:
                     break
-                targets = [node for node in _walk(tree) if node.get('text') == step['text']]
-                above = targets and targets[-1]['coords']['y'] < 64
-                if targets and all(node.get('coords', {}).get('y', 0) >= 64 and
+                targets = [node for node in _walk(tree)
+                           if node.get('text') == step['text']]
+                above = targets and targets[-1]['coords']['y'] < min_y
+                if targets and all(node.get('coords', {}).get('y', 0) >= min_y and
                                    node.get('coords', {}).get('y', 0) +
                                    node.get('coords', {}).get('h', 0) <=
                                    self.height
@@ -1084,6 +1212,9 @@ def main():
     ap.add_argument('--port', type=int, default=5002)
     ap.add_argument('--out-dir', default='build/sim/shots')
     ap.add_argument('--report', default=None)
+    ap.add_argument('--data-dir', default=None,
+                    help='storage root matching the running simulator '
+                         'SIM_DATA_DIR (also falls back to SIM_DATA_DIR)')
     ap.add_argument('--keep-going', action='store_true',
                     help='continue after read-only assertion failures')
     args = ap.parse_args()
@@ -1094,6 +1225,7 @@ def main():
 
     r = Runner(args.host, args.port, args.out_dir,
                keep_going=args.keep_going)
+    r.data_dir = args.data_dir or os.environ.get('SIM_DATA_DIR')
     r.connect()
     report = {}
     failed = False

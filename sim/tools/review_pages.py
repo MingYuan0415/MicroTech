@@ -140,6 +140,7 @@ def _launch_sim(build, port, nvs, shots, sd):
     # 上一次的实况，空态断言随之失真。
     data = os.path.join(shots, 'review_data')
     shutil.rmtree(data, ignore_errors=True)
+    os.makedirs(data, exist_ok=True)
     environment = dict(os.environ)
     environment['SIM_DATA_DIR'] = data
     proc = subprocess.Popen(
@@ -782,6 +783,10 @@ def main():
     ap.add_argument('--state', action='append', default=[],
                     help='state name filter (repeatable; for targeted review)')
     ap.add_argument('--no-launch', action='store_true')
+    ap.add_argument('--data-dir', default=None,
+                    help='storage root of the external simulator when using '
+                         '--no-launch; required for notes seeding unless '
+                         'SIM_DATA_DIR is set (owned sessions use review_data)')
     ap.add_argument('--keep-sim', action='store_true',
                     help='leave the sim running after the review for interactive '
                          'probing instead of sending sim.exit')
@@ -808,6 +813,8 @@ def main():
                                       args.port)
     except ValueError as error:
         ap.error(str(error))
+    if owns_sim and args.data_dir is not None:
+        ap.error('--data-dir is only used with --no-launch')
     sd_dir = None
     if owns_sim:
         # sd_storage_service keeps its mount path in a 64-byte buffer, so the
@@ -817,6 +824,8 @@ def main():
                            os.path.join(args.shots, 'review_nvs'), args.shots,
                            sd_dir)
     runner = Runner('127.0.0.1', args.port, args.shots)
+    runner.data_dir = (os.path.join(args.shots, 'review_data') if owns_sim
+                       else (args.data_dir or os.environ.get('SIM_DATA_DIR')))
     try:
         _run_spec(runner, spec, args, proc, owns_sim, sd_dir)
     finally:
@@ -1062,6 +1071,7 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
                                os.path.join(args.build, 'review_nvs'),
                                args.shots, sd_dir or '/tmp/mrsd')
             runner = Runner('127.0.0.1', args.port, args.shots)
+            runner.data_dir = os.path.join(args.shots, 'review_data')
             runner.connect()
         if owns_sim:
             # A fresh process starts with an empty card. States whose seeds
@@ -1083,6 +1093,7 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
                                    os.path.join(args.build, 'review_nvs'),
                                    args.shots, sd_dir or '/tmp/mrsd')
                 runner = Runner('127.0.0.1', args.port, args.shots)
+                runner.data_dir = os.path.join(args.shots, 'review_data')
                 runner.connect()
                 runner.call('sim.sd', {'action': 'fixture'})
             checked += 1
@@ -1100,6 +1111,8 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
                     runner.call('sim.navigate',
                                 {'app': page['app'], 'page': 'root'})
                     if page_id != 'root':
+                        if state.get('settle_navigation'):
+                            runner.call('sim.step', {'ms': 33 * 10})
                         navigation = {'app': page['app'], 'page': page_id}
                         navigation.update(state.get('navigate_args') or {})
                         runner.call('sim.navigate', navigation)

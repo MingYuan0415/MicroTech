@@ -457,13 +457,16 @@ label 的显示规则直接读 `sim.tree` 的渲染结构（`long_mode`、`lines
 同一页面的各状态共享一个 sim 会话，`set_*` 状态会跨状态留存（例如 Wi-Fi 扫描
 列表不会因切换到下一个状态而清空），因此每个状态都要自足：`home/root` 的控制
 中心状态显式 `set_bluetooth {enabled:false}`，蓝牙磁贴才不依赖前序状态遗留的
-`bound` 值。
+ `bound` 值。宿主侧备忘录种子命令（`seed_notes`、`notes_block`、`notes_root_block`）
+ 写入模拟器数据根；请通过 `--data-dir PATH` 或 `SIM_DATA_DIR` 指定与当前会话一致的目录，
+ `review_pages.py --no-launch` 连接外部模拟器时同样适用。
 
 页面之间不共享会话：`review_pages.py` 自己拉起 sim 时每个页面用独立进程（独立
-NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`unmounted` 介质结尾
-的页面会被下一个页面继承，快照不再描述它自己的页面。代价是每页一次冷启动；
-`--no-launch` 驱动外部 sim 时保持单会话，不做此隔离。该模式还需标识被审查的
-二进制：传入 `--build-context PATH`（可以描述另一个 build），或让匹配的
+ NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`unmounted` 介质结尾
+ 的页面会被下一个页面继承，快照不再描述它自己的页面。代价是每页一次冷启动；
+ `--no-launch` 驱动外部 sim 时保持单会话，不做此隔离；需要宿主侧备忘录种子时传入
+ `--data-dir PATH`（或设置 `SIM_DATA_DIR`）。该模式还需标识被审查的
+ 二进制：传入 `--build-context PATH`（可以描述另一个 build），或让匹配的
 `build-context.json` 位于所选 `--build` 目录；也可以从 `--build` 观察运行身份，
 但不据此记录构建时的 Git 来源。若平台提供 `/proc/<pid>/exe`，工具会通过 `sim.ping` 的 pid 校验实时进程
 二进制与清单中的 artifact hash；否则回退到实时 `sim.ping` 的

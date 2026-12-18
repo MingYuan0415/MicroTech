@@ -10,6 +10,7 @@
 #include "app_manager_config.h"
 #include "apps_persistence.h"
 #include "app_resources_generated.h"
+#include "app_storage.h"
 #include "audio_service.h"
 #include "bsp_hal.h"
 #include "chore_service.h"
@@ -61,6 +62,7 @@ typedef struct app_runtime_ownership
     bool nv_attempted;
     bool factory_reset_attempted;
     bool fs_attempted;
+    bool app_storage_attempted;
     bool bsp_attempted;
     bool display_lease_acquired;
     bool time_attempted;
@@ -433,29 +435,30 @@ static esp_err_t _app_runtime_sd_get_space(void *context, void *handle,
 
 static bool _app_runtime_has_owned_resources(void)
 {
-    bool owned = s_ownership.nv_attempted ||
-                 s_ownership.factory_reset_attempted ||
-                 s_ownership.fs_attempted ||
-                 s_ownership.bsp_attempted || s_ownership.display_lease_acquired ||
-                 s_ownership.time_attempted ||
-                 s_ownership.weather_attempted ||
-                 s_ownership.music_attempted ||
-                 s_ownership.chore_attempted ||
-                 s_ownership.system_pm_attempted ||
-                 s_ownership.app_manager_attempted ||
-                 s_ownership.ui_dispatch_registered ||
-                 s_ownership.wake_requester_registered ||
-                 s_ownership.power_attempted || s_ownership.imu_attempted ||
-                 s_ownership.audio_attempted || s_ownership.sd_attempted ||
-                 s_ownership.timer_attempted || s_ownership.recorder_attempted ||
-                 s_ownership.file_attempted ||
-                 s_ownership.onboarding_attempted ||
-                 s_ownership.connectivity_owned ||
-                 s_ownership.connectivity_subscription !=
-                 EVENT_BUS_SUB_HANDLE_INVALID ||
-                 s_ownership.power_subscription !=
-                 EVENT_BUS_SUB_HANDLE_INVALID ||
-                 s_ownership.device_link_attempted;
+    bool owned =                  s_ownership.nv_attempted ||
+                                  s_ownership.factory_reset_attempted ||
+                                  s_ownership.fs_attempted ||
+                                  s_ownership.app_storage_attempted ||
+                                  s_ownership.bsp_attempted || s_ownership.display_lease_acquired ||
+                                  s_ownership.time_attempted ||
+                                  s_ownership.weather_attempted ||
+                                  s_ownership.music_attempted ||
+                                  s_ownership.chore_attempted ||
+                                  s_ownership.system_pm_attempted ||
+                                  s_ownership.app_manager_attempted ||
+                                  s_ownership.ui_dispatch_registered ||
+                                  s_ownership.wake_requester_registered ||
+                                  s_ownership.power_attempted || s_ownership.imu_attempted ||
+                                  s_ownership.audio_attempted || s_ownership.sd_attempted ||
+                                  s_ownership.timer_attempted || s_ownership.recorder_attempted ||
+                                  s_ownership.file_attempted ||
+                                  s_ownership.onboarding_attempted ||
+                                  s_ownership.connectivity_owned ||
+                                  s_ownership.connectivity_subscription !=
+                                  EVENT_BUS_SUB_HANDLE_INVALID ||
+                                  s_ownership.power_subscription !=
+                                  EVENT_BUS_SUB_HANDLE_INVALID ||
+                                  s_ownership.device_link_attempted;
     return owned;
 }
 
@@ -807,6 +810,15 @@ static esp_err_t _app_runtime_stop_foundations(void)
             app_runtime_pm_detach_bsp();
         }
     }
+    if (s_ownership.app_storage_attempted)
+    {
+        esp_err_t result = app_storage_deinit();
+        _app_runtime_record_first_error(&first_error, result);
+        if (result == ESP_OK)
+        {
+            s_ownership.app_storage_attempted = false;
+        }
+    }
     if (s_ownership.fs_attempted)
     {
         esp_err_t result = fs_storage_deinit();
@@ -1010,6 +1022,14 @@ static esp_err_t _app_runtime_start_foundations(void)
             return result;
         }
     }
+    result = app_storage_init("/data/apps");
+    if (result != ESP_OK)
+    {
+        LOG_E("application storage init failed: %s",
+              esp_err_to_name(result));
+        return result;
+    }
+    s_ownership.app_storage_attempted = true;
 
     result = event_bus_init();
     return result;

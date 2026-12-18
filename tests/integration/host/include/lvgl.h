@@ -404,6 +404,7 @@ typedef int lv_flex_align_t;
 #define LV_SYMBOL_LEFT      "left"
 #define LV_SYMBOL_NEW_LINE  "newline"
 #define LV_SYMBOL_LIST      "list"
+#define LV_SYMBOL_FILE      "file"
 #define LV_SYMBOL_LOOP      "loop"
 #define LV_SYMBOL_MUTE      "mute"
 #define LV_SYMBOL_OK        "ok"
@@ -857,6 +858,8 @@ void lv_timer_resume(lv_timer_t *timer);
 void lv_timer_ready(lv_timer_t *timer);
 /** @brief Return fake timer user data. */
 void *lv_timer_get_user_data(lv_timer_t *timer);
+/** @brief Reset a fake LVGL timer's elapsed interval. */
+void lv_timer_reset(lv_timer_t *timer);
 
 /** @brief Find a running fake animation for a variable. */
 lv_anim_t *lv_anim_get(void *variable, lv_anim_exec_xcb_t execute_callback);

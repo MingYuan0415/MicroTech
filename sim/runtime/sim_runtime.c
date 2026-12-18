@@ -20,6 +20,7 @@
 #include "factory_reset_service.h"
 #include "host_device_link_service.h"
 #include "app_theme.h"
+#include "app_storage.h"
 #include "esp_timer.h"
 #include "sim_res_meta.h"
 #include "app_resources_generated.h"
@@ -315,6 +316,23 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
     {
         s_sim_cache_dir = getenv("SIM_DATA_DIR") != NULL ?
                           getenv("SIM_DATA_DIR") : "sim_data";
+    }
+    char sim_storage_root[240];
+    const int sim_storage_len = snprintf(sim_storage_root,
+                                         sizeof(sim_storage_root), "%s/apps",
+                                         s_sim_cache_dir);
+    if (sim_storage_len < 0 ||
+            (size_t)sim_storage_len >= sizeof(sim_storage_root))
+    {
+        fprintf(stderr, "sim boot: app storage root path is too long\n");
+        return ESP_ERR_INVALID_SIZE;
+    }
+    result = app_storage_init(sim_storage_root);
+    if (result != ESP_OK)
+    {
+        fprintf(stderr, "sim boot: app_storage_init failed %s\n",
+                esp_err_to_name(result));
+        return result;
     }
     product_copy = *product;
     product_copy.weather.cache_directory = s_sim_cache_dir;

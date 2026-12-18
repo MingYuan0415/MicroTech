@@ -78,7 +78,7 @@ log="$LOG_DIR/sim_$name.log"
 report="$LOG_DIR/$name.json"
 
 rm -rf "$nvs" "$sd" "$data" "$shots"
-mkdir -p "$shots"
+mkdir -p "$shots" "$data"
 
 # Serialize port selection with the shared simulator CI allocator.
 # scenario locks its chosen port while starting the sim; the bound socket
@@ -137,7 +137,8 @@ runner_args="--port $PORT --out-dir $shots --report $report"
 if [ "$KEEP_GOING" -eq 1 ]; then
     runner_args="$runner_args --keep-going"
 fi
-if ! python3 "$ROOT/sim/tools/run_scenarios.py" "$SCENARIO" $runner_args; then
+if ! python3 "$ROOT/sim/tools/run_scenarios.py" "$SCENARIO" $runner_args \
+        --data-dir "$data"; then
     echo "ERROR: scenario $name failed (logs: $LOG_DIR)" >&2
     exit 1
 fi

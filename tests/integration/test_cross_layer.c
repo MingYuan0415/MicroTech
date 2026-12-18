@@ -96,6 +96,9 @@ static const char *const s_expected_app_ids[] =
 #if defined(MT_PRODUCT_HAS_MUSIC_APP)
     APP_MANAGER_ID_MUSIC,
 #endif
+#if defined(MT_PRODUCT_HAS_NOTES_APP)
+    APP_MANAGER_ID_NOTES,
+#endif
 #if defined(MT_PRODUCT_HAS_DIAGNOSTICS_APP)
     APP_MANAGER_ID_DIAGNOSTICS,
 #endif
@@ -114,6 +117,7 @@ static const char *const s_expected_app_ids[] =
     defined(MT_PRODUCT_HAS_LEVEL_APP) && \
     defined(MT_PRODUCT_HAS_FLYBIRDS_APP) && \
     defined(MT_PRODUCT_HAS_MUSIC_APP) && \
+    defined(MT_PRODUCT_HAS_NOTES_APP) && \
     defined(MT_PRODUCT_HAS_DIAGNOSTICS_APP)
     #define MT_FULL_PRODUCT_TEST 1
 #endif
@@ -1995,6 +1999,12 @@ static void _initialize_stack(void)
                (size_t)app_descriptor_count) == ESP_OK);
     assert(app_manager_builtin_registry_validate() == ESP_OK);
     assert(app_manager_builtin_discover() == (int)BUILTIN_APP_COUNT);
+#if defined(MT_PRODUCT_HAS_NOTES_APP)
+    const app_manager_app_desc_t *notes =
+        app_manager_builtin_find_by_id(APP_MANAGER_ID_NOTES);
+    assert(notes != NULL && strcmp(notes->root_page_id, "root") == 0);
+    assert(app_manager_builtin_find_page(notes, "editor") != NULL);
+#endif
     assert(app_manager_ui_call(_presentation_init_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_lifecycle_configure(

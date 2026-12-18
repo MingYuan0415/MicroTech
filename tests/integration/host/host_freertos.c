@@ -24,13 +24,6 @@ struct host_queue
     pthread_cond_t not_full;
 };
 
-struct host_semaphore
-{
-    bool available;
-    pthread_mutex_t lock;
-    pthread_cond_t changed;
-};
-
 struct host_event_group
 {
     EventBits_t bits;
@@ -268,6 +261,7 @@ static SemaphoreHandle_t _host_semaphore_create(bool available)
         return NULL;
     }
     semaphore->available = available;
+    semaphore->dynamically_allocated = true;
     if (pthread_mutex_init(&semaphore->lock, NULL) != 0)
     {
         free(semaphore);
@@ -290,6 +284,55 @@ SemaphoreHandle_t xSemaphoreCreateBinary(void)
 SemaphoreHandle_t xSemaphoreCreateMutex(void)
 {
     return _host_semaphore_create(true);
+}
+
+SemaphoreHandle_t xSemaphoreCreateRecursiveMutexStatic(
+    StaticSemaphore_t *storage)
+{
+    if (storage == NULL)
+    {
+        return NULL;
+    }
+    memset(storage, 0, sizeof(*storage));
+    pthread_mutexattr_t attributes;
+    if (pthread_mutexattr_init(&attributes) != 0)
+    {
+        return NULL;
+    }
+    int result = pthread_mutexattr_settype(&attributes,
+                                           PTHREAD_MUTEX_RECURSIVE);
+    if (result == 0)
+    {
+        result = pthread_mutex_init(&storage->lock, &attributes);
+    }
+    (void)pthread_mutexattr_destroy(&attributes);
+    if (result != 0)
+    {
+        return NULL;
+    }
+    storage->available = true;
+    storage->recursive = true;
+    return storage;
+}
+
+BaseType_t xSemaphoreTakeRecursive(SemaphoreHandle_t semaphore,
+                                   TickType_t timeout)
+{
+    (void)timeout;
+    if (semaphore == NULL || !semaphore->recursive)
+    {
+        return pdFALSE;
+    }
+    return pthread_mutex_lock(&semaphore->lock) == 0 ? pdTRUE : pdFALSE;
+}
+
+BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t semaphore)
+{
+    if (semaphore == NULL || !semaphore->recursive)
+    {
+        return pdFALSE;
+    }
+    return pthread_mutex_unlock(&semaphore->lock) == 0 ? pdTRUE : pdFALSE;
 }
 
 BaseType_t xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t timeout)
@@ -335,6 +378,12 @@ void vSemaphoreDelete(SemaphoreHandle_t semaphore)
 {
     if (semaphore == NULL)
     {
+        return;
+    }
+    if (semaphore->recursive)
+    {
+        (void)pthread_mutex_destroy(&semaphore->lock);
+        memset(semaphore, 0, sizeof(*semaphore));
         return;
     }
     (void)pthread_cond_destroy(&semaphore->changed);

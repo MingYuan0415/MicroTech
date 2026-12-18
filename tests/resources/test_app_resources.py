@@ -45,6 +45,8 @@ COMMON_GLYPHS = (
     "ui_file",
     "ui_clock",
     "ui_plus",
+    "ui_more",
+    "ui_pin",
 )
 
 
