@@ -65,11 +65,7 @@
             "cmd": "step",
             "ms": 330
         },
-        {
-            "cmd": "tap_text",
-            "text": "确认",
-            "include_header": true
-        },
+        {"cmd": "tree_assert", "absent": {"text": "确认"}},
         {
             "cmd": "step",
             "ms": 330
@@ -110,7 +106,7 @@
         {
             "cmd": "tree_assert",
             "contains": {
-                "text": "编辑备忘录"
+                "text": "笔记"
             }
         },
         {
@@ -134,7 +130,7 @@
         {
             "cmd": "tree_assert",
             "absent": {
-                "text": "新建备忘录"
+                "text": "空白草稿"
             }
         }
     ]

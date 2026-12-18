@@ -8221,9 +8221,9 @@
           "name": "empty",
           "fresh": true,
           "seed": [],
-          "expect_visible": ["备忘录", "0 条", "还没有备忘录", "记下想法，或添加待办", "新建笔记或待办"],
+          "expect_visible": ["备忘录", "0 条", "还没有备忘录", "记下想法，或添加待办", "写笔记", "加待办"],
           "expect_absent": ["清理已完成"],
-          "single_line": ["备忘录", "0 条", "还没有备忘录", "新建笔记或待办"]
+          "single_line": ["备忘录", "0 条", "还没有备忘录", "写笔记", "加待办"]
         },
         {
           "name": "load_failure",
@@ -8247,9 +8247,28 @@
             {"cmd": "tap_text", "text": "重试"},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["0 条", "还没有备忘录", "记下想法，或添加待办", "新建笔记或待办"],
+          "expect_visible": ["0 条", "还没有备忘录", "记下想法，或添加待办", "写笔记", "加待办"],
           "expect_absent": ["加载失败", "无法读取备忘录", "重试"],
-          "single_line": ["0 条", "还没有备忘录", "新建笔记或待办"]
+          "single_line": ["0 条", "还没有备忘录", "写笔记", "加待办"]
+        },
+        {
+          "name": "pending",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "seed_notes", "records": [
+              {"id": 1, "flags": 0, "text": "日记"},
+              {"id": 2, "flags": 3, "text": "寄出包裹"},
+              {"id": 3, "flags": 5, "text": "取快递\n东门驿站"},
+              {"id": 4, "flags": 1, "text": "买牛奶"}
+            ]}
+          ],
+          "seed": [
+            {"cmd": "tap_text", "text": "待办", "include_header": true},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["4 条", "置顶", "取快递", "买牛奶", "写笔记", "加待办"],
+          "expect_absent": ["日记", "寄出包裹", "清理已完成"],
+          "single_line": ["4 条", "待办", "全部"]
         },
         {
           "name": "mixed",
@@ -8272,7 +8291,7 @@
           "seed": [],
           "expect_visible": [
             "7 条",
-            "1 条备忘录损坏，原文件保留",
+            "1 条损坏，原文件已保留",
             "清理已完成 (3)",
             "这是一条",
             "置顶已完",
@@ -8434,21 +8453,34 @@
           "fresh": true,
           "settle_navigation": true,
           "seed": [],
-          "expect_visible": ["新建备忘录", "空白草稿", "确认"],
-          "single_line": ["新建备忘录", "空白草稿", "确认"]
+          "expect_visible": ["笔记", "空白草稿", "收起", "换行"],
+          "single_line": ["笔记", "空白草稿", "收起", "换行"]
+        },
+        {
+          "name": "new_todo",
+          "fresh": true,
+          "settle_navigation": true,
+          "seed": [
+            {"cmd": "navigate", "app": "notes", "page": "root"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "加待办"},
+            {"cmd": "step", "ms": 660}
+          ],
+          "expect_visible": ["待办", "空白草稿", "收起", "换行"],
+          "single_line": ["待办", "空白草稿", "收起", "换行"]
         },
         {
           "name": "keyboard",
           "fresh": true,
           "settle_navigation": true,
           "seed": [
-            {"cmd": "touch_pct", "action": "down", "x_pct": 50, "y_pct": 40},
-            {"cmd": "step", "ms": 66},
-            {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
+            {"cmd": "tap_text", "text": "收起", "include_header": true},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "编辑", "include_header": true},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["新建备忘录", "空白草稿", "确认", "空格", "换行"],
-          "single_line": ["新建备忘录", "空白草稿", "确认", "换行"]
+          "expect_visible": ["笔记", "空白草稿", "空格", "换行"],
+          "single_line": ["笔记", "空白草稿", "收起", "换行"]
         },
         {
           "name": "existing",
@@ -8458,18 +8490,18 @@
             {
               "cmd": "seed_notes",
               "records": [
-                {"id": 1, "flags": 0, "text": "测试笔记\n第二行内容"}
+                {"id": 1, "flags": 0, "text": "周末采购\n牛奶、面包和鸡蛋"}
               ]
             }
           ],
           "seed": [
             {"cmd": "navigate", "app": "notes", "page": "root"},
             {"cmd": "step", "ms": 660},
-            {"cmd": "tap_text", "text": "测试笔记"},
+            {"cmd": "tap_text", "text": "周末采购"},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "测试笔记"],
-          "single_line": ["编辑备忘录", "已保存"]
+          "expect_visible": ["笔记", "已保存", "周末采购", "编辑"],
+          "single_line": ["笔记", "已保存"]
         },
         {
           "name": "limit_newline",
@@ -8498,9 +8530,9 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": "换行"}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "已达到长度上限", "满容测试", "END"],
+          "expect_visible": ["笔记", "已保存", "已达到长度上限", "满容测试", "END"],
           "expect_absent": ["编辑中…", "保存失败"],
-          "single_line": ["编辑备忘录", "已保存", "已达到长度上限"]
+          "single_line": ["笔记", "已保存", "已达到长度上限"]
         },
         {
           "name": "existing_delete_confirm",
@@ -8525,7 +8557,6 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": ""},
             {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "确认", "include_header": true},
             {"cmd": "step", "ms": 330},
             {
               "cmd": "drag",
@@ -8556,8 +8587,8 @@
             {"cmd": "tap_text", "text": "换行"},
             {"cmd": "step", "ms": 990}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "啊"],
-          "single_line": ["编辑备忘录", "已保存"]
+          "expect_visible": ["笔记", "已保存", "啊"],
+          "single_line": ["笔记", "已保存"]
         },
         {
           "name": "long_text_keyboard",
@@ -8585,8 +8616,8 @@
             {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "长备忘录第一行", "空格"],
-          "single_line": ["编辑备忘录", "已保存"]
+          "expect_visible": ["笔记", "已保存", "长备忘录第一行", "空格"],
+          "single_line": ["笔记", "已保存"]
         },
         {
           "name": "save_failure",
@@ -8601,7 +8632,6 @@
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "换行"},
-            {"cmd": "tap_text", "text": "确认", "include_header": true},
             {
               "cmd": "drag",
               "x0": 2,
@@ -8630,7 +8660,6 @@
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "换行"},
-            {"cmd": "tap_text", "text": "确认", "include_header": true},
             {
               "cmd": "drag",
               "x0": 2,
@@ -8646,9 +8675,9 @@
             {"cmd": "tap_text", "text": "重试"},
             {"cmd": "step", "ms": 990}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "啊"],
+          "expect_visible": ["笔记", "已保存", "啊"],
           "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "备忘录操作"],
-          "single_line": ["编辑备忘录", "已保存"]
+          "single_line": ["笔记", "已保存"]
         },
         {
           "name": "load_failure",
@@ -8658,10 +8687,10 @@
             {"cmd": "notes_root_block"}
           ],
           "seed": [],
-          "expect_visible": ["新建备忘录", "加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
+          "expect_visible": ["备忘录", "加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
           "expect_absent": ["空白草稿", "加载中…", "保存失败"],
           "allow_disabled_types": ["lv_textarea"],
-          "single_line": ["新建备忘录", "加载失败", "放弃并返回"]
+          "single_line": ["备忘录", "加载失败", "放弃并返回"]
         },
         {
           "name": "limit_pending_commit",
@@ -8693,9 +8722,9 @@
             {"cmd": "tap_text", "text": "换行"},
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "已达到长度上限"],
+          "expect_visible": ["笔记", "已保存", "已达到长度上限"],
           "expect_absent": ["编辑中…", "保存失败", "加载失败"],
-          "single_line": ["编辑备忘录", "已保存", "已达到长度上限"]
+          "single_line": ["笔记", "已保存", "已达到长度上限"]
         },
         {
           "name": "store_retry",
@@ -8710,9 +8739,9 @@
             {"cmd": "tap_text", "text": "重试"},
             {"cmd": "step", "ms": 990}
           ],
-          "expect_visible": ["新建备忘录", "空白草稿", "确认"],
+          "expect_visible": ["笔记", "空白草稿", "收起", "换行"],
           "expect_absent": ["加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
-          "single_line": ["新建备忘录", "空白草稿", "确认"]
+          "single_line": ["笔记", "空白草稿", "收起", "换行"]
         },
         {
           "name": "discard_failure",
@@ -8727,7 +8756,6 @@
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "换行"},
-            {"cmd": "tap_text", "text": "确认", "include_header": true},
             {
               "cmd": "drag",
               "x0": 2,
@@ -8743,7 +8771,7 @@
             {"cmd": "step", "ms": 660}
           ],
           "expect_visible": ["备忘录", "0 条", "还没有备忘录"],
-          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "放弃并返回", "1 条备忘录损坏，原文件保留"],
+          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "放弃并返回", "1 条损坏，原文件已保留"],
           "single_line": ["备忘录", "0 条", "还没有备忘录"]
         }
       ]

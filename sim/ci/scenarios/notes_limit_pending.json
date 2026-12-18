@@ -89,11 +89,10 @@
             "cmd": "step",
             "ms": 660
         },
-        {
-            "cmd": "tap_text",
-            "text": "确认",
-            "include_header": true
-        },
+        {"cmd": "drag", "x0": 2, "y0": 150, "x1": 180, "y1": 150,
+         "steps": 8, "hold_steps": 1, "settle_ms": 330},
+        {"cmd": "tree_assert", "contains": {"text": "已达到长度上限"}},
+        {"cmd": "tap_text", "text": "重输"},
         {
             "cmd": "step",
             "ms": 330

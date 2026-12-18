@@ -75,11 +75,7 @@
             },
             "expect": "present"
         },
-        {
-            "cmd": "tap_text",
-            "text": "确认",
-            "include_header": true
-        },
+        {"cmd": "tree_assert", "absent": {"text": "确认"}},
         {
             "cmd": "step",
             "ms": 330
