@@ -8221,14 +8221,35 @@
           "name": "empty",
           "fresh": true,
           "seed": [],
-          "expect_visible": [
-            "备忘录",
-            "0 条",
-            "还没有备忘录",
-            "点右上角 + 新建笔记或待办"
-          ],
+          "expect_visible": ["备忘录", "0 条", "还没有备忘录", "记下想法，或添加待办", "新建笔记或待办"],
           "expect_absent": ["清理已完成"],
-          "single_line": ["备忘录", "0 条", "还没有备忘录"]
+          "single_line": ["备忘录", "0 条", "还没有备忘录", "新建笔记或待办"]
+        },
+        {
+          "name": "load_failure",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "notes_root_block"}
+          ],
+          "seed": [],
+          "expect_visible": ["加载失败", "无法读取备忘录", "存储暂时不可用，请重试", "重试"],
+          "expect_absent": ["还没有备忘录", "0 条"],
+          "single_line": ["加载失败", "无法读取备忘录", "重试"]
+        },
+        {
+          "name": "load_retry",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "notes_root_block"}
+          ],
+          "seed": [
+            {"cmd": "notes_root_block", "remove": true},
+            {"cmd": "tap_text", "text": "重试"},
+            {"cmd": "step", "ms": 660}
+          ],
+          "expect_visible": ["0 条", "还没有备忘录", "记下想法，或添加待办", "新建笔记或待办"],
+          "expect_absent": ["加载失败", "无法读取备忘录", "重试"],
+          "single_line": ["0 条", "还没有备忘录", "新建笔记或待办"]
         },
         {
           "name": "mixed",
@@ -8238,68 +8259,27 @@
               "cmd": "seed_notes",
               "corrupt": 1,
               "records": [
-                {
-                  "id": 7,
-                  "flags": 4,
-                  "text": "这是一条很长的置顶中文笔记标题用于验证省略不会撑破行布局\n置顶长笔记摘要第二行"
-                },
-                {
-                  "id": 6,
-                  "flags": 7,
-                  "text": "置顶已完成待办\n置顶完成摘要"
-                },
-                {
-                  "id": 4,
-                  "flags": 5,
-                  "text": "置顶未完成待办\n置顶待办摘要"
-                },
-                {
-                  "id": 2,
-                  "flags": 1,
-                  "text": "未完成待办\n未完成摘要"
-                },
-                {
-                  "id": 1,
-                  "flags": 0,
-                  "text": "普通笔记\n笔记摘要"
-                },
-                {
-                  "id": 3,
-                  "flags": 3,
-                  "text": "已完成待办\n完成摘要"
-                },
-                {
-                  "id": 5,
-                  "flags": 3,
-                  "text": "已完成待办二\n完成摘要"
-                }
+                {"id": 7, "flags": 4, "text": "这是一条很长的置顶中文笔记标题用于验证省略不会撑破行布局\n置顶长笔记摘要第二行"},
+                {"id": 6, "flags": 7, "text": "置顶已完成待办\n置顶完成摘要"},
+                {"id": 4, "flags": 5, "text": "置顶未完成待办\n置顶待办摘要"},
+                {"id": 2, "flags": 1, "text": "未完成待办\n未完成摘要"},
+                {"id": 1, "flags": 0, "text": "普通笔记\n笔记摘要"},
+                {"id": 3, "flags": 3, "text": "已完成待办\n完成摘要"},
+                {"id": 5, "flags": 3, "text": "已完成待办二\n完成摘要"}
               ]
             }
           ],
           "seed": [],
           "expect_visible": [
             "7 条",
-            "1 条备忘录无法读取",
+            "1 条备忘录损坏，原文件保留",
             "清理已完成 (3)",
             "这是一条",
             "置顶已完",
             "置顶未完"
           ],
-          "single_line": [
-            "这是一条",
-            "置顶已完",
-            "置顶完成摘要",
-            "置顶未完",
-            "未完成待办",
-            "普通笔记",
-            "已完成待办"
-          ],
-          "allow_truncation": [
-            "这是一条",
-            "置顶长笔记",
-            "置顶已完",
-            "置顶未完"
-          ]
+          "single_line": ["这是一条", "置顶已完", "置顶完成摘要", "置顶未完", "未完成待办", "普通笔记", "已完成待办"],
+          "allow_truncation": ["这是一条", "置顶长笔记", "置顶已完", "置顶未完"]
         },
         {
           "name": "clear_result",
@@ -8403,12 +8383,7 @@
             {"cmd": "tap_text", "text": "清理已完成 (1)"},
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": [
-            "清理已完成事项？",
-            "共 1 条",
-            "清理",
-            "取消"
-          ],
+          "expect_visible": ["清理已完成事项？", "共 1 条", "清理", "取消"],
           "single_line": ["清理已完成事项？", "共 1 条"]
         },
         {
@@ -8426,13 +8401,7 @@
             {"cmd": "tap_image", "semantic": "0x5790"},
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": [
-            "备忘录操作",
-            "置顶",
-            "转为笔记",
-            "删除",
-            "取消"
-          ],
+          "expect_visible": ["备忘录操作", "置顶", "转为笔记", "删除", "取消"],
           "single_line": ["备忘录操作"]
         },
         {
@@ -8451,12 +8420,7 @@
             {"cmd": "tap_text", "text": "删除"},
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": [
-            "删除这条备忘录？",
-            "删除后无法恢复",
-            "删除",
-            "取消"
-          ],
+          "expect_visible": ["删除这条备忘录？", "删除后无法恢复", "删除", "取消"],
           "single_line": ["删除这条备忘录？"]
         }
       ]
@@ -8470,8 +8434,8 @@
           "fresh": true,
           "settle_navigation": true,
           "seed": [],
-          "expect_visible": ["新建备忘录", "新备忘录"],
-          "single_line": ["新建备忘录", "新备忘录"]
+          "expect_visible": ["新建备忘录", "空白草稿", "确认"],
+          "single_line": ["新建备忘录", "空白草稿", "确认"]
         },
         {
           "name": "keyboard",
@@ -8483,8 +8447,8 @@
             {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["新建备忘录", "新备忘录", "空格"],
-          "single_line": ["新建备忘录", "新备忘录"]
+          "expect_visible": ["新建备忘录", "空白草稿", "确认", "空格", "换行"],
+          "single_line": ["新建备忘录", "空白草稿", "确认", "换行"]
         },
         {
           "name": "existing",
@@ -8508,6 +8472,77 @@
           "single_line": ["编辑备忘录", "已保存"]
         },
         {
+          "name": "limit_newline",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {
+              "cmd": "seed_notes",
+              "records": [
+                {
+                  "id": 1,
+                  "flags": 0,
+                  "text": "满容测试\n························································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································END"
+                }
+              ]
+            }
+          ],
+          "seed": [
+            {"cmd": "navigate", "app": "notes", "page": "root"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "满容测试"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "touch_pct", "action": "down", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 66},
+            {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "换行"}
+          ],
+          "expect_visible": ["编辑备忘录", "已保存", "已达到长度上限", "满容测试", "END"],
+          "expect_absent": ["编辑中…", "保存失败"],
+          "single_line": ["编辑备忘录", "已保存", "已达到长度上限"]
+        },
+        {
+          "name": "existing_delete_confirm",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {
+              "cmd": "seed_notes",
+              "records": [
+                {"id": 1, "flags": 0, "text": "测"}
+              ]
+            }
+          ],
+          "seed": [
+            {"cmd": "navigate", "app": "notes", "page": "root"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "测"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "touch_pct", "action": "down", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 66},
+            {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": ""},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "确认", "include_header": true},
+            {"cmd": "step", "ms": 330},
+            {
+              "cmd": "drag",
+              "x0": 2,
+              "y0": 240,
+              "x1": 180,
+              "y1": 240,
+              "steps": 8,
+              "hold_steps": 1,
+              "settle_ms": 660
+            },
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["删除这条备忘录？", "内容已清空，返回将删除备忘录", "删除并返回", "继续编辑"],
+          "single_line": ["删除这条备忘录？", "删除并返回", "继续编辑"]
+        },
+        {
           "name": "chinese_commit_newline",
           "fresh": true,
           "settle_navigation": true,
@@ -8518,7 +8553,7 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "\uf8a2", "include_header": true},
+            {"cmd": "tap_text", "text": "换行"},
             {"cmd": "step", "ms": 990}
           ],
           "expect_visible": ["编辑备忘录", "已保存", "啊"],
@@ -8565,18 +8600,21 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "\uf8a2", "include_header": true},
-            {"cmd": "tap_text", "text": "\uf00c"},
-            {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240,
-             "steps": 8, "hold_steps": 1, "settle_ms": 660},
+            {"cmd": "tap_text", "text": "换行"},
+            {"cmd": "tap_text", "text": "确认", "include_header": true},
+            {
+              "cmd": "drag",
+              "x0": 2,
+              "y0": 240,
+              "x1": 180,
+              "y1": 240,
+              "steps": 8,
+              "hold_steps": 1,
+              "settle_ms": 660
+            },
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": [
-            "保存失败",
-            "无法写入备忘录存储",
-            "重试",
-            "放弃并返回"
-          ],
+          "expect_visible": ["保存失败", "无法写入设备存储，内容仍保留", "重试", "放弃并返回"],
           "single_line": ["保存失败", "放弃并返回"]
         },
         {
@@ -8591,18 +8629,73 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "\uf8a2", "include_header": true},
-            {"cmd": "tap_text", "text": "\uf00c"},
-            {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240,
-             "steps": 8, "hold_steps": 1, "settle_ms": 660},
+            {"cmd": "tap_text", "text": "换行"},
+            {"cmd": "tap_text", "text": "确认", "include_header": true},
+            {
+              "cmd": "drag",
+              "x0": 2,
+              "y0": 240,
+              "x1": 180,
+              "y1": 240,
+              "steps": 8,
+              "hold_steps": 1,
+              "settle_ms": 660
+            },
             {"cmd": "step", "ms": 330},
             {"cmd": "notes_block", "id": 1, "remove": true},
             {"cmd": "tap_text", "text": "重试"},
             {"cmd": "step", "ms": 990}
           ],
           "expect_visible": ["编辑备忘录", "已保存", "啊"],
-          "expect_absent": ["保存失败", "无法写入备忘录存储", "备忘录操作"],
+          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "备忘录操作"],
           "single_line": ["编辑备忘录", "已保存"]
+        },
+        {
+          "name": "load_failure",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {"cmd": "notes_root_block"}
+          ],
+          "seed": [],
+          "expect_visible": ["新建备忘录", "加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
+          "expect_absent": ["空白草稿", "加载中…", "保存失败"],
+          "allow_disabled_types": ["lv_textarea"],
+          "single_line": ["新建备忘录", "加载失败", "放弃并返回"]
+        },
+        {
+          "name": "limit_pending_commit",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {
+              "cmd": "seed_notes",
+              "records": [
+                {
+                  "id": 1,
+                  "flags": 0,
+                  "text": "满容测试\n·······················································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································ABCD"
+                }
+              ]
+            }
+          ],
+          "seed": [
+            {"cmd": "navigate", "app": "notes", "page": "root"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "满容测试"},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "touch_pct", "action": "down", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 66},
+            {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
+            {"cmd": "step", "ms": 660},
+            {"cmd": "tap_text", "text": "2"},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tap_text", "text": "换行"},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["编辑备忘录", "已保存", "已达到长度上限"],
+          "expect_absent": ["编辑中…", "保存失败", "加载失败"],
+          "single_line": ["编辑备忘录", "已保存", "已达到长度上限"]
         },
         {
           "name": "store_retry",
@@ -8612,24 +8705,14 @@
             {"cmd": "notes_root_block"}
           ],
           "seed": [
-            {"cmd": "touch_pct", "action": "down", "x_pct": 50, "y_pct": 40},
-            {"cmd": "step", "ms": 66},
-            {"cmd": "touch_pct", "action": "up", "x_pct": 50, "y_pct": 40},
-            {"cmd": "step", "ms": 660},
-            {"cmd": "tap_text", "text": "2"},
-            {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "\uf8a2", "include_header": true},
-            {"cmd": "step", "ms": 990},
-            {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240,
-             "steps": 8, "hold_steps": 1, "settle_ms": 660},
             {"cmd": "step", "ms": 330},
             {"cmd": "notes_root_block", "remove": true},
             {"cmd": "tap_text", "text": "重试"},
             {"cmd": "step", "ms": 990}
           ],
-          "expect_visible": ["编辑备忘录", "已保存", "啊"],
-          "expect_absent": ["保存失败", "无法写入备忘录存储", "新建备忘录"],
-          "single_line": ["编辑备忘录", "已保存"]
+          "expect_visible": ["新建备忘录", "空白草稿", "确认"],
+          "expect_absent": ["加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
+          "single_line": ["新建备忘录", "空白草稿", "确认"]
         },
         {
           "name": "discard_failure",
@@ -8643,17 +8726,24 @@
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
-            {"cmd": "tap_text", "text": "\uf8a2", "include_header": true},
-            {"cmd": "tap_text", "text": "\uf00c"},
-            {"cmd": "drag", "x0": 2, "y0": 240, "x1": 180, "y1": 240,
-             "steps": 8, "hold_steps": 1, "settle_ms": 660},
+            {"cmd": "tap_text", "text": "换行"},
+            {"cmd": "tap_text", "text": "确认", "include_header": true},
+            {
+              "cmd": "drag",
+              "x0": 2,
+              "y0": 240,
+              "x1": 180,
+              "y1": 240,
+              "steps": 8,
+              "hold_steps": 1,
+              "settle_ms": 660
+            },
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "放弃并返回"},
             {"cmd": "step", "ms": 660}
           ],
           "expect_visible": ["备忘录", "0 条", "还没有备忘录"],
-          "expect_absent": ["保存失败", "无法写入备忘录存储", "放弃并返回",
-                            "1 条备忘录无法读取"],
+          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "放弃并返回", "1 条备忘录损坏，原文件保留"],
           "single_line": ["备忘录", "0 条", "还没有备忘录"]
         }
       ]
