@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="432" viewBox="0 0 568 432" lang="zh-CN" role="img" aria-labelledby="title description">
+  <title id="title">MicroTech 系统架构</title>
+  <desc id="description">产品清单选择 LVGL 应用与资源。应用管理器和后台服务通过统一的硬件接口对接板级驱动或桌面模拟器。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 4 0 8Z" fill="#897ab4"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#897ab4" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M284 58V93"/>
+    <path d="M284 148V158Q284 166 276 166H148Q140 166 140 174V183"/>
+    <path d="M284 148V158Q284 166 292 166H420Q428 166 428 174V183"/>
+    <path d="M140 238V248Q140 256 148 256H420Q428 256 428 248V238" marker-end="none"/>
+    <path d="M284 256V273"/>
+    <path d="M284 328V338Q284 346 276 346H148Q140 346 140 354V363"/>
+    <path d="M284 328V338Q284 346 292 346H420Q428 346 428 354V363"/>
+  </g>
+  <g fill="#211f33" stroke="#897ab4" stroke-width="2">
+    <rect x="144" y="6" width="280" height="52" rx="26" fill="#c2afff"/>
+    <rect x="144" y="96" width="280" height="52" rx="14"/>
+    <rect x="8" y="186" width="264" height="52" rx="14"/>
+    <rect x="296" y="186" width="264" height="52" rx="14"/>
+    <rect x="144" y="276" width="280" height="52" rx="14"/>
+    <rect x="8" y="366" width="264" height="52" rx="14"/>
+    <rect x="296" y="366" width="264" height="52" rx="14"/>
+  </g>
+  <g font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle" font-size="22" font-weight="600" fill="#f5f2ff">
+    <text x="284" y="40" fill="#211a36">产品清单</text>
+    <text x="284" y="130">LVGL 应用与资源</text>
+    <text x="140" y="220">应用管理器</text>
+    <text x="428" y="220">后台服务</text>
+    <text x="284" y="310">硬件接口</text>
+    <text x="140" y="400" fill="#ffcf58">S3 / P4 驱动</text>
+    <text x="428" y="400" fill="#ffcf58">桌面模拟器</text>
+  </g>
+</svg>

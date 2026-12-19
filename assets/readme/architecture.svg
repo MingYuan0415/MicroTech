@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="432" viewBox="0 0 568 432" lang="en" role="img" aria-labelledby="title description">
+  <title id="title">MicroTech architecture</title>
+  <desc id="description">The product manifest selects LVGL apps and assets. App Manager and background services use shared hardware interfaces backed by board drivers or simulator adapters.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 4 0 8Z" fill="#897ab4"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#897ab4" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M284 58V93"/>
+    <path d="M284 148V158Q284 166 276 166H148Q140 166 140 174V183"/>
+    <path d="M284 148V158Q284 166 292 166H420Q428 166 428 174V183"/>
+    <path d="M140 238V248Q140 256 148 256H420Q428 256 428 248V238" marker-end="none"/>
+    <path d="M284 256V273"/>
+    <path d="M284 328V338Q284 346 276 346H148Q140 346 140 354V363"/>
+    <path d="M284 328V338Q284 346 292 346H420Q428 346 428 354V363"/>
+  </g>
+  <g fill="#211f33" stroke="#897ab4" stroke-width="2">
+    <rect x="144" y="6" width="280" height="52" rx="26" fill="#c2afff"/>
+    <rect x="144" y="96" width="280" height="52" rx="14"/>
+    <rect x="8" y="186" width="264" height="52" rx="14"/>
+    <rect x="296" y="186" width="264" height="52" rx="14"/>
+    <rect x="144" y="276" width="280" height="52" rx="14"/>
+    <rect x="8" y="366" width="264" height="52" rx="14"/>
+    <rect x="296" y="366" width="264" height="52" rx="14"/>
+  </g>
+  <g font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle" font-size="22" font-weight="600" fill="#f5f2ff">
+    <text x="284" y="40" fill="#211a36">Product manifest</text>
+    <text x="284" y="130">LVGL apps and assets</text>
+    <text x="140" y="220">App Manager</text>
+    <text x="428" y="220">Background services</text>
+    <text x="284" y="310">Hardware interfaces</text>
+    <text x="140" y="400" fill="#ffcf58">S3 / P4 drivers</text>
+    <text x="428" y="400" fill="#ffcf58">Desktop simulator</text>
+  </g>
+</svg>

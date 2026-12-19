@@ -7,7 +7,7 @@ hourly forecast from the watch face, check your calendar while recording a voice
 memo, then pause the recording from Control Center. The same apps run on two
 Waveshare boards and in a desktop simulator.
 
-[Design](#how-it-works) · [Hardware](#hardware-support) · [Quick start](#quick-start) · [Code](#explore-the-code)
+[Design](#how-it-works) · [Boards](#hardware-support) · [Setup](#quick-start) · [Code](#explore-the-code)
 
 ## In Action
 
@@ -49,16 +49,7 @@ At build time, a [product manifest](products/README.md) pairs a board and a
 display design target with a set of apps. The level app requires an IMU.
 Only the S3 board provides one, so the P4 build omits the app and its assets.
 
-```mermaid
-flowchart TD
-    product["Product manifest"] --> apps["Selected LVGL apps and assets"]
-    apps --> manager["App Manager"]
-    apps --> services["Background services"]
-    manager --> ports["Hardware interfaces"]
-    services --> ports
-    ports --> board["S3 / P4 board drivers"]
-    ports --> host["Desktop simulator adapters"]
-```
+[![The product manifest selects LVGL apps and assets. App Manager and background services use shared hardware interfaces backed by board drivers or simulator adapters.](assets/readme/architecture.svg)](assets/readme/architecture.svg)
 
 **Navigation and app lifetime.** Each app declares its entry point, page routes
 and optional Control Center card. The launcher builds its list from the app
