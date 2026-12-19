@@ -4404,6 +4404,21 @@ static void _test_screen_pause_finishes_transition(void)
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
 }
 
+static void _test_bluetooth_service_unavailable(void)
+{
+    const device_link_service_status_t unavailable = {.generation = 1U};
+    assert(host_device_link_service_publish_status(&unavailable) == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_OPEN_PAGE, APP_MANAGER_ID_SETTINGS, "bluetooth") == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "bluetooth"));
+    assert(_wait_for_text_with_timers("蓝牙不可用"));
+    assert(!_ui_has_text("配对手机"));
+    assert(!_ui_has_text("解除绑定"));
+    host_device_link_service_reset();
+    assert(_wait_for_text_with_timers("配对手机"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+}
+
 static void _test_fifo_navigation_finishes_snapshot_transition(void)
 {
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
@@ -7592,6 +7607,7 @@ int main(void)
     _test_pull_refresh_hold();
 #endif
     _test_control_center_page_gestures();
+    _test_bluetooth_service_unavailable();
     _test_control_center_volume_row();
     _test_control_center_volume_row_hidden();
 #if defined(MT_PRODUCT_HAS_CLOCK_APP)

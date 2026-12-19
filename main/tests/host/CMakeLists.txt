@@ -132,6 +132,15 @@ target_compile_options(app_runtime_test PRIVATE
     "SHELL:-include ${MAIN_S3_PRODUCT_HEADER}")
 add_main_host_test(app_runtime_test app_runtime_test)
 
+get_target_property(runtime_sources app_runtime_test SOURCES)
+get_target_property(runtime_includes app_runtime_test INCLUDE_DIRECTORIES)
+add_executable(app_runtime_hosted_test ${runtime_sources})
+target_include_directories(app_runtime_hosted_test PRIVATE ${runtime_includes})
+configure_main_host_target(app_runtime_hosted_test)
+target_compile_options(app_runtime_hosted_test PRIVATE
+    "SHELL:-include ${MAIN_P4_PRODUCT_HEADER}")
+add_main_host_test(app_runtime_hosted_test app_runtime_hosted_test)
+
 set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     fakes
     ../..

@@ -3117,6 +3117,7 @@ static bool _test_profile_list(void)
        absence depends on. */
     connectivity_manager_operation_id_t forget_all = 0U;
     CHECK(connectivity_manager_request_forget(&forget_all) == ESP_OK);
+    CHECK(forget_all > forget);
     CHECK(_wait_terminal(forget_all, ESP_OK, false));
     CHECK(_wait_profile_count(0U, &profiles));
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);

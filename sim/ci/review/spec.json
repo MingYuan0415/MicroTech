@@ -5,6 +5,13 @@
       "page": "root",
       "states": [
         {
+          "name": "bluetooth_revoke",
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "revoke_pending": true, "active": false}],
+          "seed": [],
+          "expect_visible": ["解绑中"],
+          "expect_absent": ["已绑定"]
+        },
+        {
           "name": "hub",
           "seed": [],
           "expect_visible": [
@@ -1730,6 +1737,13 @@
       "page": "bluetooth",
       "states": [
         {
+          "name": "unavailable",
+          "pre_seed": [{"cmd": "set_bluetooth", "available": false}],
+          "expect_visible": ["不可用", "蓝牙不可用"],
+          "expect_absent": ["读取中", "配对手机", "解除绑定", "确认", "拒绝", "已解除绑定"],
+          "allow_disabled_types": ["lv_switch"]
+        },
+        {
           "name": "off",
           "seed": [
             {
@@ -1849,6 +1863,31 @@
           "expect_absent": ["配对手机"],
           "single_line": [],
           "allow_disabled": []
+        },
+        {
+          "name": "off_bound",
+          "seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": true, "active": false}],
+          "expect_visible": ["已关闭", "已绑定，已暂停连接", "解除绑定"],
+          "expect_absent": ["配对手机", "尚无配对"]
+        },
+        {
+          "name": "off_unknown",
+          "seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": false, "binding_unknown": true, "active": false}],
+          "expect_visible": ["已关闭", "开启蓝牙查看绑定状态"],
+          "expect_absent": ["尚无配对", "解除绑定"]
+        },
+        {
+          "name": "revoke_pending",
+          "seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": true, "revoke_pending": true, "active": false}],
+          "expect_visible": ["解绑中", "开启蓝牙完成解绑"],
+          "expect_absent": ["已解除绑定", "配对手机"],
+          "allow_disabled": ["解除绑定"]
+        },
+        {
+          "name": "revoke_failed",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "revoke_error": -1, "active": false}],
+          "expect_visible": ["已绑定", "解绑失败，请重试", "解除绑定"],
+          "expect_absent": ["已解除绑定", "配对手机"]
         },
         {
           "name": "unbind_confirm",
@@ -6784,6 +6823,14 @@
       "page": "provisioning",
       "states": [
         {
+          "name": "revoke_pending",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "revoke_pending": true, "active": false}],
+          "seed": [],
+          "expect_visible": ["手机配网", "正在解除绑定"],
+          "expect_absent": ["已绑定", "重新配对"]
+        },
+        {
           "name": "pairing",
           "fresh": true,
           "seed": [],
@@ -7033,6 +7080,13 @@
       "app": "diagnostics",
       "page": "root",
       "states": [
+        {
+          "name": "binding_unknown",
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": false, "binding_unknown": true, "active": false}],
+          "seed": [],
+          "expect_visible": ["蓝牙：待确认"],
+          "expect_absent": ["蓝牙：未绑定"]
+        },
         {
           "name": "diag",
           "seed": [],

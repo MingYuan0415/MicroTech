@@ -18,6 +18,7 @@
 #include "imu_service.h"
 #include "music_service.h"
 #include "network_runtime.h"
+#include "p4_radio_runtime.h"
 #include "nv_storage.h"
 #include "power_service.h"
 #include "sd_storage_service.h"
@@ -75,6 +76,7 @@ typedef enum
     TEST_EVENT_CONNECTIVITY_GET_STATUS,
     TEST_EVENT_TIME_NETWORK_READY,
     TEST_EVENT_BLE_INIT,
+    TEST_EVENT_HOSTED_INIT,
     TEST_EVENT_FACTORY_RESET_COMPLETE,
     TEST_EVENT_DEVICE_LINK_RELEASE_GATE,
     TEST_EVENT_BUILTIN_DISCOVER,
@@ -996,9 +998,9 @@ esp_err_t app_manager_init(const struct app_manager_config *config)
     assert(app_config->image_resources == NULL);
     assert(app_config->image_resource_count == 0U);
     assert(app_config->image_resource_count == 0U);
-    assert(app_config->standby_supported);
-    assert(app_config->standby_ops.request_standby != NULL);
-    assert(app_config->standby_ops.cancel_standby != NULL);
+    assert(app_config->standby_supported == (MT_PRODUCT_SYSTEM_PM_SUPPORTED != 0));
+    assert((app_config->standby_ops.request_standby != NULL) == app_config->standby_supported);
+    assert((app_config->standby_ops.cancel_standby != NULL) == app_config->standby_supported);
     return _test_result(TEST_EVENT_APP_MANAGER_INIT);
 }
 
@@ -2032,8 +2034,71 @@ static void _test_time_quality_fanout(void)
     assert(host_music_service_fake_time_ready_calls() == 2U);
 }
 
+esp_err_t p4_radio_runtime_init(void)
+{
+    return _test_result(TEST_EVENT_HOSTED_INIT);
+}
+
+bool p4_radio_runtime_is_ready(void)
+{
+    return _test_event_seen(TEST_EVENT_HOSTED_INIT) && s_test.failure_event != TEST_EVENT_HOSTED_INIT;
+}
+
+esp_err_t p4_radio_runtime_deinit(void)
+{
+    return ESP_OK;
+}
+
+size_t heap_caps_get_free_size(unsigned caps)
+{
+    (void)caps;
+    return 0U;
+}
+
+static void _test_hosted_radio_failures(void)
+{
+    _test_reset();
+    s_test.failure_event = TEST_EVENT_HOSTED_INIT;
+    assert(app_runtime_start() == ESP_OK);
+    assert(!_test_event_seen(TEST_EVENT_BLE_INIT));
+    assert(!_test_event_seen(TEST_EVENT_CONNECTIVITY_INIT));
+    assert(!s_test.device_link_participant && !s_test.connectivity_participant);
+    assert(app_runtime_stop() == ESP_OK);
+
+    _test_reset();
+    s_test.factory_reset_marker_durable = true;
+    s_test.failure_event = TEST_EVENT_HOSTED_INIT;
+    assert(app_runtime_start() == ESP_FAIL);
+    assert(!_test_event_seen(TEST_EVENT_BLE_INIT));
+    assert(s_test.factory_reset_marker_durable);
+    assert(app_runtime_stop() == ESP_OK);
+
+    _test_reset();
+    s_test.failure_event = TEST_EVENT_BLE_INIT;
+    assert(app_runtime_start() == ESP_OK);
+    assert(_test_event_seen(TEST_EVENT_BLE_DEINIT));
+    assert(!s_test.device_link_participant && s_test.connectivity_participant);
+    assert(app_runtime_stop() == ESP_OK);
+
+    _test_reset();
+    s_test.failure_event = TEST_EVENT_BLE_INIT;
+    s_test.secondary_failure_event = TEST_EVENT_BLE_DEINIT;
+    s_test.secondary_failure_result = ESP_ERR_TIMEOUT;
+    assert(app_runtime_start() == ESP_ERR_TIMEOUT);
+    assert(!_test_event_seen(TEST_EVENT_CONNECTIVITY_INIT));
+    s_test.secondary_failure_event = TEST_EVENT_NONE;
+    _test_clear_events();
+    assert(app_runtime_stop() == ESP_OK);
+    assert(_test_event_seen(TEST_EVENT_BLE_DEINIT));
+}
+
 int main(void)
 {
+    if (MT_PRODUCT_HOSTED_RADIO)
+    {
+        _test_hosted_radio_failures();
+        return 0;
+    }
     _test_successful_lifecycle();
     _test_charging_boot_snapshot();
     _test_onboarding_start_order();

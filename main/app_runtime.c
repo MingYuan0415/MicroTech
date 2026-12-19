@@ -1440,6 +1440,12 @@ static esp_err_t _app_runtime_start_connectivity(
     }
     app_runtime_pm_set_weather_participant(true);
 
+#if MT_PRODUCT_HOSTED_RADIO
+    if (!p4_radio_runtime_is_ready())
+    {
+        return ESP_OK;
+    }
+#endif
     result = network_runtime_init();
     if (result != ESP_OK || !network_runtime_is_ready())
     {
@@ -1531,7 +1537,7 @@ static esp_err_t _app_runtime_start_device_link(
     esp_err_t radio_result = p4_radio_runtime_init();
     if (radio_result != ESP_OK)
     {
-        if (!product->radio_optional)
+        if (!product->radio_optional || s_factory_reset_pending)
         {
             LOG_E("hosted radio init failed: %s",
                   esp_err_to_name(radio_result));
@@ -1539,6 +1545,7 @@ static esp_err_t _app_runtime_start_device_link(
         }
         LOG_W("hosted radio unavailable: %s",
               esp_err_to_name(radio_result));
+        return ESP_OK;
     }
 #endif
     device_link.runtime_port = ble_nimble_port_get();
@@ -1564,7 +1571,11 @@ static esp_err_t _app_runtime_start_device_link(
         /* A board whose radio is explicitly optional (the ESP32-P4 board
          * when its hosted C6 link cannot be brought up) must still boot:
          * Device Link is not a display prerequisite. */
-        (void)device_link_service_deinit(DEVICE_LINK_SERVICE_WAIT_FOREVER);
+        const esp_err_t cleanup = device_link_service_deinit(DEVICE_LINK_SERVICE_WAIT_FOREVER);
+        if (cleanup != ESP_OK)
+        {
+            return cleanup;
+        }
         s_ownership.device_link_attempted = false;
         LOG_W("Device Link unavailable: %s", esp_err_to_name(result));
         return ESP_OK;
@@ -1809,7 +1820,10 @@ esp_err_t app_runtime_start(void)
 
     /* The display and startup commit are complete; now it is safe to spend
      * internal DMA-capable memory on the Wi-Fi driver. */
-    (void)_app_runtime_start_deferred_wifi();
+    if (s_ownership.connectivity_owned)
+    {
+        (void)_app_runtime_start_deferred_wifi();
+    }
 
 #if MT_PRODUCT_HOSTED_RADIO
     /* The hosted link, the NimBLE host and the SDIO queues all draw from

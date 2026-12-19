@@ -1361,6 +1361,10 @@ static cJSON *_handle(cJSON *request, bool *ok)
         const cJSON *policy_error = cJSON_GetObjectItemCaseSensitive(
                                         params, "policy_error");
         const cJSON *bound = cJSON_GetObjectItemCaseSensitive(params, "bound");
+        status.binding_unknown = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "binding_unknown"));
+        status.revoke_pending = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "revoke_pending"));
+        const cJSON *revoke_error = cJSON_GetObjectItemCaseSensitive(params, "revoke_error");
+        status.revoke_error = cJSON_IsNumber(revoke_error) ? revoke_error->valueint : ESP_OK;
         const cJSON *active = cJSON_GetObjectItemCaseSensitive(params, "active");
         const cJSON *connected = cJSON_GetObjectItemCaseSensitive(
                                      params, "client_connected");

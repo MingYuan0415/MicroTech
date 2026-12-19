@@ -1002,6 +1002,7 @@ class Runner:
                       {k: step[k] for k in
                        ('available', 'enabled', 'desired_enabled', 'transitioning',
                         'policy_error', 'bound', 'active', 'client_connected',
+                        'binding_unknown', 'revoke_pending', 'revoke_error',
                         'window_remaining_ms') if k in step})
         elif cmd == 'offer_pairing':
             self.call('sim.offer_pairing',
