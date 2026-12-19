@@ -2,92 +2,119 @@
 
 # MicroTech
 
-MicroTech 是面向 Waveshare ESP32-S3 Touch AMOLED 1.8 以及第二版型 Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 的 ESP-IDF 固件工程，集成显示与触摸、电源管理，提供基于 LVGL 的内置应用、Wi-Fi 服务、BLE 扩展接口和持久化存储。ESP32-S3 版型另提供 RTC 与 CPU 待机/唤醒；ESP32-P4 后端提供显示、触摸、按键输入、AXP2101 电源遥测、ES8311 音频和 SDMMC 存储，仅支持熄屏（无 CPU light sleep，且无 RTC 可唤醒 GPIO）。其 Wi-Fi 与 BLE 经板载 ESP32-C6 的 ESP-Hosted SDIO 链路工作，协处理器固件见 [`firmware/c6-cp/`](firmware/c6-cp/README_ZH.md)。
+MicroTech 是一套基于 ESP-IDF 和 LVGL 的 ESP32 触屏固件。你可以从表盘打开逐小时预报，录音时切到日历查看日期，再从控制中心暂停录音。同一套应用代码运行在两款 Waveshare 开发板和桌面模拟器上。
 
-## 工程结构
+[设计与实现](#设计与实现) · [硬件支持](#硬件支持) · [快速开始](#快速开始) · [源码导览](#源码导览)
 
-| 路径 | 职责 |
-| --- | --- |
-| `main/` | 固件入口、服务装配、运行时电源管理及文件系统挂载 |
-| `layers/bsp/` | 开发板显示、触摸、I2C、RTC 和电源硬件抽象 |
-| `layers/middleware/` | 日志、事件、存储、网络、时间及系统电源服务 |
-| `layers/app_manager/` | 应用注册、生命周期、UI mailbox、主题和显示电源适配 |
-| `layers/apps/` | Home、Menu、Settings、Setup 等内置 LVGL 应用 |
-| `products/` | 产品清单：绑定板卡、设计 target 与所选 App 集合 |
-| `contracts/device_link/` | BLE Device Link 协议契约、向量与校验器 |
-| `firmware/c6-cp/` | P4 版型使用的 ESP32-C6 协处理器镜像 |
-| `sim/` | 独立 CMake 宿主 LVGL 模拟器（不接入根 IDF 构建） |
-| `tests/` | 跨层宿主测试 |
+## 运行体验
 
-`layers/` 下的四个目录与 `contracts/device_link` 是独立 Git 子模块。先在所属子模块发布变更，再由父仓集成提交固定其 SHA。`managed_components/` 由 ESP-IDF Component Manager 管理，为只读目录。
+*以下截图来自桌面模拟器，使用示例数据。点击图片可查看原图。*
 
-## 环境要求
+| 表盘 · S3 | 逐小时预报 · S3 |
+| :---: | :---: |
+| [![表盘显示时间、当前气温和逐小时预报入口](assets/readme/s3-home.png)](assets/readme/s3-home.png) | [![逐小时气温曲线和各时段的降水概率](assets/readme/s3-hourly.png)](assets/readme/s3-hourly.png) |
 
-- ESP-IDF 6.1.x；目标芯片 ESP32-S3（16 MB Flash、Octal PSRAM）或 ESP32-P4（16 MB Flash、32 MB HEX PSRAM）
-- CMake 3.22+、Ninja 和支持 C11/Pthreads 的宿主编译器（宿主测试与 `sim/` 需要）
-- 宿主模拟器另需 `libsdl2-dev`、`libcurl4-openssl-dev` 和 `libsndfile1` 运行库；**不要**安装发行版 `libfreetype-dev` 链接 sim（树内 FreeType 2.14.3）
+**从表盘看天气。** 秒环每分钟走完一圈。点日期打开日历，点时间进入时钟，点「逐小时」直接查看气温曲线和降水概率。向左滑动表盘，可以打开自己选的常用应用。
 
-首次检出后初始化子模块：
+| 开始录音 · P4 | 控制中心 · P4 |
+| :---: | :---: |
+| [![录音页显示开始按钮、可用空间与播放库](assets/readme/p4-recorder.png)](assets/readme/p4-recorder.png) | [![控制中心的录音卡片显示已录制四秒，可暂停或停止](assets/readme/p4-recorder-card.png)](assets/readme/p4-recorder-card.png) |
 
-```sh
-git submodule update --init --recursive
+**离开录音页，录音继续。** 点「开始」后回到表盘，从屏幕顶部下拉打开控制中心，滑到录音卡片就能暂停、继续或停止。录音以 WAV 文件保存在 SD 卡上，可在播放库回听。
+
+| 音乐播放 · S3 | 气泡水平仪 · S3 |
+| :---: | :---: |
+| [![播放器显示当前曲目、同步歌词、播放进度和队列位置](assets/readme/s3-music.png)](assets/readme/s3-music.png) | [![水平仪用气泡和两个方向的角度显示倾斜程度](assets/readme/s3-level.png)](assets/readme/s3-level.png) |
+
+**音乐播放。** 联网并扫码登录 QQ 音乐后，可以浏览歌单、编辑播放队列、查看同步歌词。
+
+**气泡水平仪。** 水平仪读取 S3 板载惯性传感器（IMU），用气泡和角度显示倾斜方向与幅度，也可以把当前位置校准为水平。
+
+两款开发板的默认固件还提供倒计时、秒表、专注计时、备忘录与待办清单、计算器、SD 卡文件浏览器和「飞鸟」小游戏。
+
+## 设计与实现
+
+构建时，[产品清单](products/README_ZH.md)决定采用哪块开发板、哪种屏幕设计目标，以及编入哪些应用。例如，水平仪需要 IMU，只有 S3 板卡具备这项能力，因此 P4 固件不包含水平仪的代码和资源。
+
+```mermaid
+flowchart TD
+    product["产品清单"] --> apps["选中的 LVGL 应用与资源"]
+    apps --> manager["应用管理与导航"]
+    apps --> services["天气、录音等后台服务"]
+    manager --> ports["硬件接口"]
+    services --> ports
+    ports --> board["S3 / P4 板级驱动"]
+    ports --> host["桌面模拟器适配层"]
 ```
 
-## 构建与烧录
+**应用切换与页面生命周期。** 每个应用声明入口、页面路由和可选的控制中心卡片。应用目录从注册表生成，应用管理器负责导航。双击 HOME 键可以查看最近任务；切回应用时，应用管理器通过生命周期回调让页面恢复界面和订阅。
+
+**表盘和天气页共享一份数据。** `weather_service` 在后台定位、请求预报并管理缓存。两个页面读取服务发布的只读快照，绘制界面时无需等待网络或解析 JSON。数据过期时，界面会标出状态和已知的更新时间。
+
+**录音任务独立于页面。** 录音页和控制中心卡片向同一个 `recorder_service` 发送命令，读取同一份录音状态。服务在独立任务中持有音频会话并写入 SD 卡，因此回到表盘后录音仍在继续。
+
+## 硬件支持
+
+两款默认产品分别对应以下 Waveshare 开发板：
+
+- `s3_reference` — ESP32-S3-Touch-AMOLED-1.8
+- `p4_reference` — ESP32-P4-WIFI6-Touch-LCD-3.5
+
+| 能力 | ESP32-S3 | ESP32-P4 |
+| --- | --- | --- |
+| 屏幕 | 368 × 448 AMOLED 触摸屏 | 320 × 480 LCD 触摸屏 |
+| 无线 | 原生 Wi-Fi 与 BLE | 通过 SDIO 使用板载 ESP32-C6 的 Wi-Fi 与 BLE |
+| 电源 | 熄屏、CPU 待机与唤醒、RTC | 仅熄屏，CPU 保持运行 |
+| 音频 | ES8311 | ES8311 |
+| SD 卡 | SPI | SDMMC |
+| 姿态 | 板载 IMU，支持水平仪 | 无 IMU |
+
+P4 的无线功能需要单独烧录 [ESP32-C6 协处理器固件](firmware/c6-cp/README_ZH.md)。如果启动时无法建立 ESP-Hosted 链路，显示和本地服务仍可离线运行。
+
+## 桌面模拟器
+
+模拟器按产品清单编译同一套应用、主题和应用管理器，按所选屏幕尺寸显示。它可以注入天气、音乐和姿态数据，还能通过 JSON-RPC 模拟触摸、读取控件树和截图。这样就能在桌面上复现从表盘打开预报的过程，或检查离线时的提示。
+
+无线连接、真实音频输入输出、屏幕传输时序和待机功耗需要在硬件上验证。详见[模拟器指南](sim/README_ZH.md)。
+
+## 快速开始
+
+先进入已激活 **ESP-IDF 6.1.x** 的终端，准备 CMake 3.22+ 和 Ninja。以下以 S3 为例，P4 请将目标改为 `esp32p4`。
 
 ```sh
-idf.py set-target esp32s3   # P4 版型使用 esp32p4
-idf.py build
-idf.py -p <PORT> flash monitor
-```
-
-target 自动选择其唯一已注册板卡及该板卡的默认产品（`s3_reference` 或 `p4_reference`）。如需其他组合，用 `-DMT_BOARD=<board-id>` 或 `-DMT_PRODUCT=<product-id>` 选择；详见 [`products/`](products/) 与 [`layers/bsp/README.md`](layers/bsp/README.md)。
-
-P4 版型还需烧录 [`firmware/c6-cp/`](firmware/c6-cp/README_ZH.md) 中的 ESP32-C6 协处理器镜像，否则 P4 主机无法使用 Wi-Fi 与 BLE。
-
-配置改动落在 `sdkconfig.defaults` 及其按 target 的伴随文件 `sdkconfig.defaults.esp32s3` / `sdkconfig.defaults.esp32p4`（`idf.py save-defconfig`），不手改 `sdkconfig`。修改缓存、DMA 预留或资源后运行 `idf.py size`，并在真机检查显示、触摸、熄屏，以及（仅 ESP32-S3）待机和唤醒。
-
-## 资源
-
-图片源文件是 `layers/apps/*/assets/*.svg`（唯一入库形态，构建期栅格化），字体在 `layers/app_manager/app_theme/assets/`，两者都由 `main` 聚合打包进 `res` 分区。构建前安装依赖（SVG 栅格化与 RGB565A8 转换）：
-
-```sh
+git clone --recurse-submodules https://github.com/MingYuan0415/MicroTech.git
+cd MicroTech
 python -m pip install -r requirements-asset-pipeline.txt
+idf.py set-target esp32s3
+idf.py build
 ```
 
-## 宿主测试
+已有检出目录时，在仓库根目录执行 `git submodule update --init --recursive` 代替克隆。首次构建也会准备模拟器需要的托管组件和配置文件。
 
-按 [`doc/verification.md`](doc/verification.md) 中的改动影响面选择并运行对应的 CMake/CTest 套件：
+**复现表盘截图**：首次构建后，按[模拟器指南](sim/README_ZH.md)安装宿主依赖。以下命令为所选产品载入示例天气，并输出截图目录，无需开发板、图形桌面或天气服务账号。
 
 ```sh
-python3 tools/agent/mt.py test <suite>
+python3 tools/agent/mt.py ui --pages home/root --state current_weather
 ```
 
-配置、资源、模拟器和契约 Python 测试使用统一入口：
+**体验交互**：在图形桌面运行以下命令，使用模拟音乐服务。选择 `1` 启动窗口，选择 `home` 页面，再选 `2` 离线运行。交互模式不会自动载入上面的示例天气。
 
 ```sh
-python3 tests/run_python_tests.py configuration resources
-python3 tests/run_python_tests.py sim-tools
-python3 tests/run_python_tests.py contracts
+SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 ```
 
-## 功能
+**在开发板上运行**：连接目标板，在仓库根目录执行 `idf.py flash monitor`。首次启动可在连接向导中选择手机配网或在设备上输入 Wi-Fi 信息。
 
-- **无线**：S3 版型使用芯片自带的 Wi-Fi/BLE 控制器；P4 版型作为 ESP-Hosted 主机经 SDIO slot 1 工作（hosted 版本以 `main/idf_component.yml` 的 pin 为准），`esp_wifi_*` 控制路径走 `esp_wifi_remote`，NimBLE 经 `esp_hosted_bt_host_stack` 的 hosted HCI 通道访问 C6 的 BT controller。C6 镜像位于 `firmware/c6-cp/` 独立工程。hosted 链路启动失败时 P4 保留显示与本地服务，降级为离线 UI。
-- **天气**：menuconfig `MicroTech product integration` 中设置 `Weather server base URL` 与 `Weather device token`（不含 `Bearer ` 前缀）；任一为空时天气页显示“服务未配置”。获取、缓存、定位与会话刷新由后台 `weather_service` 负责，细节见 [`layers/middleware/README_ZH.md`](layers/middleware/README_ZH.md)。
-- **Device Link**：BLE 契约以 [`contracts/device_link`](contracts/device_link/) 的 `device-link/v1` freeze candidate 为规范源；协议语义由该子模块校验，实现边界见对应 middleware README。
-- **恢复出厂**：持久化 reset marker 后重启，启动阶段幂等清除 Wi-Fi、引导状态、显示/待机偏好、水平仪校准、内部 `/data` 及 BLE bond/CCCD；全部收敛后才清除 marker 并恢复广告。外置 SD 卡及录音不受影响。
-- **文件与录音存储**：普通挂载不格式化；文件服务初始化失败时降级启动。浏览、显式维护和录音使用权契约见各 middleware 组件文档。
-- **LVGL 宿主模拟器**：页面调试、JSON-RPC Agent 驱动与控件树回归，见 [`sim/README_ZH.md`](sim/README_ZH.md)。
+**启用实时天气（可选）**：选定目标后执行 `idf.py menuconfig`，在 `MicroTech product integration` 中配置 `Weather server base URL`（`mt-server` 的 HTTPS 地址，不含接口路径）和 `Weather device token`（该服务签发的设备令牌，不含 `Bearer ` 前缀），然后重新构建并烧录。缺少任一项时，天气页显示「服务未配置」。令牌以明文保存在 `sdkconfig` 中，也会编入固件。
 
-## 开发约束
+## 源码导览
 
-按 [AGENTS.md](AGENTS.md) 查阅与任务相关的规范。修改或审查 C/C++ 代码时遵循[代码风格](doc/code-style.md)。涉及 Kconfig、运行时策略、板级事实或协议常量时，参阅[归属规则](doc/configuration-governance.md)。不得通过修改 ESP-IDF、`managed_components/` 或 BSP 第三方库来规避工程自身问题。
+- [固件入口](main/)与[产品清单](products/README_ZH.md)：查看启动时如何装配服务，以及构建时如何选择应用。
+- [内置应用](https://github.com/MingYuan0415/apps/blob/main/README_ZH.md)与[应用管理器](https://github.com/MingYuan0415/app_manager/blob/main/README_ZH.md)：从页面实现追踪到导航、任务切换和控制中心。
+- [中间件](https://github.com/MingYuan0415/middleware/blob/main/README_ZH.md)与[板级支持](https://github.com/MingYuan0415/bsp/blob/main/README_ZH.md)：查看网络、音频、存储和电源服务如何使用硬件。
+- [Device Link 协议](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README_ZH.md)：了解 BLE 配网与位置共享。
+- [开发指南](AGENTS.md)与[构建及测试](doc/verification.md)：查阅工程约定，按改动范围选择验证命令。
 
-## 声明
+## 声明与许可
 
-本项目仅作为个人兴趣爱好而开发，不提供任何形式的保证、维护承诺或技术支持。
-
-## 许可证
-
-本项目采用 [MIT License](LICENSE)。
+MicroTech 是个人兴趣项目，不提供任何形式的保证、维护承诺或技术支持。项目采用 [MIT 许可证](LICENSE)。
