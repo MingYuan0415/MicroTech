@@ -39,8 +39,12 @@ typedef struct system_pm_wake_event
 } system_pm_wake_event_t;
 ```
 
-[MUST NOT] Use pointer typedefs (`typedef struct x *x_t;`); always write pointers
-explicitly as `x_t *p`. Repository example: `system_pm_config_t *config`.
+[MUST NOT] Use pointer typedefs for project-owned data structures
+(`typedef struct x *x_t;`); always write pointers explicitly as `x_t *p`.
+Repository example: `system_pm_config_t *config`. Exceptions: opaque/handle
+typedefs that are part of an existing interface (for example
+`esp_timer_handle_t` or `event_bus_msg_id_t`), function-pointer and callback
+typedefs, and compatibility aliases that mirror external SDK types.
 
 ### 1.4 Functions
 
@@ -52,7 +56,10 @@ esp_err_t bsp_audio_start(void);
 ```
 
 [MUST] File-static functions take an underscore prefix in the form
-`_<module>_<action>`:
+`_<module>_<action>`, except host test entry points under `tests/`
+directories, which use the `static void test_<name>(void)` convention (for
+example `calculator_math_test.c`). Test helper functions still use the
+underscore form:
 
 ```c
 static esp_err_t _app_runtime_rtc_alarm_configure(void);
@@ -199,11 +206,15 @@ column.
 
 ## 5. Logging
 
-[MUST] All logging goes through `LOG_E`, `LOG_W`, `LOG_I`, `LOG_D`, and `LOG_V`
-from `mt_log.h`. Define `DBG_TAG` at the top of every `.c` file that logs;
-`DBG_LVL` is optional and falls back to the Kconfig global default
-`CONFIG_MT_LOG_DEFAULT_LEVEL` when undefined — set it explicitly only in files
-that need a lower level than the global ceiling (for example the BLE runtime):
+[MUST] Project code logs through `LOG_E`, `LOG_W`, `LOG_I`, `LOG_D`, and
+`LOG_V`. Target builds map them through `mt_log.h`; host tests may supply
+equivalent test doubles (for example a fake `mt_log.h` or `HOST_TEST` local
+definitions that write to stderr). Define `DBG_TAG` at the top of every `.c`
+file that logs. `DBG_LVL` sets a per-file compile-time logging ceiling; it may
+raise or lower verbosity relative to the Kconfig default
+`CONFIG_MT_LOG_DEFAULT_LEVEL`. Set it explicitly only when the file needs a
+different ceiling (for example `event_bus.c` raises it to `DBG_DEBUG` when
+`CONFIG_EVENT_BUS_TRACE` is enabled):
 
 ```c
 #define DBG_TAG "app_runtime"
@@ -284,16 +295,26 @@ Constraints on the unified exit:
 - [SHOULD] A function accomplishes one relatively independent, simple task; keep
   it small and single-purpose. Reconsider splitting when an implementation grows
   long (for split criteria see 2.3).
-- [MUST] Validate parameters first; a failure with no cleanup obligation returns
-  directly (see section 6).
+- [MUST] Validate parameters and state first at public API and trust boundaries:
+  external inputs, persisted or network data, hardware state, cross-thread
+  shared state, and callbacks invoked by foreign code. A failure with no
+  cleanup obligation returns directly (see section 6).
+- [SHOULD NOT] Re-check in an internal helper a precondition already enforced by
+  the gate that calls it; the helper relies on that invariant, which stays
+  enforced at the boundary that owns it. Do not add unreachable range clamps,
+  fallback branches for internally bounded values, or branches for impossible
+  internal state, and do not convert a proven-impossible internal state into a
+  silent success or substitute error.
 
 ## 8. Formatting and Pre-commit Self-check
 
 ### 8.1 AStyle
 
-[MUST] The formatting baseline is AStyle 3.6.19, covering project-owned `.c`/`.h`
-files. The command is idempotent: files that already comply are not rewritten, so
-running it performs both formatting and the self-check without a dry run first:
+[MUST] The formatting baseline is AStyle 3.6.19, covering project-owned C/C++
+source and header files (`.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`,
+`.hxx`). The command is idempotent: files that already comply are not rewritten,
+so running it performs both formatting and the self-check without a dry run
+first:
 
 ```sh
 astyle --options=none --project=none --style=allman --indent=spaces=4 --indent-preproc-block --pad-oper \
@@ -318,8 +339,8 @@ add file-level exclusions or `INDENT-OFF` markers to work around a stable
 formatting result.
 
 `mt.py fmt <paths>` accepts repository-relative paths, including files inside
-initialized submodules. `mt.py fmt --check` discovers changed `.c`/`.h` files
-in their owning repositories; raw `git ls-files` in the parent does not.
+initialized submodules. `mt.py fmt --check` discovers changed C/C++ files in
+their owning repositories; raw `git ls-files` in the parent does not.
 
 ### 8.2 Pre-commit Flow
 

@@ -421,10 +421,7 @@ void nvs_close(nvs_handle_t handle)
         nvs_store_t *store = slot->store;
         slot->in_use = false;
         slot->store = NULL;
-        if (store->refs > 0U)
-        {
-            store->refs--;
-        }
+        store->refs--;
         if (store->refs == 0U)
         {
             _store_reset(store);

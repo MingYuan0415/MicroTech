@@ -84,10 +84,7 @@ exit:
     {
         png_destroy_write_struct(&png, info ? &info : NULL);
     }
-    if (fp != NULL)
-    {
-        fclose(fp);
-    }
+    fclose(fp);
     return ret;
 }
 

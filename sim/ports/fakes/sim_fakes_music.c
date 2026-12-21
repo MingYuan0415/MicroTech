@@ -106,10 +106,6 @@ static sim_music_state_t s_music =
 
 static void _release_fixture(sim_music_fixture_t *fixture)
 {
-    if (fixture == NULL)
-    {
-        return;
-    }
     music_snapshot_release(fixture->home);
     music_snapshot_release(fixture->playlist);
     music_snapshot_release(fixture->lyric);

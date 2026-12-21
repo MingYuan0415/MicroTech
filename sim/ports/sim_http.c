@@ -110,10 +110,6 @@ static void _script_release(sim_http_script_t *script)
 static bool _script_snapshot(const char *url, sim_http_script_t *out)
 {
     memset(out, 0, sizeof(*out));
-    if (url == NULL)
-    {
-        return false;
-    }
     (void)pthread_mutex_lock(&s_script_lock);
     for (size_t i = 0; i < s_script_count; i++)
     {

@@ -1098,7 +1098,7 @@ static void *_timer_trampoline(void *context)
     while (atomic_load(&timer->running))
     {
         usleep((useconds_t)timer->period_us);
-        if (atomic_load(&timer->running) && (timer->callback != NULL))
+        if (atomic_load(&timer->running))
         {
             timer->callback(timer->arg);
         }
