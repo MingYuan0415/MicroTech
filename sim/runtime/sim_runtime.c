@@ -493,6 +493,12 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
             .get_mute = audio_service_get_mute,
             .set_mute = audio_service_set_mute,
         },
+        .key_action_ops = {
+            .get_volume = _cc_get_volume,
+            .set_volume_persisted = _cc_set_volume_persisted,
+            .get_mute = audio_service_get_mute,
+            .set_mute = audio_service_set_mute,
+        },
         .max_resident_apps = product->app_max_resident_apps,
         .resident_policy = product->app_resident_policy,
         .app_forward_transition = {

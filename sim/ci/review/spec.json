@@ -21,19 +21,18 @@
             "Wi-Fi",
             "蓝牙",
             "连接向导",
+            "按键设置",
             "设备状态",
-            "存储管理",
             "关于与维护"
           ],
           "single_line": [
             "100%",
             "显示与电源",
+            "按键设置",
             "设备状态",
             "关于与维护",
-            "存储管理",
             "已连接",
-            "已关闭",
-            "SD"
+            "已关闭"
           ],
           "allow_disabled": []
         },
@@ -43,8 +42,8 @@
             {"cmd": "set_power", "voltage": 4150, "pct": 100, "charging": false},
             {"cmd": "wait_text", "text": "电量 100%", "timeout_ms": 10000}
           ],
-          "expect_visible": ["设备状态", "电量 100%", "存储管理"],
-          "single_line": ["设备状态", "电量 100%", "存储管理"]
+          "expect_visible": ["按键设置", "设备状态", "电量 100%"],
+          "single_line": ["按键设置", "设备状态", "电量 100%"]
         }
       ]
     },
@@ -123,6 +122,79 @@
           ],
           "expect_visible": ["已保存 · 静音中", "扬声器静音"],
           "single_line": ["已保存 · 静音中"]
+        }
+      ]
+    },
+    {
+      "app": "settings",
+      "page": "keys",
+      "states": [
+        {
+          "name": "home",
+          "seed": [],
+          "expect_visible": [
+            "按键设置",
+            "主页键",
+            "电源键",
+            "单击",
+            "双击",
+            "长按",
+            "系统主页",
+            "最近任务",
+            "恢复默认"
+          ],
+          "single_line": [
+            "单击",
+            "双击",
+            "长按",
+            "系统主页",
+            "最近任务"
+          ],
+          "allow_disabled": []
+        },
+        {
+          "name": "power",
+          "seed": [
+            {"cmd": "tap_text", "text": "电源键"},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["电源键", "开关屏幕"],
+          "single_line": ["开关屏幕"]
+        },
+        {
+          "name": "reset_sheet",
+          "seed": [
+            {"cmd": "tap_text", "text": "恢复默认"},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": [
+            "恢复默认按键",
+            "主页键和电源键的单击、双击、长按将恢复默认行为。",
+            "取消"
+          ],
+          "single_line": [
+            "恢复默认按键",
+            "取消"
+          ]
+        }
+      ]
+    },
+    {
+      "app": "settings",
+      "page": "keys-picker",
+      "states": [
+        {
+          "name": "home_single",
+          "seed": [],
+          "expect_visible": [
+            "选择动作",
+            "主页键 · 单击",
+            "无操作",
+            "系统主页",
+            "返回上一级"
+          ],
+          "single_line": ["无操作", "系统主页", "返回上一级"],
+          "allow_disabled": []
         }
       ]
     },

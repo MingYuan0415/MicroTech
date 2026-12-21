@@ -1197,6 +1197,7 @@ static esp_err_t _app_runtime_start_app_services(
         .standby_ops = standby_ops,
         .standby_supported = context->product->system_pm_supported,
         .control_center_ops = app_runtime_control_get_ops(),
+        .key_action_ops = app_runtime_control_get_key_action_ops(),
         .max_resident_apps = context->product->app_max_resident_apps,
         .resident_policy = context->product->app_resident_policy,
         .app_forward_transition = {

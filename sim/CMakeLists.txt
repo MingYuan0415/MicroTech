@@ -260,6 +260,7 @@ set(SIM_LAYER_SOURCES
     "${APP_THEME}/src/app_theme.c"
     "${APP_THEME}/src/app_theme_lvgl.c"
     "${APP_CORE}/src/app_manager_pm.c"
+    "${APP_CORE}/src/app_manager_keymap.c"
     "${APP_CORE}/src/app_manager_pm_api.c"
     "${APP_CORE}/src/app_manager_pm_init.c"
     "${APP_CORE}/src/app_manager_pm_worker.c"

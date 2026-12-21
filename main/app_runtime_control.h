@@ -26,6 +26,16 @@ extern "C" {
  */
 app_manager_control_center_ops_t app_runtime_control_get_ops(void);
 
+/**
+ * @brief Build the configurable key-action audio bridge.
+ *
+ * Exposes the same audio service access used by the control center: volume
+ * reads, persisted volume steps, and mute read/write.
+ *
+ * @return Application-manager key-action operations.
+ */
+app_manager_key_action_ops_t app_runtime_control_get_key_action_ops(void);
+
 #ifdef __cplusplus
 }
 #endif
