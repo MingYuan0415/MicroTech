@@ -301,10 +301,13 @@ Constraints on the unified exit:
   cleanup obligation returns directly (see section 6).
 - [SHOULD NOT] Re-check in an internal helper a precondition already enforced by
   the gate that calls it; the helper relies on that invariant, which stays
-  enforced at the boundary that owns it. Do not add unreachable range clamps,
-  fallback branches for internally bounded values, or branches for impossible
-  internal state, and do not convert a proven-impossible internal state into a
-  silent success or substitute error.
+  enforced at the boundary that owns it. Keep the guard when a caller
+  legitimately passes `NULL` or an uninitialized value (for example, no source
+  page during the first transition); verify the call contract before removing
+  it. Do not add unreachable range clamps, fallback branches for internally
+  bounded values, or branches for impossible internal state, and do not
+  convert a proven-impossible internal state into a silent success or
+  substitute error.
 
 ## 8. Formatting and Pre-commit Self-check
 
