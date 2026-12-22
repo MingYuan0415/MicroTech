@@ -3400,7 +3400,13 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
-    assert(_wait_for_text_with_timers("SD 未挂载"));
+    _click_action("设备状态");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
+    _complete_animations();
+    assert(_wait_for_text_with_timers("未挂载"));
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
+    _complete_animations();
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
@@ -3979,10 +3985,18 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
 
     assert(host_factory_reset_service_request_count() == 0U);
+    _click_action("设备状态");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
+    _complete_animations();
     _click_action("存储管理");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "storage"));
+    _complete_animations();
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
+    _complete_animations();
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
+    _complete_animations();
     _click_action("关于与维护");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "about"));
     _exercise_real_page_screen_lifecycle(

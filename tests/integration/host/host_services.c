@@ -39,6 +39,8 @@ static atomic_bool s_power_available;
 static power_service_snapshot_t s_power_snapshot;
 static bool s_power_snapshot_valid;
 static bool s_screen_resumed;
+static app_manager_key_action_t
+s_key_bindings[APP_MANAGER_KEY_COUNT][APP_MANAGER_KEY_GESTURE_COUNT];
 static unsigned s_screen_resume_failures;
 static atomic_bool s_time_available;
 static atomic_int_fast64_t s_local_epoch;
@@ -90,9 +92,21 @@ static const esp_app_desc_t s_app_description =
     .idf_ver = "v6.0-test",
 };
 
+static void _host_key_bindings_reset(void)
+{
+    memset(s_key_bindings, 0, sizeof(s_key_bindings));
+    s_key_bindings[APP_MANAGER_KEY_HOME][APP_MANAGER_KEY_GESTURE_SINGLE] =
+        APP_MANAGER_KEY_ACTION_HOME_DEFAULT;
+    s_key_bindings[APP_MANAGER_KEY_HOME][APP_MANAGER_KEY_GESTURE_DOUBLE] =
+        APP_MANAGER_KEY_ACTION_TASK_SWITCHER;
+    s_key_bindings[APP_MANAGER_KEY_POWER][APP_MANAGER_KEY_GESTURE_SINGLE] =
+        APP_MANAGER_KEY_ACTION_SCREEN_TOGGLE;
+}
+
 void host_runtime_reset(void)
 {
     s_brightness = 192;
+    _host_key_bindings_reset();
     s_screen_timeout_ms = 30000;
     s_standby_timeout_ms = 5000;
     s_standby_supported = true;
@@ -1164,6 +1178,60 @@ void host_power_reset_screen(void)
 void host_power_fail_screen_resume(unsigned count)
 {
     s_screen_resume_failures = count;
+}
+
+bool app_manager_key_action_is_supported(app_manager_key_action_t action)
+{
+    if ((unsigned)action >= (unsigned)APP_MANAGER_KEY_ACTION_COUNT)
+    {
+        return false;
+    }
+    switch (action)
+    {
+    case APP_MANAGER_KEY_ACTION_VOLUME_UP:
+    case APP_MANAGER_KEY_ACTION_VOLUME_DOWN:
+    case APP_MANAGER_KEY_ACTION_MUTE_TOGGLE:
+        return false;
+    default:
+        return true;
+    }
+}
+
+esp_err_t app_manager_key_binding_get(app_manager_key_t key,
+                                      app_manager_key_gesture_t gesture,
+                                      app_manager_key_action_t *action)
+{
+    if (key < APP_MANAGER_KEY_HOME || key > APP_MANAGER_KEY_POWER ||
+            gesture >= APP_MANAGER_KEY_GESTURE_COUNT || action == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *action = s_key_bindings[key][gesture];
+    return ESP_OK;
+}
+
+esp_err_t app_manager_key_binding_set(app_manager_key_t key,
+                                      app_manager_key_gesture_t gesture,
+                                      app_manager_key_action_t action)
+{
+    if (key < APP_MANAGER_KEY_HOME || key > APP_MANAGER_KEY_POWER ||
+            gesture >= APP_MANAGER_KEY_GESTURE_COUNT ||
+            action >= APP_MANAGER_KEY_ACTION_COUNT)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!app_manager_key_action_is_supported(action))
+    {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    s_key_bindings[key][gesture] = action;
+    return ESP_OK;
+}
+
+esp_err_t app_manager_key_binding_reset_defaults(void)
+{
+    _host_key_bindings_reset();
+    return ESP_OK;
 }
 
 void app_manager_pm_hold_display(uint32_t duration_ms)

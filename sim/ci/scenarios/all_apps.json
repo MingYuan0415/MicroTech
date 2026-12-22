@@ -88,7 +88,7 @@
   {"cmd": "wait_idle"},
   {
    "cmd": "tap_text",
-   "text": "时钟"
+   "text": "备忘录"
   },
   {
    "cmd": "step",
@@ -101,7 +101,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "秒表"
+    "text": "写笔记"
    }
   },
   {
@@ -139,7 +139,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "共 10 个"
+    "text": "共 11 个"
    }
   },
   {
