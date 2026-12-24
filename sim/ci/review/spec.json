@@ -7432,6 +7432,107 @@
           "expect_image": ["0x5792"]
         }
       ]
+    },
+    {
+      "app": "camera",
+      "page": "preview",
+      "root_page": "preview",
+      "states": [
+        {
+          "name": "normal",
+          "animated": true,
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "normal"}
+          ],
+          "seed": [
+            {"cmd": "step", "times": 30},
+            {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
+            {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}}
+          ],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "missing",
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "missing"}
+          ],
+          "seed": [
+            {"cmd": "camera", "active": false, "borrowed": false}
+          ],
+          "expect_visible": ["未检测到摄像头", "关机检查排线后再开机"],
+          "expect_absent": ["重试"],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "start_failed",
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "start_failed"}
+          ],
+          "seed": [
+            {"cmd": "camera", "active": false, "borrowed": false}
+          ],
+          "expect_visible": ["相机启动失败", "重试"],
+          "expect_rows": [["重试"]],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "starting",
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "starting"}
+          ],
+          "seed": [
+            {"cmd": "camera", "active": true, "borrowed": false}
+          ],
+          "expect_visible": ["正在启动相机"],
+          "expect_absent": ["重试"],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "interrupted",
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "interrupted"}
+          ],
+          "seed": [
+            {"cmd": "step", "times": 30},
+            {"cmd": "camera", "active": true, "borrowed": false, "min_session_frames": 1}
+          ],
+          "expect_visible": ["预览中断", "重试"],
+          "expect_rows": [["重试"]],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "recovered",
+          "animated": true,
+          "pre_seed": [
+            {"cmd": "navigate", "app": "home"},
+            {"cmd": "step", "times": 10},
+            {"cmd": "camera", "mode": "interrupted"}
+          ],
+          "seed": [
+            {"cmd": "step", "times": 30},
+            {"cmd": "camera", "active": true, "borrowed": false, "min_session_frames": 1},
+            {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "预览中断", "flags.visible": true}},
+            {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "重试", "flags.visible": true}},
+            {"cmd": "camera", "mode": "normal"},
+            {"cmd": "tap_text", "text": "重试"},
+            {"cmd": "step", "times": 30},
+            {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
+            {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}}
+          ],
+          "expect_absent": ["预览中断", "重试"],
+          "expect_image": ["0x5792"]
+        }
+      ]
     }
   ],
   "product_overrides": {
@@ -7449,6 +7550,16 @@
           ]
         }
       }
+    },
+    "s3_reference": {
+      "skip_pages": [
+        "camera/preview"
+      ]
+    },
+    "minimal": {
+      "skip_pages": [
+        "camera/preview"
+      ]
     }
   }
 }

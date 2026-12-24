@@ -510,6 +510,11 @@ void lv_canvas_set_draw_buf(lv_obj_t *canvas, lv_draw_buf_t *draw_buf);
 void lv_canvas_fill_bg(lv_obj_t *canvas, lv_color_t color, lv_opa_t opacity);
 /** @brief Bind a fake Image to a draw buffer or other source. */
 void lv_image_set_src(lv_obj_t *image, const void *source);
+/** @brief No-op image cache invalidation for layout-only host tests. */
+static inline void lv_image_cache_drop(const void *src)
+{
+    (void)src;
+}
 /** @brief No-op image scaling for layout-only host tests. */
 static inline void lv_image_set_scale(lv_obj_t *image, uint32_t scale)
 {

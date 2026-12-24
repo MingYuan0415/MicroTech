@@ -109,6 +109,7 @@ target_include_directories(app_runtime_test PRIVATE
     ../../../layers/middleware/components/factory_reset_service/include
     ../../../layers/middleware/components/ble_runtime/include
     ../../../layers/middleware/components/audio_service/include
+    ../../../layers/middleware/components/camera_service/include
     ../../../layers/middleware/components/connectivity_manager/include
     ../../../layers/middleware/components/event_bus/include
     ../../../layers/middleware/components/mt_log/include

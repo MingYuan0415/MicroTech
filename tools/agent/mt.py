@@ -35,6 +35,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -178,6 +179,7 @@ def discover_suites() -> dict[str, Suite]:
         ("apps", ROOT / "layers/apps/tests/host", ()),
         ("app-core", ROOT / "layers/app_manager/app_core/tests/host", ()),
         ("integration", ROOT / "tests/integration", ()),
+        ("integration-p4", ROOT / "tests/integration", ()),
         ("connectivity", ROOT / "tests/connectivity", ()),
     )
     for alias, source, tags in special:
@@ -417,6 +419,8 @@ def _failure_subject(lines: list[str]) -> str:
     for line in cleaned:
         if line.startswith("- "):
             return line[2:].strip()
+        if ": Assertion " in line and line.endswith("failed."):
+            return line
     for line in cleaned:
         if line.startswith((
             "FAILED ", "FAIL:", "ERROR:", "AssertionError",
@@ -647,6 +651,10 @@ def _build_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
     configure = [
         "cmake", "-S", str(suite.source), "-B", str(build), "-G", "Ninja",
     ]
+    if suite.alias == "integration-p4":
+        configure.extend(["-DMT_TARGET=esp32p4",
+                          "-DMT_BOARD=waveshare_esp32_p4_wifi6_touch_lcd_3_5",
+                          "-DMT_PRODUCT=p4_reference"])
     if suite.sanitizer_var:
         configure.append(f"-D{suite.sanitizer_var}={profile}")
     rc, seconds, _ = _run(configure, log, timeout)
@@ -827,17 +835,53 @@ def _build_sim_gate_locked(clean: bool, timeout: int) -> tuple[int, list[str], P
     return rc, lines, log, seconds
 
 
-def _build_idf(clean: bool, timeout: int,
-               coredump: bool = False) -> tuple[int, list[str], Path, float]:
+def _idf_size(build: Path, log: Path, timeout: int) -> tuple[int, float, int]:
+    """Run IDF's size report with a parser-compatible ESP-Hosted section name."""
+    source = build / "microtech.map"
+    data = source.read_bytes()
+    # esp-idf-size 2.3.1 and 2.4.0 recognize only dotted names and COMMON.
+    # Match the standalone input section, leaving linker expressions and symbols intact.
+    section = b"\n eh_host_feat_descs\n"
+    if section not in data:
+        return _run(["cmake", "--build", str(build), "--target", "size"],
+                    log, timeout, append=True)
+
+    with tempfile.TemporaryDirectory(dir=build, prefix=".size-") as directory:
+        report = Path(directory) / source.name
+        report.write_bytes(data.replace(section, b"\n .eh_host_feat_descs\n"))
+        # The size tool discovers the ELF and LTO settings relative to the map.
+        for name in ("microtech.elf", "project_description.json", "config"):
+            (report.parent / name).symlink_to(build / name)
+        script = Path(os.environ["IDF_PATH"]) / "tools/cmake/run_size_tool.cmake"
+        cmd = ["cmake", "-D", f"IDF_SIZE_TOOL={sys.executable};-m;esp_idf_size",
+               "-D", f"MAP_FILE={report}", "-P", str(script)]
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write("\n# IDF size: normalized eh_host_feat_descs in a temporary map\n")
+        return _run(cmd, log, timeout, cwd=build, append=True)
+
+
+def _build_idf(clean: bool, timeout: int, coredump: bool = False,
+               idf_target: str | None = None,
+               size: bool = False) -> tuple[int, list[str], Path, float]:
     if not shutil.which("idf.py") or not os.environ.get("IDF_PATH"):
         raise UsageError("idf.py/IDF_PATH is unavailable; source the export script first")
     log = _new_log("build-idf")
     build = ROOT / "build"
+    base = ["idf.py", "-B", str(build)]
+    if clean:
+        rc, seconds, _ = _run([*base, "fullclean"], log, timeout)
+        if rc != 0:
+            return rc, _build_summary("idf", rc, seconds, log), log, seconds
     # A coredump build gets its own SDKCONFIG file.  Otherwise the overlay
     # values would be saved back into the developer's local sdkconfig and a
     # later plain build would silently keep coredump enabled.
     sdkconfig = build / "sdkconfig.coredump" if coredump else ROOT / "sdkconfig"
-    base = ["idf.py", "-B", str(build), "-D", f"SDKCONFIG={sdkconfig}"]
+    if idf_target:
+        suffix = ".coredump" if coredump else ""
+        sdkconfig = build / f"sdkconfig.{idf_target}{suffix}"
+        base.extend(["-D", f"IDF_TARGET={idf_target}", "-D", "MT_BOARD=",
+                     "-D", "MT_PRODUCT="])
+    base.extend(["-D", f"SDKCONFIG={sdkconfig}"])
     if coredump:
         base.extend([
             "-D",
@@ -845,11 +889,10 @@ def _build_idf(clean: bool, timeout: int,
         ])
     else:
         base.extend(["-D", "SDKCONFIG_DEFAULTS=sdkconfig.defaults"])
-    if clean:
-        rc, seconds, _ = _run([*base, "fullclean"], log, timeout)
-        if rc != 0:
-            return rc, _build_summary("idf", rc, seconds, log), log, seconds
     rc, seconds, _ = _run([*base, "build"], log, max(timeout, 1800))
+    if rc == 0 and size:
+        rc, size_seconds, _ = _idf_size(build, log, timeout)
+        seconds += size_seconds
     if rc == 0:
         actual_coredump = _device_coredump_enabled(build)
         if coredump and not actual_coredump:
@@ -857,7 +900,7 @@ def _build_idf(clean: bool, timeout: int,
                 "[FAIL] build idf coredump configuration missing",
                 "  the firmware built but CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH "
                 "is still disabled",
-                f"  config: {_rel(build / 'sdkconfig.coredump')}",
+                f"  config: {_rel(sdkconfig)}",
                 f"  log: {_rel(log)}",
             ], log, seconds
         entry = _build_context_entry(build, build / "microtech.bin", "idf")
@@ -873,11 +916,19 @@ def _build_idf(clean: bool, timeout: int,
                 encoding="utf-8",
             )
         lines = _build_summary("idf", rc, seconds, log)
+        if idf_target:
+            lines.append(f"  target: {idf_target} ({_rel(sdkconfig)})")
+        if size:
+            report = _read_body(log).splitlines()
+            for label in ("microtech.bin binary size", "Total image size"):
+                last = next((line for line in reversed(report) if label in line), None)
+                if last:
+                    lines.append(f"  {last.strip()}")
         inventory = entry.get("flash_inventory", {})
         if inventory.get("complete") is False:
             lines.extend(f"  [WARN] flash inventory: {issue}" for issue in inventory["issues"])
         if coredump:
-            lines.append(f"  coredump: enabled ({_rel(build / 'sdkconfig.coredump')})")
+            lines.append(f"  coredump: enabled ({_rel(sdkconfig)})")
         elif actual_coredump:
             lines.append(
                 "  [WARN] coredump is still enabled by the local sdkconfig; "
@@ -899,6 +950,9 @@ def _junit_results(path: Path) -> tuple[int, list[tuple[str, str]], int]:
             problem = case.find("error")
         if problem is not None:
             detail = (problem.text or problem.get("message") or "").strip()
+            output = case.findtext("system-out", "").strip()
+            if not problem.text and output:
+                detail = "\n".join([detail, *_tail(output, 10)])
             failed.append((name, detail))
         if case.find("skipped") is not None:
             skipped += 1
@@ -921,7 +975,7 @@ def _test_summary(alias: str, rc: int, seconds: float, build: Path,
         except ET.ParseError:
             total = 0
     if total == 0:
-        text = _load_last_test_log(build)
+        text = _read_body(xml.with_suffix(".log")) or _load_last_test_log(build)
         lines = [f"[FAIL] test {alias} no tests found (rc={rc}, {seconds:.1f}s)"]
         lines.extend(_tail(text, 20))
         return lines
@@ -2293,9 +2347,13 @@ def _cmd_build(args: argparse.Namespace) -> int:
     started = time.monotonic()
     if args.coredump and args.target != "idf":
         raise UsageError("--coredump is only valid with `build idf`")
+    if (args.idf_target or args.size) and args.target != "idf":
+        raise UsageError("--idf-target and --size are only valid with `build idf`")
     if args.target == "idf":
-        rc, lines, log, _ = _build_idf(args.clean, args.timeout,
-                                       coredump=args.coredump)
+        with _exclusive_lock(LOG_ROOT / ".idf-build.lock"):
+            rc, lines, log, _ = _build_idf(args.clean, args.timeout,
+                                           coredump=args.coredump,
+                                           idf_target=args.idf_target, size=args.size)
     elif args.target == "sim":
         rc, lines, log, _ = _build_sim_gate(args.clean, args.timeout)
     else:
@@ -2426,6 +2484,8 @@ def _cmd_ui(args: argparse.Namespace) -> int:
     ]
     if args.pages:
         cmd.extend(["--pages", args.pages])
+    if args.save_trees:
+        cmd.append("--save-trees")
     for state in args.state:
         cmd.extend(["--state", state])
     with _exclusive_lock(build / ".sim-ci-build.lock", shared=True):
@@ -2661,6 +2721,10 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--profile", default="none",
                        choices=("none", "address", "thread"))
     build.add_argument("--clean", action="store_true")
+    build.add_argument("--idf-target", choices=("esp32p4", "esp32s3"),
+                       help="build the target's default product with an isolated sdkconfig; use --clean when switching targets")
+    build.add_argument("--size", action="store_true",
+                       help="include the IDF firmware size report")
     build.add_argument("--coredump", action="store_true",
                        help="build idf with sdkconfig.coredump.defaults overlay")
     _add_common(build)
@@ -2705,6 +2769,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     ui = sub.add_parser("ui", help="run page review")
     ui.add_argument("--pages", default=None)
+    ui.add_argument("--save-trees", action="store_true",
+                    help="save each composed LVGL tree alongside its review screenshot")
     ui.add_argument("--state", action="append", default=[],
                     help="review only this state name (repeatable)")
     ui.add_argument("--no-build", action="store_true")

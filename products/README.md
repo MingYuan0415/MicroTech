@@ -14,7 +14,7 @@ keeps its own service fakes.
 | Product | Board | Purpose |
 | --- | --- | --- |
 | `s3_reference` | `waveshare_esp32_s3_touch_amoled_1_8` | Full S3 reference feature set, including the Level App |
-| `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 reference feature set without the IMU-only Level App |
+| `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 reference feature set with the Camera App and without the IMU-only Level App |
 | `minimal` | `waveshare_esp32_s3_touch_amoled_1_8` | Composition fixture: Home, Menu and Settings only |
 
 Each `product.cmake` declares `MT_PRODUCT_ID`, `MT_PRODUCT_BOARD`,

@@ -121,7 +121,8 @@ For CI regression and review snapshots, use
 `sh sim/ci/run_ci.sh [--scenario NAME]... [--log-dir DIR] [--no-build] [--jobs N] [--keep-going]`.
 The Regression section documents `--no-build`, `--jobs`, and `--keep-going`.
 `mt.py ui --pages ... --state NAME --no-build` targets a single state for
-debugging.
+debugging. Add `--save-trees` to save each state's composed LVGL tree as
+`*.tree.json` in the shots directory before the review scrolls the page.
 Development sessions allocate distinct ports and per-instance state; CI runs
 allocate per-invocation ports and private NVS/SD/data/screenshot directories.
 Runs hold a build-directory lock to prevent product switches during capture. Page
@@ -334,20 +335,18 @@ python3 sim/cmake/gen_res_meta.py \
 
 ## Kconfig Auto-Sync and Configuration Drift Prevention
 
-**sim's `sdkconfig.h` is neither committed nor maintained by hand**:
-`sim/cmake/gen_sdkconfig.py` generates `build/sim/gen_inc/sdkconfig.h` verbatim
-from `build/config/sdkconfig.h` (the authoritative expansion of the most recent
-`idf.py build`, including the local private weather domain/token) on every CMake
-configure and injects it with `-include`, matching the firmware macro for macro;
-`CMAKE_CONFIGURE_DEPENDS` lists `sdkconfig.h/.defaults/build autoconf`, so a
-change on either side regenerates it automatically on the next
-`dev.py`/`cmake --build`.
+On each CMake configure, `sim/cmake/gen_sdkconfig.py` copies firmware macros
+from `build/config/sdkconfig.h` into `build/sim/gen_inc/sdkconfig.h`. The
+simulator includes that mirror with `-include`. CMake tracks changes to the
+firmware header, cache, selected configuration and `sdkconfig.defaults`.
 
-Freshness gate: the CONFIG_ symbols actually referenced by the sources are
-compared by value between `sdkconfig` and the expansion (historical leftovers in
-`sdkconfig` do not participate, avoiding mtime/full-set comparison false
-positives); a mismatch reports the key names, not their values, and points to
-`idf.py build`. The generated header and simulator binary remain private.
+CMake reads `SDKCONFIG` from `build/CMakeCache.txt`, falling back to the
+repository's `sdkconfig` when the entry is absent. An explicit target build
+therefore checks its own `build/sdkconfig.<target>`. The generator compares
+source-referenced `CONFIG_*` and all `CONFIG_LV_*` values with the firmware
+header. A mismatch stops configuration, lists only key names and points to
+`idf.py build`. The generated header and simulator binary can contain private
+weather settings and stay local.
 
 ```sh
 python3 sim/ci/check_lv_conf.py   # lv_conf.h ↔ generated mirror ↔ defaults ↔ device autoconf
@@ -408,7 +407,16 @@ clock as manually trusted, while the default only changes deterministic test
 time), `sim.set_power {voltage?,pct?,charging,vbus}` (at least one of
 voltage/pct is required; a missing pct falls back to the voltage-derived
 display),
-`sim.set_wifi {state}` (connected/disconnected), `sim.set_imu {pitch,roll}`
+`sim.set_wifi {state}` (connected/disconnected),
+`sim.camera {mode?}` (sets the fake camera mode to `normal`, `missing`,
+`start_failed`, `interrupted`, or `starting` and returns `mode`, `active`,
+`borrowed`, `frames` (cumulative), `session_frames` (borrowed in the current
+session, reset on start/stop, unchanged by mode switches), `starts` (failed
+attempts counted, idempotent restarts not counted), `stops` (successful stops
+only); scenario `camera` steps also assert `active`/`borrowed`/`min_frames`/
+`min_session_frames`/`starts`/`stops`; run the P4 preview lifecycle scenario with
+`SIM_PRODUCT=p4_reference python3 tools/agent/mt.py sim --scenario camera_preview`),
+`sim.set_imu {pitch,roll}`
 (degrees), `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 (loads the sim_http script table, emits `Retry-After` when the bounded seconds
 value is nonzero, then requests a refresh unless `refresh` is false; the CLI
@@ -516,6 +524,9 @@ returns the topmost touch target plus its path. `sim.query_geometry` returns
 `{found, layer, path, geometry}`; `geometry` contains absolute `coords`,
 `content`, `click_area`, `scroll`, `ext_click_pad`, and `overflow_visible`. It
 accepts either a point or a `layer`/`path`.
+In a scenario, `assert_result` accepts an `expect_fields` map with dotted
+paths such as `geometry.click_area.w`. Each value can be an exact match or
+a numeric range with `min` or `max`.
 
 Lock discipline: tree/screenshot/hash hold `esp_lv_adapter_lock` read-only/copy;
 step/navigate take no lock; touch/key only write atomic state. `pause` completes

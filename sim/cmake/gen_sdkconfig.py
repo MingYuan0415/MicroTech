@@ -82,9 +82,9 @@ def collect_usage(root):
     return usage
 
 
-def check_fresh(root, defines):
+def check_fresh(root, defines, sdkconfig=None):
     stale = []
-    sdkconfig = os.path.join(root, 'sdkconfig')
+    sdkconfig = sdkconfig or os.path.join(root, 'sdkconfig')
     if not os.path.exists(sdkconfig):
         return stale
     dot = load_dotconfig(sdkconfig)
@@ -102,7 +102,7 @@ def check_fresh(root, defines):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         print(__doc__)
         return 2
     root, source, output = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -124,7 +124,7 @@ def main():
                     lines.append('#define %s %s'
                                  % (match.group(1), match.group(2).strip()))
 
-    stale = check_fresh(root, defines)
+    stale = check_fresh(root, defines, sys.argv[4] if len(sys.argv) == 5 else None)
     if stale:
         print('ERROR: in-scope CONFIG_ symbols differ between `sdkconfig`'
               ' and %s (%d item(s)); run `idf.py build` before building the'

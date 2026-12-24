@@ -387,11 +387,40 @@ class DeviceFailureRegressionTest(unittest.TestCase):
         self.assertEqual(meta["app_elf"], str(alt / "app.elf"))
 
 
-class BuildCoredumpTest(unittest.TestCase):
-    def _run_build(self, coredump):
+class BuildIdfTest(unittest.TestCase):
+    def test_size_normalizes_only_the_hosted_input_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            source = build / "microtech.map"
+            original = (b" *(eh_host_feat_descs)\n eh_host_feat_descs\n"
+                        b"                0x1000 0x10 libwifi.a(wifi.o)\n"
+                        b"                0x1010 _eh_host_feat_descs_end = ABSOLUTE (.)\n")
+            source.write_bytes(original)
+            (build / "config").mkdir()
+            (build / "microtech.elf").touch()
+            (build / "project_description.json").touch()
+
+            def size(cmd, log, timeout, **kwargs):
+                report = Path(next(arg.removeprefix("MAP_FILE=") for arg in cmd
+                                   if arg.startswith("MAP_FILE=")))
+                self.assertEqual(report.read_bytes(), original.replace(
+                    b"\n eh_host_feat_descs\n", b"\n .eh_host_feat_descs\n"))
+                self.assertEqual(source.read_bytes(), original)
+                for name in ("config", "microtech.elf", "project_description.json"):
+                    self.assertTrue((report.parent / name).samefile(build / name))
+                return 1, 0.5, 0
+
+            with mock.patch.dict(mt.os.environ, {"IDF_PATH": tmp}), \
+                    mock.patch.object(mt, "_run", side_effect=size):
+                self.assertEqual(mt._idf_size(build, build / "size.log", 30)[0], 1)
+            self.assertEqual(source.read_bytes(), original)
+            self.assertFalse(list(build.glob(".size-*")))
+
+    def _run_build(self, coredump, clean=False, **options):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "build").mkdir()
+            (root / "build/microtech.map").write_bytes(b" .rodata\n")
             log = root / "build.log"
             log.write_text("", encoding="utf-8")
             with mock.patch.object(mt, "ROOT", root), \
@@ -408,8 +437,13 @@ class BuildCoredumpTest(unittest.TestCase):
                                       return_value={"schema": 1}), \
                     mock.patch.object(mt, "_device_coredump_enabled",
                                       return_value=coredump):
-                result = mt._build_idf(False, 10, coredump=coredump)
-        argv = run.call_args.args[0]
+                result = mt._build_idf(clean, 10, coredump=coredump, **options)
+                self.assertEqual(run.call_count, 1 + clean + bool(options.get("size")))
+                if clean:
+                    self.assertEqual(run.call_args_list[0].args[0][-1], "fullclean")
+                if options.get("size"):
+                    self.assertEqual(run.call_args.args[0][-2:], ["--target", "size"])
+        argv = run.call_args_list[int(clean)].args[0]
         return result[0], argv, root
 
     def test_coredump_build_uses_isolated_sdkconfig(self):
@@ -425,6 +459,16 @@ class BuildCoredumpTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("SDKCONFIG=" + str(root / "sdkconfig"), argv)
         self.assertNotIn("sdkconfig.coredump", " ".join(argv))
+
+    def test_explicit_target_uses_defaults_and_isolated_config(self):
+        for target in ("esp32s3", "esp32p4"):
+            rc, argv, root = self._run_build(False, idf_target=target, clean=True, size=True)
+            self.assertEqual(rc, 0)
+            self.assertIn(f"IDF_TARGET={target}", argv)
+            config = root / "build" / f"sdkconfig.{target}"
+            self.assertIn(f"SDKCONFIG={config}", argv)
+            self.assertIn("MT_PRODUCT=", argv)
+            self.assertEqual(argv[-1], "build")
 
 
 class DeviceLogsRegressionTest(unittest.TestCase):

@@ -97,6 +97,11 @@ class SimBuildGateTest(unittest.TestCase):
             with mock.patch.dict(os.environ, env), mock.patch.object(mt, 'ROOT', root), \
                     mock.patch.object(mt, 'LOG_ROOT', root / 'logs'), mock.patch.object(mt, 'STATS_PATH', root / 'stats'):
                 for flags in ([], ['--no-build']):
+                    if flags:
+                        fixture = root / 'sim/ci/scenarios/fixture.json'
+                        product_dir = fixture.parent / 's3_reference'
+                        product_dir.mkdir()
+                        fixture.rename(product_dir / fixture.name)
                     args = mt.build_parser().parse_args(['sim', '--scenario', 'fixture', *flags])
                     self.assertEqual(mt._cmd_sim(args), 0)
                     calls = (root / 'cmake.calls').read_text().splitlines()

@@ -97,7 +97,9 @@ CI 回归与审查快照使用 `sh sim/ci/run_ci.sh [--scenario NAME]... [--log-
 独立端口及 NVS/SD/数据/截图目录。`--no-build`、`--jobs` 与 `--keep-going`
 的语义见「回归」一节。页面审查默认分配独立端口和运行目录；
 仅在使用 `--no-launch` 有意连接现有会话，或需要固定端点时才显式传入 `--port`；可用
-`mt.py ui --pages ... --state NAME --no-build` 只针对单个状态调试。联网会话使用宿主机真实 HTTP/HTTPS；
+`mt.py ui --pages ... --state NAME --no-build` 只针对单个状态调试。加上 `--save-trees`
+可将每个状态滚动前的首屏 LVGL 合成树保存到截图目录的 `*.tree.json`。
+联网会话使用宿主机真实 HTTP/HTTPS；
 离线无头会话使用 CI 时钟，不会发起天气请求。运行期间持有构建目录锁，防止采集过程中切换产品。
 
 开发入口同时记录会话启动时的 `DISPLAY`、`WAYLAND_DISPLAY`、`XDG_RUNTIME_DIR` 和
@@ -256,16 +258,16 @@ python3 sim/cmake/gen_res_meta.py \
 
 ## Kconfig 自动同步与配置防漂移
 
-**sim 的 `sdkconfig.h` 不入库、不手维护**：`sim/cmake/gen_sdkconfig.py` 在每次
-CMake configure 时从 `build/config/sdkconfig.h`（最近一次 `idf.py build` 的权威
-展开，含本地私有天气域名/token）verbatim 生成 `build/sim/gen_inc/sdkconfig.h`
-并 `-include` 注入，与固件逐宏一致；`CMAKE_CONFIGURE_DEPENDS` 挂了
-`sdkconfig.h/.defaults/build autoconf`，任何一侧变化都会在下次
-`dev.py`/`cmake --build` 自动重生成。
+每次配置 CMake 时，`sim/cmake/gen_sdkconfig.py` 都会把固件头文件
+`build/config/sdkconfig.h` 中的宏复制到 `build/sim/gen_inc/sdkconfig.h`。
+模拟器通过 `-include` 引入这份镜像。CMake 跟踪固件头文件、缓存、所选配置文件和
+`sdkconfig.defaults` 的变化。
 
-新鲜度门禁：源码实际引用的 CONFIG_ 符号按值比对 `sdkconfig` ↔ 展开（sdkconfig
-里的历史残留项不参与，避免 mtime/全集比对误报）；不一致时 configure 直接失败并
-只列出键名，不显示新旧值，并提示 `idf.py build`。生成的配置头和模拟器二进制仍是私有产物。
+CMake 从 `build/CMakeCache.txt` 读取 `SDKCONFIG`，缺少该项时使用仓库根目录的
+`sdkconfig`。显式指定目标构建时，校验使用对应的 `build/sdkconfig.<target>`。
+生成脚本对照固件头文件，逐项检查源码引用的 `CONFIG_*` 和全部 `CONFIG_LV_*`
+的值。发现差异时配置停止，只列出键名并提示运行 `idf.py build`。
+生成的头文件和模拟器二进制可能包含私有天气配置，仅保留在本地。
 
 ```sh
 python3 sim/ci/check_lv_conf.py   # lv_conf.h ↔ 生成 mirror ↔ defaults ↔ 设备 autoconf
@@ -309,7 +311,14 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤
 门控阻塞 RPC；仅当快照有效且无 transition/recovery 时 `page_stack_stable` 为真）、
 `sim.set_time {epoch,trust_time?}`（总返回 `time_quality`；`trust_time:true` 还会把 app 时钟标记为手动可信，缺省只改确定性测试时间）、`sim.set_power {voltage?,pct?,charging,vbus}`（voltage/pct 至少给一个；缺 pct 走电压回退显示）、
-`sim.set_wifi {state}`（connected/disconnected）、`sim.set_imu {pitch,roll}`（度）、
+`sim.set_wifi {state}`（connected/disconnected）、`sim.camera {mode?}`（把 camera fake
+切到 `normal`/`missing`/`start_failed`/`interrupted`/`starting` 并返回 `mode`、`active`、
+`borrowed`、累计 `frames`、本次会话借出帧数 `session_frames`（start/stop 清零，切模式不清零）、
+`starts`（失败的 start 尝试也计入，同一活跃 session 幂等 start 不计）、`stops`（仅成功停止计入）；
+场景的 `camera` 步骤还可断言 `active`/`borrowed`/`min_session_frames`/`starts`/`stops`/
+`min_frames`；P4 预览生命周期场景用
+`SIM_PRODUCT=p4_reference python3 tools/agent/mt.py sim --scenario camera_preview` 运行）、
+`sim.set_imu {pitch,roll}`（度）、
 `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 （灌 sim_http 脚本表；`retry_after_seconds` 非零时按上限内的值发出 `Retry-After`；
 `refresh` 默认为 true，设为 false 可只替换夹具而不请求刷新；CLI 对应
@@ -393,6 +402,8 @@ dropdown/roller 提供 `selected`。场景的 `tree_assert.contains` 和
 `sim.query_geometry` 返回 `{found, layer, path, geometry}`；`geometry` 包含绝对
 `coords`、`content`、`click_area`、`scroll`、`ext_click_pad` 和
 `overflow_visible`。参数可以是点，也可以是 `layer`/`path`。
+场景中的 `assert_result` 可通过 `expect_fields` 指定 `geometry.click_area.w`
+等点分路径。每个字段可以匹配精确值，或用 `min`、`max` 指定数值范围。
 
 锁纪律：tree/screenshot/hash 持 `esp_lv_adapter_lock` 只读/拷贝；step/navigate 不持锁；
 touch/key 只写原子态。`pause` 返回前完成 worker/flush 栅栏；暂停期间 `wait_idle`

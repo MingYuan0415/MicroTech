@@ -10,7 +10,7 @@ set(MT_PRODUCT_DESIGN_TARGET "panel_320x480_touch_30hz")
 set(MT_PRODUCT_SERVICE_CAPABILITIES radio)
 set(MT_PRODUCT_RADIO_ENABLED ON)
 set(MT_PRODUCT_RADIO_OPTIONAL ON)
-set(MT_PRODUCT_FIRMWARE_REQUIRES esp_hosted)
+set(MT_PRODUCT_FIRMWARE_REQUIRES esp_hosted camera_service)
 set(MT_PRODUCT_APPS
     common
     home
@@ -27,5 +27,6 @@ set(MT_PRODUCT_APPS
     music
     notes
     diagnostics
+    camera
 )
 set(MT_PRODUCT_REQUIRED_APPS home menu settings)

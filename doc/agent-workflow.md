@@ -55,7 +55,22 @@ defines when the firmware build gate applies. `build idf --coredump` optionally
 applies `sdkconfig.coredump.defaults` for crash capture; it is not part of the
 committed baseline and keeps its
 generated configuration in `build/sdkconfig.coredump` so a later plain build is
-unaffected. `test` builds
+unaffected.
+
+Use `python3 tools/agent/mt.py build idf --idf-target esp32p4 --clean --size`
+to build the default product from the target defaults and include a size
+summary. The explicit targets `esp32p4` and `esp32s3` use
+`build/sdkconfig.<target>` (with a further `.coredump` suffix for the overlay)
+and preserve the repository-local `sdkconfig`. Use `--clean` when switching
+targets or regenerating defaults. It clears the entire shared `build/`
+directory, including simulator and host builds. The full size report is in
+the build log. For maps containing ESP-Hosted's `eh_host_feat_descs` input
+section, `--size` prefixes its name with a dot in a temporary copy so
+`esp-idf-size` accounts for the descriptors. The report uses the original
+ELF and configuration. Direct `idf.py size` reads the original map and can
+still warn about the address of the next input section.
+
+`test` builds
 first, then runs CTest. `test --no-build` reuses the existing suite build and
 runs CTest only; it requires a prior `build` or `test` for the same suite and
 profile. The suite lock covers cleanup, configure, build, reuse checks, and CTest
@@ -85,12 +100,16 @@ side-effect step; with `--jobs`, a hard failure prevents queued
 scenarios from starting while already-running scenarios finish. These are
 development-loop options: `sim` and `ui` each build only their selected product.
 `ui --state` restricts a page review to named states for targeted debugging.
+`ui --save-trees` writes a `*.tree.json` file for each reviewed state in the
+shots directory. It records the composed first viewport before any stitching.
+Use the adjacent `build-context.json` to resolve the profile for style audits.
 
 ## Suites
 
 Host suites are discovered from their `CMakeLists.txt`:
 
-- `main`, `bsp`, `apps`, `app-core`, `integration`, `connectivity`;
+- `main`, `bsp`, `apps`, `app-core`, `integration` (S3), `integration-p4`
+  (P4 reference product), `connectivity`;
 - one alias per `layers/middleware/components/*/tests/host`, using the component
   directory name with `_` replaced by `-` (for example `weather-service`).
 

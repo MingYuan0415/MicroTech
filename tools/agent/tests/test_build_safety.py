@@ -40,6 +40,21 @@ class BuildSafetyTest(unittest.TestCase):
             for value in private:
                 self.assertNotIn(value, raw.stdout + raw.stderr + log.read_text())
 
+            # Explicit target builds keep their own configuration under build/.
+            selected = root / "build/sdkconfig.esp32p4"
+            selected.parent.mkdir()
+            selected.write_text("".join(
+                f'{key}="{value}"\n' for key, value in zip(keys, private[2:])))
+            cmd.append(str(selected))
+            matched = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(matched.returncode, 0, matched.stderr)
+            selected.write_text((root / "sdkconfig").read_text())
+            drift = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(drift.returncode, 1)
+            self.assertIn("2 item(s)", drift.stderr)
+            for value in private:
+                self.assertNotIn(value, drift.stdout + drift.stderr)
+
     def test_clean_waits_until_ctest_releases_the_tested_build(self):
         workers = multiprocessing.get_context("fork")
         in_ctest, blocked, finish = (workers.Event() for _ in range(3))

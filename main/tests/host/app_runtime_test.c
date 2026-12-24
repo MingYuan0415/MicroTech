@@ -8,6 +8,9 @@
 #include "chore_service.h"
 #include "connectivity_manager.h"
 #include "audio_service.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "camera_service.h"
+#endif
 #include "ble_nimble_port.h"
 #include "ble_nimble_port_revoke_journal.h"
 #include "device_link_service.h"
@@ -64,6 +67,8 @@ typedef enum
     TEST_EVENT_REGISTER_WAKE_REQUESTER,
     TEST_EVENT_PM_PREPARE_POWER,
     TEST_EVENT_POWER_INIT,
+    TEST_EVENT_CAMERA_INIT,
+    TEST_EVENT_CAMERA_DEINIT,
     TEST_EVENT_POWER_SUBSCRIBE,
     TEST_EVENT_IMU_REGISTER,
     TEST_EVENT_IMU_INIT,
@@ -134,6 +139,9 @@ typedef struct test_runtime
     bool sd_mounted;
     uint32_t imu_sample_rate_hz;
     esp_err_t sd_mount_result;
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    bool camera_ops_missing;
+#endif
     sd_storage_service_mount_ops_t sd_mount_ops;
     imu_service_imu_ops_t imu_ops;
     connectivity_manager_state_t connectivity_state;
@@ -718,6 +726,62 @@ const bsp_sd_ops_t *bsp_hal_get_sd(void)
 {
     return &s_sd_ops;
 }
+
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+static bool _test_camera_available(void)
+{
+    return true;
+}
+
+static esp_err_t _test_camera_start(void)
+{
+    return ESP_OK;
+}
+
+static esp_err_t _test_camera_stop(void)
+{
+    return ESP_OK;
+}
+
+static esp_err_t _test_camera_acquire_frame(bsp_camera_frame_t *frame,
+        uint32_t timeout_ms)
+{
+    (void)frame;
+    (void)timeout_ms;
+    return ESP_OK;
+}
+
+static esp_err_t _test_camera_release_frame(bsp_camera_frame_t *frame)
+{
+    (void)frame;
+    return ESP_OK;
+}
+
+static const bsp_camera_ops_t s_camera_ops =
+{
+    .is_available = _test_camera_available,
+    .start = _test_camera_start,
+    .stop = _test_camera_stop,
+    .acquire_frame = _test_camera_acquire_frame,
+    .release_frame = _test_camera_release_frame,
+};
+
+const bsp_camera_ops_t *bsp_hal_get_camera(void)
+{
+    return s_test.camera_ops_missing ? NULL : &s_camera_ops;
+}
+
+esp_err_t camera_service_init(const struct bsp_camera_ops *ops)
+{
+    assert(ops == &s_camera_ops);
+    return _test_result(TEST_EVENT_CAMERA_INIT);
+}
+
+esp_err_t camera_service_deinit(void)
+{
+    return _test_result(TEST_EVENT_CAMERA_DEINIT);
+}
+#endif
 
 const bsp_display_port_t *bsp_display_get_port(void)
 {
@@ -2092,11 +2156,74 @@ static void _test_hosted_radio_failures(void)
     assert(_test_event_seen(TEST_EVENT_BLE_DEINIT));
 }
 
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+static void _test_camera_lifecycle(void)
+{
+    _test_reset();
+    s_test.capabilities |= BSP_CAPABILITY_CAMERA;
+    assert(app_runtime_start() == ESP_OK);
+    assert(app_runtime_is_running());
+    assert(_test_event_seen(TEST_EVENT_CAMERA_INIT));
+    assert(_test_event_index(TEST_EVENT_POWER_INIT) <
+           _test_event_index(TEST_EVENT_CAMERA_INIT));
+    _test_clear_events();
+    assert(app_runtime_stop() == ESP_OK);
+    assert(_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+    assert(_test_event_index(TEST_EVENT_CAMERA_DEINIT) <
+           _test_event_index(TEST_EVENT_BSP_DEINIT));
+
+    _test_reset();
+    s_test.capabilities |= BSP_CAPABILITY_CAMERA;
+    s_test.camera_ops_missing = true;
+    assert(app_runtime_start() == ESP_OK);
+    assert(!_test_event_seen(TEST_EVENT_CAMERA_INIT));
+    assert(app_runtime_stop() == ESP_OK);
+    assert(!_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+
+    _test_reset();
+    s_test.camera_ops_missing = true;
+    assert(app_runtime_start() == ESP_OK);
+    assert(!_test_event_seen(TEST_EVENT_CAMERA_INIT));
+    assert(app_runtime_stop() == ESP_OK);
+
+    _test_reset();
+    s_test.capabilities |= BSP_CAPABILITY_CAMERA;
+    s_test.failure_event = TEST_EVENT_CAMERA_INIT;
+    assert(app_runtime_start() == ESP_OK);
+    assert(app_runtime_is_running());
+    _test_clear_events();
+    s_test.failure_event = TEST_EVENT_NONE;
+    assert(app_runtime_stop() == ESP_OK);
+    assert(!_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+
+    _test_reset();
+    s_test.capabilities |= BSP_CAPABILITY_CAMERA;
+    assert(app_runtime_start() == ESP_OK);
+    _test_clear_events();
+    s_test.failure_event = TEST_EVENT_CAMERA_DEINIT;
+    assert(app_runtime_stop() == ESP_FAIL);
+    assert(!app_runtime_is_running());
+    assert(_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+    assert(!_test_event_seen(TEST_EVENT_BSP_DEINIT));
+
+    _test_clear_events();
+    s_test.failure_event = TEST_EVENT_NONE;
+    assert(app_runtime_stop() == ESP_OK);
+    assert(_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+    assert(_test_event_seen(TEST_EVENT_BSP_DEINIT));
+    assert(_test_event_index(TEST_EVENT_CAMERA_DEINIT) <
+           _test_event_index(TEST_EVENT_BSP_DEINIT));
+}
+#endif
+
 int main(void)
 {
     if (MT_PRODUCT_HOSTED_RADIO)
     {
         _test_hosted_radio_failures();
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+        _test_camera_lifecycle();
+#endif
         return 0;
     }
     _test_successful_lifecycle();

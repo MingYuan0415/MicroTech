@@ -81,6 +81,14 @@ add_executable(test_cross_layer
     "${MIDDLEWARE}/timer_service/src/timer_service.c"
 )
 
+if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    target_sources(test_cross_layer PRIVATE
+        "${PROJECT_ROOT}/sim/ports/fakes/sim_fakes_camera.c")
+    target_include_directories(test_cross_layer PRIVATE
+        "${MIDDLEWARE}/camera_service/include"
+        "${PROJECT_ROOT}/sim/ports/fakes")
+endif()
+
 target_compile_definitions(test_cross_layer PRIVATE
     MT_PRODUCT_ID="${MT_PRODUCT_ID}"
 )

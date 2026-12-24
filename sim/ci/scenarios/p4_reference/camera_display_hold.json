@@ -1,0 +1,26 @@
+{
+  "name": "camera-display-hold",
+  "timeout_seconds": 100,
+  "steps": [
+    {"cmd": "set_time", "epoch": 1785888100},
+    {"cmd": "step", "times": 30},
+    {"cmd": "pm", "off_ms": 15000, "standby_ms": -1},
+    {"cmd": "navigate", "app": "camera", "page": "preview"},
+    {"cmd": "step", "times": 30},
+    {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
+    {"cmd": "sleep_ms", "ms": 18000},
+    {"cmd": "step", "times": 10},
+    {"cmd": "assert_result", "method": "sim.pm", "params": {"get": true}, "expect": {"pm_state": 0, "off_ms": 15000}},
+    {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
+    {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}},
+    {"cmd": "tap_image", "semantic": "0x5792"},
+    {"cmd": "step", "times": 25},
+    {"cmd": "camera", "active": false, "borrowed": false},
+    {"cmd": "sleep_ms", "ms": 18000},
+    {"cmd": "step", "times": 20},
+    {"cmd": "assert_result", "method": "sim.pm", "params": {"get": true}, "expect": {"pm_state": 2, "off_ms": 15000}},
+    {"cmd": "key", "button": "power", "action": "click"},
+    {"cmd": "step", "times": 20},
+    {"cmd": "assert_result", "method": "sim.pm", "params": {"get": true}, "expect": {"pm_state": 0, "off_ms": 15000}}
+  ]
+}

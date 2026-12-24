@@ -101,6 +101,9 @@ static const char *const s_expected_app_ids[] =
 #if defined(MT_PRODUCT_HAS_DIAGNOSTICS_APP)
     APP_MANAGER_ID_DIAGNOSTICS,
 #endif
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    APP_MANAGER_ID_CAMERA,
+#endif
 };
 
 #define BUILTIN_APP_COUNT \
@@ -7498,6 +7501,30 @@ static void _test_app_wifi_credentials_page(void)
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
 }
 
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+static void _test_camera_display_hold(void)
+{
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_CAMERA, NULL) ==
+           ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_CAMERA));
+    assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
+
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
+
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_CAMERA, NULL) ==
+           ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(host_pm_display_hold_ms() == 0U);
+}
+#endif
+
 int main(void)
 {
     _initialize_stack();
@@ -7535,6 +7562,9 @@ int main(void)
     _test_fifo_navigation_finishes_snapshot_transition();
     _test_home_screen_lifecycle();
     _test_pull_refresh_hold();
+#endif
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    _test_camera_display_hold();
 #endif
     _test_control_center_page_gestures();
     _test_bluetooth_service_unavailable();

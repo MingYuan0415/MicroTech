@@ -36,6 +36,9 @@
 #include "esp_timer.h"
 #include "weather_service.h"
 #include "music_service.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "camera_service.h"
+#endif
 
 #ifdef ESP_PLATFORM
     #include "esp_system.h"
@@ -75,6 +78,9 @@ typedef struct app_runtime_ownership
     bool ui_dispatch_registered;
     bool wake_requester_registered;
     bool power_attempted;
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    bool camera_attempted;
+#endif
     bool imu_attempted;
     bool audio_attempted;
     bool timer_attempted;
@@ -448,7 +454,11 @@ static bool _app_runtime_has_owned_resources(void)
                                   s_ownership.app_manager_attempted ||
                                   s_ownership.ui_dispatch_registered ||
                                   s_ownership.wake_requester_registered ||
-                                  s_ownership.power_attempted || s_ownership.imu_attempted ||
+                                  s_ownership.power_attempted ||
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+                                  s_ownership.camera_attempted ||
+#endif
+                                  s_ownership.imu_attempted ||
                                   s_ownership.audio_attempted || s_ownership.sd_attempted ||
                                   s_ownership.timer_attempted || s_ownership.recorder_attempted ||
                                   s_ownership.file_attempted ||
@@ -520,6 +530,17 @@ static esp_err_t _app_runtime_unregister_ui_dispatch(void)
 static esp_err_t _app_runtime_stop_active_services(void)
 {
     esp_err_t result = ESP_OK;
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    if (s_ownership.camera_attempted)
+    {
+        result = camera_service_deinit();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.camera_attempted = false;
+    }
+#endif
     if (s_ownership.system_pm_cancelable)
     {
         result = system_pm_cancel_standby();
@@ -1261,6 +1282,25 @@ static esp_err_t _app_runtime_start_app_services(
     {
         return result;
     }
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    if ((context->capabilities & BSP_CAPABILITY_CAMERA) != 0)
+    {
+        const bsp_camera_ops_t *camera = bsp_hal_get_camera();
+        if (camera != NULL)
+        {
+            const esp_err_t camera_result = camera_service_init(camera);
+            if (camera_result != ESP_OK)
+            {
+                LOG_W("camera service unavailable: %s",
+                      esp_err_to_name(camera_result));
+            }
+            else
+            {
+                s_ownership.camera_attempted = true;
+            }
+        }
+    }
+#endif
     if ((context->capabilities & BSP_CAPABILITY_IMU) != 0)
     {
         s_runtime_imu = bsp_hal_get_imu();

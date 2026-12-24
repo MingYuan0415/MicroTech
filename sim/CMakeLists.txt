@@ -195,14 +195,23 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 set(SIM_SDKCONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sdkconfig.h")
 target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
+# Compare the mirror with the SDKCONFIG used by this firmware build.
+if(EXISTS "${MT_ROOT}/build/CMakeCache.txt")
+    load_cache("${MT_ROOT}/build" READ_WITH_PREFIX _device_ SDKCONFIG)
+endif()
+if(NOT _device_SDKCONFIG)
+    set(_device_SDKCONFIG "${MT_ROOT}/sdkconfig")
+endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SIM_SDKCONFIG_AUTOCONF}"
-    "${MT_ROOT}/sdkconfig"
+    "${MT_ROOT}/build/CMakeCache.txt"
+    "${_device_SDKCONFIG}"
     "${MT_ROOT}/sdkconfig.defaults")
 execute_process(
     COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/cmake/gen_sdkconfig.py"
         "${MT_ROOT}" "${SIM_SDKCONFIG_AUTOCONF}" "${SIM_SDKCONFIG_GENERATED}"
+        "${_device_SDKCONFIG}"
     RESULT_VARIABLE SIM_SDKCONFIG_RESULT)
 if(NOT SIM_SDKCONFIG_RESULT EQUAL 0)
     message(FATAL_ERROR
@@ -354,6 +363,10 @@ set(SIM_PORT_SOURCES
     "agent/sim_agent_tree.c"
     "agent/sim_agent_query.c")
 
+if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    list(APPEND SIM_APP_SOURCES "ports/fakes/sim_fakes_camera.c")
+endif()
+
 if(SIM_MUSIC_BACKEND STREQUAL "real")
     list(APPEND SIM_PORT_SOURCES
         "ports/sim_music_stream.c"
@@ -435,6 +448,10 @@ target_compile_definitions(microtech_sim PRIVATE
     LV_KCONFIG_IGNORE)
 if(SIM_MUSIC_BACKEND STREQUAL "real")
     target_compile_definitions(microtech_sim PRIVATE SIM_MUSIC_REAL=1)
+endif()
+if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    target_include_directories(microtech_sim PRIVATE
+        "${MIDDLEWARE}/camera_service/include")
 endif()
 target_compile_options(microtech_sim PRIVATE
     -Wall -Wextra -Werror -Wpedantic -Wno-variadic-macros -UNDEBUG

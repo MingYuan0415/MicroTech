@@ -113,6 +113,19 @@ class SimBuildGateTest(unittest.TestCase):
 
 
 class TestResultTest(unittest.TestCase):
+    def test_ctest_abort_reports_the_failing_assertion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            xml = build / "result.xml"
+            assertion = "demo: sample.c:8: check: Assertion `ready' failed."
+            xml.write_text(
+                '<testsuite><testcase name="demo"><failure message="Subprocess aborted"/>'
+                f'<system-out>{assertion}</system-out></testcase></testsuite>',
+                encoding="utf-8",
+            )
+            lines = mt._test_summary("demo", 8, 0.1, build, xml)
+            self.assertEqual(mt._failure_subject(lines), assertion)
+
     def test_junit_counts_and_failure_detail(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
@@ -131,6 +144,7 @@ class TestResultTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
             xml = build / "empty.xml"
+            xml.with_suffix(".log").write_text("CTest invocation error", encoding="utf-8")
             xml.write_text(
                 "<testsuites><testsuite name='x' tests='0'/></testsuites>",
                 encoding="utf-8",
@@ -138,6 +152,7 @@ class TestResultTest(unittest.TestCase):
             lines = mt._test_summary("demo", 8, 0.1, build, xml)
             self.assertTrue(lines[0].startswith("[FAIL] test demo"))
             self.assertIn("no tests found", lines[0])
+            self.assertIn("CTest invocation error", lines)
 
     def test_success_summary(self):
         with tempfile.TemporaryDirectory() as tmp:

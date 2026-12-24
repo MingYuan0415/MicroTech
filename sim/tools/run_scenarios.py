@@ -999,6 +999,25 @@ class Runner:
         elif cmd == 'set_imu':
             self.call('sim.set_imu', {'pitch': step['pitch'],
                                       'roll': step['roll']})
+        elif cmd == 'camera':
+            params = {k: step[k] for k in ('mode',) if k in step}
+            res = self.call('sim.camera', params)
+            if 'active' in step:
+                assert res.get('active') is step['active'], \
+                    'camera active mismatch: %r' % (res,)
+            if 'borrowed' in step:
+                assert res.get('borrowed') is step['borrowed'], \
+                    'camera borrowed mismatch: %r' % (res,)
+            if 'min_frames' in step:
+                assert res.get('frames', 0) >= step['min_frames'], \
+                    'camera frames mismatch: %r' % (res,)
+            if 'min_session_frames' in step:
+                assert res.get('session_frames', 0) >= step['min_session_frames'], \
+                    'camera session_frames mismatch: %r' % (res,)
+            for key in ('starts', 'stops'):
+                if key in step:
+                    assert res.get(key) == step[key], \
+                        'camera %s mismatch: %r' % (key, res)
         elif cmd == 'set_wifi':
             self.call('sim.set_wifi', {'state': step['state']})
         elif cmd == 'set_bluetooth':
@@ -1200,6 +1219,10 @@ class Runner:
             self.call(step['method'], step.get('params'))
         elif cmd == 'assert_result':
             res = self.call(step['method'], step.get('params'))
+            fields = step.get('expect_fields')
+            if fields is not None:
+                assert _flat_matches(res, fields), \
+                    '%s result does not match %r: %r' % (step['method'], fields, res)
             for key in (step.get('expect_present') or []):
                 assert key in res, 'result missing key %r: %r' % (key, res)
             for key, want in (step.get('expect') or {}).items():

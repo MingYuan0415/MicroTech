@@ -16,7 +16,7 @@ is LVGL's on-clip test and reads false for content inside a scroll container.
 Spec schema (JSON):
   {
     "pages": [
-      {"app": "settings", "page": "wifi",
+      {"app": "settings", "page": "wifi", "root_page": "root",
        "states": [
          {"name": "idle_no_profile",
           "seed": [ {"cmd": "set_power", ...}, ... ],   # run_scenarios cmds
@@ -326,7 +326,7 @@ def _scroll_owner(tree, vw, vh, allow_embedded=False):
     return best[2], best[3], best[4]
 
 
-def _capture_full_page(runner, name, vw, vh, wait_idle=True):
+def _capture_full_page(runner, name, vw, vh, wait_idle=True, tree=None):
     """Screenshot the whole scrollable page, stitching past-the-fold rows.
 
     Each stripe is pasted at `offset + box.y`, so the content band always lands
@@ -341,7 +341,8 @@ def _capture_full_page(runner, name, vw, vh, wait_idle=True):
                            {'name': shot_name,
                             'wait_idle': wait_idle})['path']
 
-    tree = _review_tree(runner)
+    if tree is None:
+        tree = _review_tree(runner)
     modal_scope = _modal_scope(tree, vw, vh)
     modal = modal_scope is not None
     owner = _scroll_owner(modal_scope if modal else tree, vw, vh,
@@ -820,6 +821,8 @@ def main():
     ap.add_argument('--spec', default='sim/ci/review/spec.json')
     ap.add_argument('--build', default='build/sim')
     ap.add_argument('--shots', default=None)
+    ap.add_argument('--save-trees', action='store_true',
+                    help='save the composed first-viewport tree for each state')
     ap.add_argument('--build-context', default=None,
                     help='explicit build manifest for the reviewed artifact')
     ap.add_argument('--port', type=int, default=0,
@@ -1147,6 +1150,7 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
             try:
                 want = state.get('expect_visible', [])
                 page_id = page.get('page', 'root')
+                root_page = page.get('root_page', 'root')
                 tree = None
                 for seed in state.get('pre_seed', []):
                     runner._step(seed)
@@ -1154,8 +1158,8 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
                     # Intra-app page navigation can be dropped after a long
                     # session; hop through the app root first, then the page.
                     runner.call('sim.navigate',
-                                {'app': page['app'], 'page': 'root'})
-                    if page_id != 'root':
+                                {'app': page['app'], 'page': root_page})
+                    if page_id != root_page:
                         if state.get('settle_navigation'):
                             runner.call('sim.step', {'ms': 33 * 10})
                         navigation = {'app': page['app'], 'page': page_id}
@@ -1181,8 +1185,12 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
                                       for l in _visible_labels(tree))
                     if all(w in have for w in want):
                         break
+                if args.save_trees:
+                    tree_path = os.path.join(args.shots, name + '.tree.json')
+                    with open(tree_path, 'w', encoding='utf-8') as handle:
+                        json.dump(tree, handle, ensure_ascii=False)
                 path, folded = _capture_full_page(runner, name, vw, vh,
-                                                  not state.get('animated'))
+                                                  not state.get('animated'), tree=tree)
                 snapshot = os.path.join(args.shots, os.path.basename(path))
                 if os.path.abspath(path) != os.path.abspath(snapshot):
                     shutil.copyfile(path, snapshot)

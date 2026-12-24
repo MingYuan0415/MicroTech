@@ -116,7 +116,7 @@ if [ -n "$SCENARIOS" ]; then
                 name="${name%.json}"
                 ;;
         esac
-        scenario="$SCENARIO_DIR/$name.json"
+        scenario="$ROOT/sim/ci/scenarios/$SIM_PRODUCT/$name.json"
         if [ ! -f "$scenario" ]; then
             scenario="$ROOT/sim/ci/scenarios/$name.json"
         fi

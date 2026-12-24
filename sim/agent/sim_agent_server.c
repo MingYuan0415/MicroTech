@@ -56,6 +56,9 @@
 #else
     #include "sim_fakes_music.h"
 #endif
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "sim_fakes_camera.h"
+#endif
 #include "host_device_link_service.h"
 #include "host_wifi_port.h"
 #include "connectivity_manager.h"
@@ -1306,6 +1309,31 @@ static cJSON *_handle(cJSON *request, bool *ok)
                                  (int)(roll->valuedouble * 100.0));
         }
     }
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    else if (strcmp(method, "sim.camera") == 0)
+    {
+        const cJSON *mode = params != NULL ?
+                            cJSON_GetObjectItemCaseSensitive(params, "mode") : NULL;
+        if (mode != NULL && (!cJSON_IsString(mode) ||
+                             sim_camera_fake_set_mode(mode->valuestring) != 0))
+        {
+            *ok = false;
+            cJSON_AddStringToObject(result, "error", "invalid camera mode");
+        }
+        else
+        {
+            sim_camera_fake_stats_t stats = {0};
+            sim_camera_fake_get_stats(&stats);
+            cJSON_AddStringToObject(result, "mode", sim_camera_fake_get_mode());
+            cJSON_AddBoolToObject(result, "active", stats.active);
+            cJSON_AddBoolToObject(result, "borrowed", stats.borrowed);
+            cJSON_AddNumberToObject(result, "frames", stats.frames);
+            cJSON_AddNumberToObject(result, "session_frames", stats.session_frames);
+            cJSON_AddNumberToObject(result, "starts", stats.starts);
+            cJSON_AddNumberToObject(result, "stops", stats.stops);
+        }
+    }
+#endif
     else if (strcmp(method, "sim.set_wifi") == 0)
     {
         const cJSON *state = params != NULL ?

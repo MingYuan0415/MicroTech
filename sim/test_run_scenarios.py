@@ -775,6 +775,19 @@ class QueryStepTest(unittest.TestCase):
         runner.sock = _AcceptanceSocket()
         return runner
 
+    def test_assert_result_matches_nested_geometry(self):
+        runner = self._runner()
+        step = {'cmd': 'assert_result', 'method': 'sim.query_geometry',
+                'params': {'x': 30, 'y': 40},
+                'expect_fields': {'geometry.click_area.w': 52}}
+        with patch.object(runner, 'call') as call:
+            call.return_value = {'geometry': {'click_area': {'w': 52, 'h': 52}}}
+            runner._step(step)
+            for geometry in ({'click_area': {'w': 44}}, {'coords': {'w': 52}}):
+                call.return_value = {'geometry': geometry}
+                with self.assertRaisesRegex(AssertionError, 'geometry.click_area.w'):
+                    runner._step(step)
+
     def test_find_assert_present_and_absent(self):
         runner = self._runner()
         fake = AcceptanceRPC(text='时钟')
