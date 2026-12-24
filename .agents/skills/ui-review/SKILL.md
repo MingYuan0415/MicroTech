@@ -19,10 +19,10 @@ for sessions, seeds, tree fields and capture commands, and
 | New page or restyle | Full affected-page protocol and relevant entry, return and gesture paths |
 | Shared widget, font, viewport or navigation | Actual consumers and distinct target constraints. Use full coverage where impact cannot be bounded. |
 
-For implementation, add deterministic seeds and expectations to the review
-spec where useful. Include reachable empty, busy, populated, disabled,
-failure and recovery states relevant to the change. Keep an analysis-only
-review read-only. Pure logic or documentation can use its owning checks.
+Choose states that could reveal a wrong outcome. For shared state, compare
+a case run alone and after a conflicting case. Seed the values that should
+be independent. Keep an intended transition and its assertions in one flow.
+Keep analysis-only reviews read-only.
 
 ## Compare matched evidence
 
@@ -37,13 +37,17 @@ review read-only. Pure logic or documentation can use its owning checks.
 - Inspect the native first frame as well as any stitched full-page view.
   Judge imagery, visual order and state recognition from pixels. Use
   `sim.tree` coordinates and rendered lines for geometry. Check long external
-  data, units and punctuation. Trace which labels and states each assertion
-  actually matches. Investigate unexpected results before adjusting a spec.
+  data, units and punctuation.
+- Try to make the wrong state pass. Could a matching label come from another
+  row, below the fold or behind a sheet? Scope the check to the decision
+  surface, using `expect_rows` or `expect_modal` where suitable. Put
+  intermediate checks in the executed steps and confirm they see the change.
 - For overlays, request `include_layers: true`. Locate icons by semantic ID.
   Check the topmost recipient with `sim.hit_test` and the click area with
-  `sim.query_geometry`. Verify the resulting state and return destination.
-  Test taps and drags over child content and gaps. Confirm intended scrolling
-  in both directions and stability of pinned content.
+  `sim.query_geometry`. Probe both sides of a shared edge and check the
+  resulting action, especially when several keys share one hit recipient.
+  Drag over children and gaps. Check both scroll directions and the return
+  destination.
 - For an adjustment, compare a tap, short correction, long travel, reversal,
   cancellation and an external update. Check that the value remains visible
   during contact. Revisit the source and verify persistence separately with

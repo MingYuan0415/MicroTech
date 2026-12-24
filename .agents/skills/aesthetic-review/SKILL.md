@@ -36,12 +36,15 @@ python3 .agents/skills/aesthetic-review/scripts/style_audit.py \
     --tree "$TREE" --context "$CONTEXT" --check
 ```
 
-`--check` signals findings such as a small hit region or low contrast.
-Verify the affected region before drawing conclusions. Grouped `advisories`
-are prompts. A palette, spacing or radius difference may be the improvement.
-For `CONTRAST_UNVERIFIED` inspect the actual background under text across
-states. For `CHECK_TOGGLE_ROW` tap the switch, text and surrounding space
-separately. A tree cannot prove perceptual hierarchy or visual quality.
+`--check` flags risks such as small targets and low contrast. A calculated
+hit area is an upper bound. Check a representative edge in each affected
+layout. A grouped count measures exposure, and equal dimensions can have
+different causes. Treat advisories as prompts.
+
+- For `CONTRAST_UNVERIFIED` inspect the background directly under the text
+  across states. A palette or spacing change may improve the composition.
+- For `CHECK_TOGGLE_ROW` tap the switch, text and surrounding space separately.
+  For `CHECK_MATRIX_KEYS` use `ui-review` to verify individual key actions.
 
 ## Report
 

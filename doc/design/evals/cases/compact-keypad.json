@@ -7,6 +7,7 @@
   "brief": "Make repeated numeric entry and correction comfortable on a compact touch panel. The result can grow during entry.",
   "review": [
     "Can a person enter, correct and repeat a sequence without navigating between individual keys?",
+    "After erasing the last digit and confirming, does the outcome match the displayed value? How does that compare with skipping the entry?",
     "Are the keys still reachable and stationary when the number grows or a validation message appears?"
   ]
 }

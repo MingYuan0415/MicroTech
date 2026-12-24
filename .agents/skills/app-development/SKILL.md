@@ -17,12 +17,12 @@ Read the Application Development Contract in `layers/app_manager/README.md`, the
 
 | Lifetime | Work to perform |
 | --- | --- |
-| START to successful STOP | Initialize passive instance state. Preserve selection and other remount inputs if STOP fails and navigation rolls back. |
-| MOUNT to UNMOUNT | Create widgets under the supplied Page Screen. Cancel deferred UI work and clear mount-local pointers before their targets can disappear. |
+| START to successful STOP | Decide which selection, draft and edit step belong to this intent. Preserve them across a screen rebuild or failed STOP. Give sensitive fields a separate clearing policy. |
+| MOUNT to UNMOUNT | Build widgets from instance state under the supplied Page Screen. Cancel deferred UI work and clear mount-local pointers on teardown. |
 | RESUME to PAUSE | Acquire foreground timers, subscriptions, input, workers and sessions. Handle partial acquisition, compensating PAUSE and retry. Work that must continue in the background needs an independent service owner. |
 
 Keep blocking work off the UI dispatcher. Return typed PAUSE/STOP failures through the typed ops channel. Continue independent releases, preserve the first error and retain failed handles and their dependencies for retry. For callback draining, publisher vs UI dispatch, async navigation admission and late completions, follow the [ownership checklist](references/application-ownership.md).
 
 ## Verify the Changed Contract
 
-Exercise the relevant paths through the Page lifecycle, including remount, replacement arguments, rejected navigation, teardown failure or a late callback where applicable. For optional Apps exercise the entry path with the App excluded. Use `lvgl-ui-layout` for geometry, `ui-review` for visible evidence and `doc/verification.md` for verification scope. For an App-owned image, follow the [asset authoring guide](references/asset-authoring.md).
+For an editor, interrupt a partly completed task, rebuild the screen, then edit and submit. Compare with a fresh intent to catch both lost and leaked state. Exercise rejected navigation, teardown failure or a late callback where relevant. Use `lvgl-ui-layout` for geometry, `ui-review` for visible evidence and `doc/verification.md` for verification scope. For an App-owned image, follow the [asset authoring guide](references/asset-authoring.md).

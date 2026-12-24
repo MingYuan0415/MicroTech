@@ -6,7 +6,7 @@
   "archetype": "settings_list",
   "brief": "A picker lists devices with long names that differ only in the final characters. Some names mix scripts. A trailing action must stay easy to tap.",
   "review": [
-    "Can a person distinguish similar names before committing to the choice?",
+    "Choose each of two near matches. Can a person identify the selected device from the final confirmation alone?",
     "What happens to the action's hit area, row height and final scroll position with the widest real text?",
     "Which rendered lines and touches would verify the layout with the actual font chain?"
   ]

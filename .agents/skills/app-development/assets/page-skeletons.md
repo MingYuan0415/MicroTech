@@ -1,18 +1,20 @@
 # Typed-Ops Page Skeletons
 
-These are ownership sketches, not shipped pages. Replace `<app>`, `<page>` and
-`<PAGE_ID>`; omit stages a page does not need. Resolve includes, types, failure
-codes and layout helpers against the owning headers and the nearest production
-page. Layout, text wrapping and touch behavior belong to `lvgl-ui-layout`.
+Adapt these sketches to the owning headers. Replace placeholders and keep the
+stages the task needs. Use `lvgl-ui-layout` for layout and touch behavior.
 
-## Static Page
+## Keep an edit across screen rebuilds
 
-A static page owns UI only. The state is still arena-backed and survives until a
-successful STOP, so MOUNT deliberately resets it before rebuilding.
+Decide what belongs to one intent. In this example an edit callback updates
+`value` and `step` as the person works. A new intent starts a fresh edit, even
+when the same instance handles it. A remount renders the unfinished edit.
+For a static page omit the draft and its initialization.
 
 ```c
 typedef struct
 {
+    uint32_t value;
+    uint8_t step;
     app_ui_page_t page;
     lv_obj_t *value_label;
 } <app>_page_state_t;
@@ -20,12 +22,24 @@ typedef struct
 _Static_assert(sizeof(<app>_page_state_t) <= APP_MANAGER_PAGE_STATE_BYTES,
                "<app> page state exceeds lifecycle arena slot");
 
+static void _<app>_begin_edit(const app_manager_page_context_t *context)
+{
+    <app>_page_state_t *state = context->state;
+    state->value = 0U;
+    state->step = 0U;
+    if (state->value_label != NULL)
+    {
+        _<app>_render_edit(state);
+    }
+}
+
 static void _<app>_mount(const app_manager_page_context_t *context)
 {
     <app>_page_state_t *state = context->state;
-    memset(state, 0, sizeof(*state));
     app_ui_page_create(&state->page, "<title>", true);
-    /* Build every object below state->page.content. */
+    state->value_label = app_ui_add_body_label(state->page.content, "");
+    _<app>_build_controls(state);
+    _<app>_render_edit(state);
 }
 
 static void _<app>_unmount(const app_manager_page_context_t *context)
@@ -37,7 +51,9 @@ static void _<app>_unmount(const app_manager_page_context_t *context)
 
 static const app_manager_page_ops_t s_<app>_ops =
 {
+    .start = _<app>_begin_edit,
     .mount = _<app>_mount,
+    .new_intent = _<app>_begin_edit,
     .unmount = _<app>_unmount,
 };
 
@@ -57,11 +73,16 @@ static const app_manager_page_route_t s_<app>_routes[] =
 };
 ```
 
+Choose when to discard the draft on cancel or successful submission. Keep
+passwords out of the passive draft and clear sensitive fields when leaving
+the foreground. If the UI owns pending edits, copy the permitted fields
+before releasing the widgets.
+
 ## Foreground Refresh Page
 
-The timer and subscription are foreground resources. RESUME saves each returned
-handle or ownership flag. PAUSE attempts every independent release, preserves
-the first error, and retains only resources that were not released successfully.
+Choose whether the subscription can work without a timer. Here the two
+refresh paths are independent. Use the saved handles to retry acquisition
+on RESUME and release on PAUSE.
 
 ```c
 typedef struct
@@ -97,6 +118,10 @@ static void _<app>_resume(const app_manager_page_context_t *context)
     if (state->refresh_timer == NULL)
     {
         state->refresh_timer = lv_timer_create(_<app>_timer, 1000U, state);
+        if (state->refresh_timer == NULL)
+        {
+            _<app>_set_refresh_status(state, ESP_ERR_NO_MEM);
+        }
     }
     _<app>_subscribe(state);
 }
@@ -128,18 +153,9 @@ static esp_err_t _<app>_pause(const app_manager_page_context_t *context)
 }
 ```
 
-The timer is independent of the subscription, so a failed unsubscribe does not
-prevent timer cleanup. A later PAUSE receives the retained subscription handle
-and retries only that release. If a second resource's safe release depends on
-the first one, retain both and skip only that dependent release.
-
-`RESUME` has no error channel, while PAUSE returns only the first retryable
-release error. If a foreground acquisition fails, retain an explicit
-`subscription_owned` or `timer_owned` flag so the next RESUME can retry it; clear
-each flag only after its release succeeds. Initialize timer acquisition before the
-subscription when subscribing triggers a callback that depends on the timer.
-Validate every timer or subscription creation result rather than assuming it
-succeeded.
+If a callback needs the timer, return on timer failure before subscribing.
+If an unsubscribe fails, retain the handle and any callback dependencies for
+the next PAUSE. Release independent resources and return the first error.
 
 An `EVENT_BUS_DISPATCH_PUBLISHER` callback can outlive
 `event_bus_unsubscribe()`. A Page-owned publisher subscription whose callback
@@ -187,6 +203,11 @@ static void _<app>_worker_resume(const app_manager_page_context_t *context)
     if (state->poll_timer == NULL)
     {
         state->poll_timer = lv_timer_create(_<app>_poll_worker, 100U, state);
+        if (state->poll_timer == NULL)
+        {
+            _<app>_set_worker_status(state, ESP_ERR_NO_MEM);
+            return;
+        }
     }
     if (!state->request_pending)
     {
@@ -329,14 +350,10 @@ context yourself when `app_manager_navigate_async()` returns an error.
 
 ## App Registration
 
-Existing Apps declare their catalog entry in `layers/apps/app_catalog.cmake` and
-their sources, dependencies, resources and capabilities in the owning
-`app.cmake`. A new App also needs a stable `APP_MANAGER_ID_<APP>` in
-`app_manager_ids.h`, its ID in `MT_APP_CATALOG_IDS`, and a product-manifest
-selection. `mt_app_dir_name()` derives `<app>_app` automatically. Define the complete
-`app.cmake` field set and write `""` for intentional empties. `mt_app_read()`
-requires nonempty `MT_APP_ID`, `MT_APP_SOURCES`, and `MT_APP_REQUIRED`; explicit
-empty values keep the remaining fields unambiguous:
+Choose a stable `APP_MANAGER_ID_<APP>` in `app_manager_ids.h`. Add the ID to
+`MT_APP_CATALOG_IDS` in `layers/apps/app_catalog.cmake` and select the intended
+products. Declare the owning `<app>_app/app.cmake` fields together. Use `""`
+for deliberately empty optional fields.
 
 ```cmake
 set(MT_APP_ID <app>)
@@ -350,8 +367,8 @@ set(MT_APP_HIDDEN FALSE)
 set(MT_APP_RESET_HOOK "")
 ```
 
-`MT_APP_HIDDEN` must match the descriptor flag. The descriptor is exported once
-from the App entry file:
+Export the descriptor once from the App entry file and match its visibility to
+`MT_APP_HIDDEN`.
 
 ```c
 APP_MANAGER_APP_EXPORT_META(<app>, APP_IMAGE_<APP>_ICON, "<name>",

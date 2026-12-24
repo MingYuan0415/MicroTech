@@ -332,11 +332,56 @@ class StyleAuditTest(unittest.TestCase):
         context = _context()
         root = _node("lv_obj", w=368, h=448,
                      bg_color=context["resolved"]["colors"]["canvas"], bg_opa=255)
-        slider = _node("lv_slider", w=312, h=16, ext_click_pad=22)
+        slider = _node("lv_slider", x=28, y=22, w=312, h=16, ext_click_pad=22)
         slider["flags"] = {"clickable": True}
         root["children"].append(slider)
         result = AUDIT.audit_tree(root, context)
         self.assertNotIn("TOUCH_TARGET_SMALL", _codes(result))
+        slider["coords"]["y"] = 0
+        result = AUDIT.audit_tree(root, context)
+        self.assertIn("TOUCH_TARGET_SMALL", _codes(result))
+        self.assertIn("38 is below", result["findings"][0]["message"])
+
+    def test_fixed_ancestor_clips_padding_and_groups_equal_keys(self) -> None:
+        context = _context("warm_dark", "panel_320x480_touch_30hz")
+        row = _node(y=390, w=320, h=36)
+        for x in (10, 110):
+            key = _node("lv_button", x=x, y=392, w=72, h=32, ext_click_pad=6)
+            key["flags"] = {"clickable": True}
+            row["children"].append(key)
+        result = AUDIT.audit_tree(row, context)
+        self.assertEqual(result["summary"]["blockers"], 2)
+        self.assertEqual(len(result["findings"]), 1)
+        self.assertEqual(result["findings"][0]["count"], 2)
+        self.assertIn("84x36", result["findings"][0]["message"])
+        self.assertIn("84x44", result["findings"][0]["message"])
+        row["flags"] = {"overflow_visible": True}
+        row["styles"]["ext_draw_size"] = 4
+        self.assertFalse(AUDIT.audit_tree(row, context)["findings"])
+
+    def test_scroll_can_reveal_a_key_only_along_its_axis_and_within_travel(self) -> None:
+        context = _context("warm_dark")
+        root = _node(w=368, h=448)
+        page = _node(y=80, w=368, h=368)
+        page["flags"] = {"scrollable": True}
+        page["scroll"] = {"dir": 12, "bottom": 32}
+        key = _node("lv_button", x=10, y=428, w=72, h=52)
+        key["flags"] = {"clickable": True}
+        page["children"].append(key)
+        root["children"].append(page)
+        self.assertNotIn("TOUCH_TARGET_SMALL", _codes(AUDIT.audit_tree(root, context)))
+        for direction, travel, floating in ((3, 32, False), (12, 10, False), (12, 32, True)):
+            page["scroll"] = {"dir": direction, "bottom": travel}
+            key["flags"]["floating"] = floating
+            self.assertIn("TOUCH_TARGET_SMALL", _codes(AUDIT.audit_tree(root, context)))
+
+    def test_matrix_needs_individual_key_probes(self) -> None:
+        for kind in ("lv_keyboard", "lv_buttonmatrix"):
+            board = _node(kind, w=368, h=220)
+            board["flags"] = {"clickable": True}
+            result = AUDIT.audit_tree(board, _context())
+            self.assertIn("CHECK_MATRIX_KEYS", _advice(result))
+            self.assertFalse(result["findings"])
 
     def test_clickable_parent_is_used_for_nested_switch(self) -> None:
         context = _context()

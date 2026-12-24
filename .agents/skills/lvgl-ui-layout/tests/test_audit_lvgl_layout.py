@@ -50,6 +50,42 @@ void build(void)
 """
         self.assertIn("BUTTON_CHILD_INPUT", _codes(source))
 
+    def test_button_child_uses_last_input_setting_and_retains_its_owner(self) -> None:
+        start = """
+void build(void)
+{
+    lv_obj_t *button = lv_button_create(parent);
+    lv_obj_t *content = lv_obj_create(button);
+"""
+        for settings, unowned in (
+            ("app_ui_make_passive(content, false);", False),
+            ("lv_obj_set_clickable(content, false);", False),
+            ("app_ui_make_passive(content, true);", True),
+            ("app_ui_make_passive(content, scrollable);", True),
+            ("lv_obj_set_clickable(content, false); "
+             "lv_obj_add_flag(content, LV_OBJ_FLAG_CLICKABLE);", True),
+            ("app_ui_make_passive(content, false); "
+             "lv_obj_set_clickable(content, true);", True),
+            ("lv_obj_set_event_bubble(content, true); "
+             "lv_obj_set_event_bubble(content, false);", True),
+            ("lv_obj_set_event_bubble(content, true); "
+             "lv_obj_set_event_bubble(content, forward);", True),
+            ("lv_obj_add_event_cb(content, tap, LV_EVENT_CLICKED, NULL); "
+             "app_ui_make_passive(content, true);", False),
+            ("lv_obj_set_event_bubble(content, true); "
+             "lv_obj_set_clickable(content, true);", False),
+        ):
+            with self.subTest(settings=settings):
+                codes = _codes(start + settings + "\n}")
+                self.assertEqual("BUTTON_CHILD_INPUT" in codes, unowned)
+
+    def test_clickable_label_setter_is_detected(self) -> None:
+        source = "void f(void) { lv_obj_t *label = lv_label_create(button); "
+        self.assertIn("CLICKABLE_LABEL", _codes(
+            source + "lv_obj_set_clickable(label, true); }"))
+        self.assertNotIn("CLICKABLE_LABEL", _codes(
+            source + "lv_obj_set_clickable(label, false); }"))
+
     def test_event_bubble_resolves_button_child_input(self) -> None:
         source = """
 void build(void)
@@ -259,6 +295,15 @@ void build(void)
 }
 """
         self.assertEqual(set(), _codes(source))
+
+    def test_position_declaration_is_not_a_layout_decision(self) -> None:
+        source = """
+extern void
+lv_obj_set_pos(lv_obj_t *object, int32_t x, int32_t y);
+"""
+        self.assertNotIn("ABSOLUTE_POSITION", _codes(source))
+        self.assertIn("ABSOLUTE_POSITION", _codes(
+            source + "void f(void) { lv_obj_set_pos(items[0], x, y); }"))
 
     def test_absolute_dot_and_fixed_cluster_are_reported(self) -> None:
         source = """

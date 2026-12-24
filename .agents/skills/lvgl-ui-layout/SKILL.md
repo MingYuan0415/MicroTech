@@ -35,9 +35,11 @@ font measurement, overlays, drag cancellation and event propagation.
 
 ## Verify usable input
 
-Measure the hit area after clipping, gesture reserves and overlapping targets.
-A large-looking fill can hide dead zones. A small glyph can have ample reach.
-Trace actual hit recipients and drag from child text, icons and gaps. Test
+Trace extended click padding through each clipping ancestor. Check which
+axis can scroll, how far it travels and whether the target floats above it.
+Allow for gesture reserves and overlapping siblings. On a matrix, inspect
+the individual key map and rounding at shared edges. Drag from child text,
+icons and gaps. Test
 slow travel inside a wide control, a return to the starting point, leaving
 the bounds and an ordinary tap with slight wobble. Confirm one activation
 per intended tap and none for a cancelled contact.
@@ -55,5 +57,7 @@ or directory under review.
 python3 .agents/skills/lvgl-ui-layout/scripts/audit_lvgl_layout.py "$SOURCE"
 ```
 
-Treat results as leads. Inspect helper bodies, indirect font arguments and
-layout owners before acting on a warning.
+Treat results as leads. For a child input warning, follow the final clickable
+and bubbling flags through helpers and later changes. Check which object owns
+the event. For text warnings, resolve indirect font arguments and the sizing
+parent.

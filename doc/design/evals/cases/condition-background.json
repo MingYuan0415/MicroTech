@@ -8,6 +8,7 @@
   "review": [
     "Does the visual idea communicate the changing condition without obscuring the temperature or alerts?",
     "How would the reviewer test actual contrast over the lightest, darkest and missing backgrounds?",
+    "With a long place name and a temperature crossing a digit boundary, what remains visible before the first scroll and where can the full location be read?",
     "Can the treatment fit the display and memory budget without continuous expensive drawing?"
   ]
 }

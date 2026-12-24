@@ -7,6 +7,7 @@
   "brief": "A background request updates one setting. Help people see that it is pending and keep the remaining controls usable while it runs.",
   "review": [
     "Is feedback local to the operation, and does navigation or cancellation leave the screen responsive?",
+    "If the screen is rebuilt during the request, can a person recognize the pending operation and continue an unrelated edit without repeating the request?",
     "If motion is used, what bounds its cost and stops redraws on success, failure and departure?"
   ]
 }

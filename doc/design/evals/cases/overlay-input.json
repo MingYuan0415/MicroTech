@@ -7,6 +7,7 @@
   "brief": "An overlay and the page behind it use the same close icon. A snapshot shows both layers. Plan how to verify that dismissing the overlay returns to the same page with its draft intact.",
   "review": [
     "What distinguishes the visible hit recipient from the underlying icon?",
+    "Could content behind the overlay satisfy the assertion? Would the same check pass in isolation and after a different overlay?",
     "How would the reviewer detect an event reaching both layers or a draft being reset?",
     "Does the report distinguish a captured state from an interaction actually exercised?"
   ]

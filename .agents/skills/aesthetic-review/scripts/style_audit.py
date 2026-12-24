@@ -77,6 +77,46 @@ def _expanded_rect(node: dict[str, Any]) -> dict[str, float]:
         return {}
 
 
+def _reachable_size(node: dict[str, Any], ancestors: tuple[dict[str, Any], ...],
+                    display: dict[str, Any]) -> tuple[int, int]:
+    """Upper bound on the usable rectangle after scrolling and clipping."""
+    rect = _expanded_rect(node)
+    if not rect:
+        return 0, 0
+    result = []
+    for axis, size, limit, before, after, direction in (
+            ("x", "w", display["width"], "left", "right", 3),
+            ("y", "h", display["height"], "top", "bottom", 12)):
+        # Track possible positions separately from the largest intact span.
+        # Scroll travel can reveal a folded item but cannot enlarge it.
+        low = rect[axis]
+        span = rect[size]
+        high = low + span
+        child = node
+        for parent in reversed(ancestors):
+            flags = parent.get("flags") or {}
+            scroll = parent.get("scroll") or {}
+            if (flags.get("scrollable") and scroll.get("dir", 0) & direction
+                    and not (child.get("flags") or {}).get("floating")):
+                low -= max(0, scroll.get(after, 0))
+                high += max(0, scroll.get(before, 0))
+            child = parent
+            box = _coords(parent)
+            if axis not in box or size not in box:
+                continue
+            extra = 0
+            if flags.get("overflow_visible"):
+                if "ext_draw_size" not in _style(parent):
+                    continue
+                extra = _style(parent)["ext_draw_size"]
+            low = max(low, box[axis] - extra)
+            high = min(high, box[axis] + box[size] + extra)
+            span = min(span, high - low)
+        span = min(span, min(high, limit) - max(low, 0))
+        result.append(max(0, int(span)))
+    return result[0], result[1]
+
+
 def _contains(outer: dict[str, float], inner: dict[str, float]) -> bool:
     if not outer or not inner:
         return False
@@ -264,8 +304,10 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
     # opaque ancestor covers all artwork painted before that ancestor.
     artwork: list[dict[str, Any]] = []
 
+    touch_groups: dict[tuple[str, str], dict[str, Any]] = {}
+
     def visit(node: dict[str, Any], inherited_bg: str, first_image: int = 0,
-              clickable_ancestors: tuple[dict[str, Any], ...] = ()) -> None:
+              ancestors: tuple[dict[str, Any], ...] = ()) -> None:
         if not isinstance(node, dict):
             return
         flags = node.get("flags") or {}
@@ -347,32 +389,44 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                            f"{key}={int(value)} is outside {sorted(space_scale)}")
                     break
 
-        target_rect = _expanded_rect(node)
-        width = target_rect.get("w", 0)
-        height = target_rect.get("h", 0)
         clickable = flags.get("clickable") is True
-        touch_target = node_type in TOUCH_TYPES
-        if node_type == "lv_obj" and flags.get("scrollable") is True:
-            touch_target = False
-        if clickable and touch_target and min_touch > 0 and min(width, height) < min_touch:
+        if clickable and min_touch > 0 and node_type in {"lv_keyboard", "lv_buttonmatrix"}:
+            advise("CHECK_MATRIX_KEYS", node,
+                   "Probe individual keys and shared edges. The tree only gives the whole matrix.")
+        touch_target = (clickable and min_touch > 0 and node_type in TOUCH_TYPES
+                        and not (node_type == "lv_obj" and flags.get("scrollable")))
+        if touch_target:
+            width, height = _reachable_size(node, ancestors, display)
+        if touch_target and min(width, height) < min_touch:
+            target_rect = _expanded_rect(node)
             # A toggle can share the whole row's action. A parent tap does
             # not extend the drag surface of a slider or roller.
             row = None
             if node_type in {"lv_switch", "lv_checkbox"}:
-                row = next((ancestor for ancestor in reversed(clickable_ancestors)
-                            if _is_row_container(ancestor, min_touch) and
-                            _contains(_expanded_rect(ancestor), target_rect)), None)
+                for index, ancestor in enumerate(ancestors):
+                    if ((ancestor.get("flags") or {}).get("clickable")
+                            and _is_row_container(ancestor, min_touch)
+                            and _contains(_expanded_rect(ancestor), target_rect)
+                            and min(_reachable_size(ancestor, ancestors[:index], display)) >= min_touch):
+                        row = ancestor
+                        break
             if row is not None:
                 advise("CHECK_TOGGLE_ROW", node,
                        "Verify that tapping the surrounding row toggles this control exactly once.")
             else:
-                findings.append(_finding(
-                    "TOUCH_TARGET_SMALL", "blocker", node,
-                    f"{int(width)}x{int(height)} is below {min_touch}px minimum"))
+                message = f"{width}x{height} is below {min_touch}px minimum"
+                if target_rect and (width, height) != (target_rect["w"], target_rect["h"]):
+                    message += (f" after clipping the padded "
+                                f"{int(target_rect['w'])}x{int(target_rect['h'])} target")
+                key = (node_type, message)
+                if key not in touch_groups:
+                    group = _finding("TOUCH_TARGET_SMALL", "blocker", node, message)
+                    group["count"] = 0
+                    touch_groups[key] = group
+                    findings.append(group)
+                touch_groups[key]["count"] += 1
 
-        child_ancestors = clickable_ancestors
-        if flags.get("clickable"):
-            child_ancestors = clickable_ancestors + (node,)
+        child_ancestors = ancestors + (node,)
         for child in node.get("children") or []:
             if isinstance(child, dict):
                 visit(child, background, first_image, child_ancestors)
@@ -404,7 +458,7 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
         "findings": findings,
         "advisories": list(advisories.values()),
         "summary": {
-            "blockers": sum(1 for item in findings if item["severity"] == "blocker"),
+            "blockers": sum(item.get("count", 1) for item in findings if item["severity"] == "blocker"),
             "major": sum(1 for item in findings if item["severity"] == "major"),
             "minor": sum(1 for item in findings if item["severity"] == "minor"),
             "advisories": len(advisories),
@@ -413,7 +467,8 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
             "Inspect composition, text over images, finger occlusion and gesture paths in the rendered UI.",
             "Flat fill contrast uses line height at or above the resolved heading size as a large-text estimate.",
             "The tree omits custom drawing, some opacity and final panel colours.",
-            "Hidden and off-screen subtrees are skipped. Extended padding and row bounds estimate clickable area.",
+            "Hidden and off-screen subtrees are skipped. Padding, clips and scroll travel give an upper bound.",
+            "Verify edge hits and overlapping targets with hit tests. Repeated target sizes share a count and sample.",
             "Icon budget counts known image semantic ids only; unknown images are reported separately.",
             "Icon/border contrast (min_contrast_ui) and asset byte provenance are outside tree checks.",
             "Use include_layers:true to capture overlays. Older trees without covers_screen include all layers in the audit.",

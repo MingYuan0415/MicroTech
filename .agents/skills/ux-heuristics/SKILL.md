@@ -20,16 +20,19 @@ evidence.
   reach. Give precision tasks enough travel and a visible value throughout
   contact. Check a short correction, overshoot, reversal and cancellation.
 - **Recognition.** Prefer a familiar icon when its meaning survives without
-  explanation. Preserve the object, consequence and explicit choice where a
-  wrong guess matters. Compare the action someone expects with what a tap does.
+  explanation. Hold the data fixed and reverse a consequential state. Can a
+  person tell what a tap will do in both cases?
+- **Identity.** Choose two similar items in turn. Cover everything behind
+  each confirmation. Can the person still tell which item will change, what
+  will happen and how to cancel?
 - **Navigation.** Distinguish leaving a page, dismissing an overlay and
   cancelling a draft. Check whether the visible route back is discoverable
   and whether another control would add value. Test the actual input path,
   including focus order on non-touch devices.
-- **Recovery.** Interrupt the task with a failure, external update or return
-  from another page. Check what was saved, what stayed editable and how to
-  recover after missing transient feedback. Confirm destructive consequences
-  before commitment or provide a reliable undo.
+- **Recovery.** Correct an entry down to its last character, interrupt the
+  edit, then continue. Compare the displayed value, the effect of confirming
+  and the state on return. Can someone recover if they miss a transient
+  message? For destructive actions offer confirmation or a reliable undo.
 
 ## Recommend the smallest useful change
 

@@ -8,6 +8,7 @@
   "review": [
     "Are track changes directly reachable alongside play and pause with distinct hit areas and clear icon states?",
     "Does the position of the primary control remain stable across track and lyric changes?",
+    "At the same nonzero volume, can someone tell muted playback from audible playback and predict the effect of adjusting it?",
     "Can volume be adjusted precisely without sacrificing the frequent playback actions?"
   ]
 }

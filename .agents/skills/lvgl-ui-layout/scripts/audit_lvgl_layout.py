@@ -22,7 +22,9 @@ EXCLUDED_PARTS = {
     "node_modules",
 }
 
-ABSOLUTE_POSITION_RE = re.compile(r"\blv_obj_set_(?:pos|x|y)\s*\(")
+# Whitespace is normalized in _logical_statements. A header can declare the
+# setter without positioning a single widget.
+ABSOLUTE_POSITION_RE = re.compile(r"(?<!\bvoid )\blv_obj_set_(?:pos|x|y)\s*\(")
 DOT_MODE_RE = re.compile(r"\bLV_LABEL_(?:LONG_)?(?:MODE_)?DOTS?\b")
 DOT_SET_RE = re.compile(r"\blv_label_set_long_mode\s*\(")
 DOT_ARG_RE = re.compile(r",\s*LV_LABEL_(?:LONG_)?(?:MODE_)?DOTS?\b")
@@ -51,21 +53,9 @@ LABEL_TEXT_RE = re.compile(
     r"\blv_label_set_text(?:_fmt|_static)?\s*\(\s*"
     r"(?P<var>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\s*,"
 )
-CLICKABLE_RE = re.compile(
-    r"\blv_obj_add_flag\s*\(\s*"
-    r"(?P<var>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\s*,"
-    r"[^;]*\bLV_OBJ_FLAG_CLICKABLE\b"
-)
-PASSIVE_INPUT_RE = re.compile(
-    r"\blv_obj_remove_flag\s*\(\s*"
-    r"(?P<var>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\s*,"
-    r"[^;]*\bLV_OBJ_FLAG_CLICKABLE\b"
-)
-EVENT_BUBBLE_RE = re.compile(
-    r"\blv_obj_add_flag\s*\(\s*"
-    r"(?P<var>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\s*,"
-    r"[^;]*\bLV_OBJ_FLAG_EVENT_BUBBLE\b"
-)
+INPUT_FLAGS_RE = re.compile(r"\blv_obj_(?P<op>add|remove|clear)_flag\s*\(")
+CLICKABLE_SET_RE = re.compile(r"\b(?:lv_obj_set_clickable|app_ui_make_passive)\s*\(")
+BUBBLE_SET_RE = re.compile(r"\blv_obj_set_event_bubble\s*\(")
 EVENT_OWNER_RE = re.compile(
     r"\blv_obj_add_event_cb\s*\(\s*"
     r"(?P<var>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)\s*,"
@@ -123,6 +113,15 @@ class ObjectBinding:
     scope: tuple[int, ...]
     var: str
     line: int
+
+
+@dataclass
+class ButtonChild:
+    binding: ObjectBinding
+    parent: str
+    clickable: bool = True
+    bubbles: bool = False
+    handles_input: bool = False
 
 
 @dataclass
@@ -439,7 +438,7 @@ def _audit_text(path: Path, source: str,
     findings: list[Finding] = []
     bindings: dict[tuple[int, ...], dict[str, ObjectBinding]] = defaultdict(dict)
     label_audits: dict[int, LabelAudit] = {}
-    pending_button_children: dict[int, Finding] = {}
+    button_children: dict[int, ButtonChild] = {}
     fixed_lines: dict[tuple[int, ...], list[int]] = defaultdict(list)
     bounded: dict[int, bool] = defaultdict(bool)
     dot_statements: dict[int, Statement] = {}
@@ -458,8 +457,8 @@ def _audit_text(path: Path, source: str,
                 path,
                 statement.line,
                 "DOT_TRUNCATION",
-                "DOT rewrites the text with an ellipsis; keep it only for "
-                "secondary summaries whose complete value stays reachable",
+                "Check whether the visible prefix identifies the choice "
+                "and where the complete value can be read",
             ))
             dot_var = _call_var(statement, DOT_SET_RE)
             dot_binding = (
@@ -513,14 +512,6 @@ def _audit_text(path: Path, source: str,
                 )
 
             target_scope = _binding_scope(bindings, statement, var)
-            old_binding = bindings[target_scope].get(var)
-            if old_binding is not None:
-                pending = pending_button_children.pop(
-                    old_binding.binding_id, None
-                )
-                if pending is not None:
-                    findings.append(pending)
-
             binding = ObjectBinding(
                 binding_id=next_binding_id,
                 kind=_widget_kind(statement),
@@ -534,12 +525,8 @@ def _audit_text(path: Path, source: str,
                 label_audits[binding.binding_id] = LabelAudit(binding)
             if (binding.kind == "generic" and parent_binding is not None
                     and parent_binding.kind == "button"):
-                pending_button_children[binding.binding_id] = Finding(
-                    path,
-                    statement.line,
-                    "BUTTON_CHILD_INPUT",
-                    f"generic child {var} of button {parent_binding.var} keeps "
-                    "the clickable default without explicit input ownership",
+                button_children[binding.binding_id] = ButtonChild(
+                    binding, parent_binding.var
                 )
 
         for name, pattern in SETUP_PATTERNS.items():
@@ -566,14 +553,39 @@ def _audit_text(path: Path, source: str,
                 if audit.first_text is None:
                     audit.first_text = statement
 
-        for pattern in (PASSIVE_INPUT_RE, EVENT_BUBBLE_RE):
-            match = pattern.search(statement.code)
-            if match:
-                binding = _lookup_binding(
-                    bindings, statement.scope, match.group("var")
-                )
-                if binding is not None:
-                    pending_button_children.pop(binding.binding_id, None)
+        # A passive assignment can be undone later. An event handler owns
+        # input independently of changes to clickability or bubbling.
+        for pattern in (INPUT_FLAGS_RE, CLICKABLE_SET_RE, BUBBLE_SET_RE):
+            args = _call_arguments(statement, pattern)
+            if len(args) != 2:
+                continue
+            binding = _lookup_binding(bindings, statement.scope, args[0])
+            if binding is None:
+                continue
+            child = button_children.get(binding.binding_id)
+            if pattern is INPUT_FLAGS_RE:
+                enabled = pattern.search(statement.code).group("op") == "add"
+                click = bool(re.search(r"\bLV_OBJ_FLAG_CLICKABLE\b", args[1]))
+                bubble = bool(re.search(r"\bLV_OBJ_FLAG_EVENT_BUBBLE\b", args[1]))
+            else:
+                click = pattern is CLICKABLE_SET_RE
+                bubble = pattern is BUBBLE_SET_RE
+                # A dynamic argument can enable clicks or disable bubbling.
+                # Keep the warning until a definite setting resolves it.
+                enabled = args[1] not in {"false", "0"} if click else args[1] in {"true", "1"}
+            if child:
+                if click:
+                    child.clickable = enabled
+                if bubble:
+                    child.bubbles = enabled
+            if (click and enabled and binding.kind == "label" and
+                    (pattern is INPUT_FLAGS_RE or args[1] in {"true", "1"})):
+                findings.append(Finding(
+                    path,
+                    statement.line,
+                    "CLICKABLE_LABEL",
+                    f"{binding.var} is a label. Verify explicit input ownership",
+                ))
 
         event_owner = EVENT_OWNER_RE.search(statement.code)
         if (event_owner
@@ -581,23 +593,16 @@ def _audit_text(path: Path, source: str,
             binding = _lookup_binding(
                 bindings, statement.scope, event_owner.group("var")
             )
-            if binding is not None:
-                pending_button_children.pop(binding.binding_id, None)
+            if binding is not None and binding.binding_id in button_children:
+                button_children[binding.binding_id].handles_input = True
 
-        clickable = CLICKABLE_RE.search(statement.code)
-        if clickable:
-            binding = _lookup_binding(
-                bindings, statement.scope, clickable.group("var")
-            )
-            if binding is not None and binding.kind == "label":
-                findings.append(Finding(
-                    path,
-                    statement.line,
-                    "CLICKABLE_LABEL",
-                    f"{binding.var} is a label; verify explicit input ownership",
-                ))
-
-    findings.extend(pending_button_children.values())
+    for child in button_children.values():
+        if child.clickable and not (child.bubbles or child.handles_input):
+            findings.append(Finding(
+                path, child.binding.line, "BUTTON_CHILD_INPUT",
+                f"generic child {child.binding.var} of button {child.parent} "
+                "may receive input without an explicit owner",
+            ))
     for binding_id, statement in dot_statements.items():
         if not bounded.get(binding_id):
             findings.append(Finding(
