@@ -30,7 +30,10 @@ scenario. On failure the runner writes `failure_<scenario>_<step>.png` and
 `.tree.json` under `--out-dir`; evidence capture is a separate best-effort
 15-second budget per artifact and can outlive the scenario budget.
 
-tree_assert: contains asserts that a node matching ALL given key/values exists;
+tree_assert: contains asserts that a node matching ALL given key/values exists.
+Set fullscreen to true to include the connected panel's exact bounds in contains.
+With center_x or bottom_margin, check alignment relative to this panel.
+
 absent asserts that no node matches ALL given key/values
 (coords/flags/state are checked via the flattened dotted key, e.g.
  "coords.x" style nesting is supported by walking dicts; a numeric key may
@@ -117,33 +120,85 @@ def _safe_evidence_name(name):
     return re.sub(r'[^A-Za-z0-9_.-]+', '_', name).strip('._') or 'scenario'
 
 
-def _image_targets(node, semantic, ancestors=(), blocked=False):
-    """Yield the nearest actionable ancestor for an image semantic id."""
-    blocked = blocked or node.get('flags', {}).get('hidden', False) or node.get('state', {}).get('disabled', False)
-    target = node if node.get('flags', {}).get('clickable') else None
-    for ancestor in reversed(ancestors):
-        if ancestor.get('flags', {}).get('clickable'):
-            target = ancestor
-            break
-    if (not blocked and node.get('image_semantic_id') == semantic and
-            target is not None):
-        yield node, target
-    for child in node.get('children', []) + node.get('overlays', []):
-        yield from _image_targets(child, semantic, ancestors + (node,), blocked)
+def _tap_roots(tree):
+    """Search the topmost system surface before the app beneath it."""
+    # sim.tree serializes the top and system layers in display order.
+    yield from reversed(list(zip(('top', 'sys'), tree.get('overlays', []))))
+    yield 'screen', dict(tree, overlays=[])
 
 
-def _text_targets(node, text, ancestors=(), blocked=False):
-    """Yield the nearest actionable ancestor (or the text node itself)."""
-    blocked = blocked or node.get('flags', {}).get('hidden', False) or node.get('state', {}).get('disabled', False)
-    target = node if node.get('flags', {}).get('clickable') else None
-    for ancestor in reversed(ancestors):
-        if ancestor.get('flags', {}).get('clickable'):
-            target = ancestor
-            break
-    if not blocked and node.get('text') == text and target is not None:
-        yield node, target
+def _hit_matches(hit, layer, root, target, *, descendants=False):
+    """Compare the LVGL hit path to this specific object in the same layer."""
+    if not hit.get('found') or hit.get('layer') != layer:
+        return False
+    node = root
+    inside = False
+    for index in hit['path']:
+        children = node.get('children', [])
+        if not 0 <= index < len(children):
+            return False
+        inside = inside or node is target
+        node = children[index]
+    if node is not target and not (descendants and inside):
+        return False
+    # A layout update can move or replace a control at the same child index
+    # between the tree dump and the hit test. Resolve again on the next frame.
+    live = hit['node']
+    return live['type'] == node['type'] and live['coords'] == node['coords']
+
+
+def _action_targets(node, field, value, ancestors=()):
+    """Find the nearest actionable object and keep its clipping parents."""
+    if node.get('flags', {}).get('hidden') or node.get('state', {}).get('disabled'):
+        return
+    if node.get(field) == value:
+        for target in reversed(ancestors + (node,)):
+            if target.get('flags', {}).get('clickable'):
+                yield node, target, ancestors
+                break
     for child in node.get('children', []) + node.get('overlays', []):
-        yield from _text_targets(child, text, ancestors + (node,), blocked)
+        yield from _action_targets(child, field, value, ancestors + (node,))
+
+
+def _image_targets(node, semantic):
+    for label, target, _ in _action_targets(node, 'image_semantic_id', semantic):
+        yield label, target
+
+
+def _target_position(label, target, ancestors, width, height, min_y):
+    """Return a safe tap point or a drag within the owning scroll viewport."""
+    box = target['coords']
+    x, y = box['x'] + box['w'] // 2, box['y'] + box['h'] // 2
+    mark = label['coords']
+    top, bottom = mark['y'], mark['y'] + mark['h']
+    left, right = mark['x'], mark['x'] + mark['w']
+    x0, y0, x1, y1 = 0, min_y, width, height
+    drag = None
+    center_visible = 0 <= x < width and min_y <= y < height
+    # A row can be partially visible under a pinned header or footer. LVGL
+    # still reports the label as visible when only a few pixels intersect.
+    for parent in ancestors:
+        rect = parent['coords']
+        x0, y0 = max(x0, rect['x']), max(y0, rect['y'])
+        x1 = min(x1, rect['x'] + rect['w'])
+        y1 = min(y1, rect['y'] + rect['h'])
+        if parent is target:
+            center_visible = x0 <= x < x1 and y0 <= y < y1
+        if not parent.get('flags', {}).get('scrollable') or y1 - y0 < 48 or x1 <= x0:
+            continue
+        scroll = parent.get('scroll', {})
+        above = min(top, y) < y0 and scroll.get('top', 0) > 0
+        below = max(bottom, y + 1) > y1 and scroll.get('bottom', 0) > 0
+        if above or below:
+            margin = (y1 - y0) // 5
+            start, end = y0 + margin, y1 - margin
+            drag = (parent, (x0 + x1) // 2, start, end) if above else (
+                parent, (x0 + x1) // 2, end, start)
+    if (label.get('flags', {}).get('visible', True) and
+            x0 <= left < right <= x1 and y0 <= top < bottom <= y1 and
+            center_visible and drag is None):
+        return (x, y), None
+    return None, drag
 
 
 class ScenarioTimeout(AssertionError):
@@ -617,7 +672,8 @@ class Runner:
 
         def playing(field, over_hidden):
             assert over_hidden, 'premature death before HUD score 1'
-            assert not any(node.get('text') in ('起飞', '已暂停')
+            assert not list(_image_targets(field, '0x5794')), 'unexpected play button'
+            assert not any(node.get('text') == '已暂停'
                            for node in texts(field)), 'expected PLAYING state'
 
         def frame():
@@ -694,7 +750,7 @@ class Runner:
         for _ in range(6):
             frame()
         self._step({'cmd': 'screenshot', 'name': 'flybirds_over.png'})
-        buttons = [node for node in texts(card) if node['text'] == '再来一局']
+        buttons = [target for _, target in _image_targets(card, '0x5780')]
         assert len(buttons) == 1, 'expected unique settlement restart control'
         box = buttons[0]['coords']
         x, y = box['x'] + box['w'] // 2, box['y'] + box['h'] // 2
@@ -776,6 +832,45 @@ class Runner:
         with open(notes_dir, 'wb') as handle:
             handle.write(b'blocked')
 
+    def _resolve_touch(self, step):
+        image = step['cmd'] == 'tap_image'
+        field = 'image_semantic_id' if image else 'text'
+        value = step['semantic'] if image else step['text']
+        min_y = 0 if image or step.get('include_header') else 64
+        for _ in range(12):
+            tree = self._tree(step.get('include_layers', False))
+            time.sleep(0.05)
+            drag = None
+            for layer, root in _tap_roots(tree):
+                points = []
+                for label, target, ancestors in _action_targets(root, field, value):
+                    point, move = _target_position(label, target, ancestors,
+                                                   self.width, self.height, min_y)
+                    if point:
+                        # A visible label may still sit behind a modal sibling.
+                        hit = self.call('sim.hit_test', {'x': point[0], 'y': point[1]})
+                        if _hit_matches(hit, layer, root, target):
+                            points.append(point)
+                    elif move and drag is None:
+                        owner, x, start, end = move
+                        hit = self.call('sim.hit_test', {'x': x, 'y': start})
+                        if _hit_matches(hit, layer, root, owner, descendants=True):
+                            drag = (x, start, end)
+                if points:
+                    index = int(step.get('index', 0 if image else len(points) - 1))
+                    assert 0 <= index < len(points), \
+                        'index %d out of range for %s (%d)' % (index, value, len(points))
+                    return points[index]
+                if drag:
+                    break
+            if drag:
+                x, start, end = drag
+                self._step({'cmd': 'drag', 'x0': x, 'x1': x, 'y0': start,
+                            'y1': end, 'steps': 8, 'hold_steps': 1})
+            else:
+                self.call('sim.step', {'ms': 330})
+        raise AssertionError('reachable %s not found: %s' % (field, value))
+
     def _step(self, step):
         cmd = step['cmd']
         if cmd == 'seed_notes':
@@ -787,39 +882,20 @@ class Runner:
         if cmd == 'notes_root_block':
             self._notes_root_block(step)
             return
-        if cmd == 'tap_image':
-            semantic = step['semantic']
-            candidates = []
-            for _ in range(12):
-                tree = self.call('sim.tree')['tree']
-                time.sleep(0.05)
-                candidates = []
-                for label, target in _image_targets(tree, semantic):
-                    box = label.get('coords') or {}
-                    if (label.get('flags', {}).get('visible', True) and
-                            box.get('x', -1) >= 0 and
-                            box.get('y', -1) >= 0 and
-                            box.get('x', 0) + box.get('w', 0) <= self.width and
-                            box.get('y', 0) + box.get('h', 0) <= self.height):
-                        candidates.append((label, target))
-                if candidates:
-                    break
-                self.call('sim.step', {'ms': 330})
-            assert candidates, 'visible image not found: %s' % semantic
-            index = int(step.get('index', 0))
-            assert 0 <= index < len(candidates), \
-                'image index %d out of range for %s (%d)' % (
-                    index, semantic, len(candidates))
-            _label, target = candidates[index]
-            box = target['coords']
-            x = box['x'] + box['w'] // 2
-            y = box['y'] + box['h'] // 2
+        if cmd in ('tap_image', 'tap_text', 'long_press_text'):
+            x, y = self._resolve_touch(step)
             self.call('sim.touch', {'action': 'down', 'x': x, 'y': y})
-            self.call('sim.step', {'ms': 66})
+            long_press = cmd == 'long_press_text'
+            if long_press:
+                for _ in range(0, int(step.get('ms', 700)), 33):
+                    self.call('sim.step', {'ms': 33})
+            else:
+                self.call('sim.step', {'ms': 66})
             self.call('sim.touch', {'action': 'up', 'x': x, 'y': y})
-            self.call('sim.step', {'ms': int(step.get('settle_ms', 660))})
-            time.sleep(0.05)
-            self.call('sim.step', {'ms': 330})
+            self.call('sim.step', {'ms': int(step.get('settle_ms', 330 if long_press else 660))})
+            if not long_press and 'settle_ms' not in step:
+                time.sleep(0.05)
+                self.call('sim.step', {'ms': 330})
             return
         if cmd == 'flybirds_restart_regression':
             self._flybirds_restart_regression()
@@ -866,81 +942,9 @@ class Runner:
                 texts = [node.get('text') for node in _walk(self.call('sim.tree')['tree'])]
                 if '存储卡 /' in texts:
                     break
-                self._step({'cmd': 'tap_text', 'text': '上级'})
+                self._step({'cmd': 'tap_image', 'semantic': '0x579B'})
             else:
                 raise AssertionError('file browser root not reachable')
-        elif cmd == 'tap_text':
-            nodes = []
-            min_y = 0 if step.get('include_header') else 64
-            for attempt in range(12):
-                tree = self.call('sim.tree')['tree']
-                time.sleep(0.05)
-                nodes = [target for label, target in
-                         _text_targets(tree, step['text'])
-                         if label.get('flags', {}).get('visible', True) and
-                         min_y <= label['coords']['y'] and
-                         label['coords']['y'] + label['coords']['h'] <=
-                         self.height]
-                if nodes:
-                    break
-                targets = [node for node in _walk(tree)
-                           if node.get('text') == step['text']]
-                above = targets and targets[-1]['coords']['y'] < min_y
-                if targets and all(node.get('coords', {}).get('y', 0) >= min_y and
-                                   node.get('coords', {}).get('y', 0) +
-                                   node.get('coords', {}).get('h', 0) <=
-                                   self.height
-                                   for node in targets):
-                    self.call('sim.step', {'ms': 330})
-                    continue
-                self._step({'cmd': 'drag', 'x0': 180, 'y0': 170 if above else 390,
-                            'x1': 180, 'y1': 390 if above else 170, 'steps': 8})
-            assert nodes, 'reachable text not found: %s' % step['text']
-            box = nodes[-1]['coords']
-            x, y = box['x'] + box['w'] // 2, box['y'] + box['h'] // 2
-            self.call('sim.touch', {'action': 'down', 'x': x, 'y': y})
-            self.call('sim.step', {'ms': 66})
-            self.call('sim.touch', {'action': 'up', 'x': x, 'y': y})
-            self.call('sim.step', {'ms': 660})
-            time.sleep(0.05)
-            self.call('sim.step', {'ms': 330})
-        elif cmd == 'long_press_text':
-            nodes = []
-            for attempt in range(12):
-                tree = self.call('sim.tree')['tree']
-                time.sleep(0.05)
-                nodes = [target for label, target in
-                         _text_targets(tree, step['text'])
-                         if label.get('flags', {}).get('visible', True) and
-                         64 <= label['coords']['y'] and
-                         label['coords']['y'] + label['coords']['h'] <=
-                         self.height]
-                if nodes:
-                    break
-                targets = [node for node in _walk(tree)
-                           if node.get('text') == step['text']]
-                above = targets and targets[-1]['coords']['y'] < 64
-                if targets and all(node.get('coords', {}).get('y', 0) >= 64 and
-                                   node.get('coords', {}).get('y', 0) +
-                                   node.get('coords', {}).get('h', 0) <=
-                                   self.height
-                                   for node in targets):
-                    self.call('sim.step', {'ms': 330})
-                    continue
-                self._step({'cmd': 'drag', 'x0': 180,
-                            'y0': 170 if above else 390,
-                            'x1': 180, 'y1': 390 if above else 170,
-                            'steps': 8})
-            assert nodes, 'reachable text not found: %s' % step['text']
-            box = nodes[-1]['coords']
-            x, y = box['x'] + box['w'] // 2, box['y'] + box['h'] // 2
-            self.call('sim.touch', {'action': 'down', 'x': x, 'y': y})
-            held = 0
-            while held < int(step.get('ms', 700)):
-                self.call('sim.step', {'ms': 33})
-                held += 33
-            self.call('sim.touch', {'action': 'up', 'x': x, 'y': y})
-            self.call('sim.step', {'ms': int(step.get('settle_ms', 330))})
         elif cmd == 'touch':
             self.call('sim.touch', {k: step[k] for k in ('action', 'x', 'y')})
         elif cmd == 'touch_pct':
@@ -1086,6 +1090,22 @@ class Runner:
             absent = step.get('absent')
             assert isinstance(present, dict) or isinstance(absent, dict), \
                 'tree_assert needs a contains or absent map'
+            if step.get('fullscreen'):
+                assert isinstance(present, dict), 'fullscreen needs a contains map'
+                present = {**present, 'coords.x': 0, 'coords.y': 0,
+                           'coords.w': self.width, 'coords.h': self.height}
+            if step.get('center_x'):
+                assert isinstance(present, dict) and 'coords.w' in present, \
+                    'center_x needs coords.w in contains'
+                present = {**present, 'coords.x': (self.width - present['coords.w']) // 2}
+            if 'bottom_margin' in step:
+                assert isinstance(present, dict) and (('coords.y' in present) != ('coords.h' in present)), \
+                    'bottom_margin needs either coords.y or coords.h in contains'
+                bottom = self.height - int(step['bottom_margin'])
+                if 'coords.h' in present:
+                    present = {**present, 'coords.y': bottom - present['coords.h']}
+                else:
+                    present = {**present, 'coords.h': bottom - present['coords.y']}
             include_layers = bool((step.get('params') or {}).get(
                 'include_layers', False))
             present_result = (self._find_or_none(

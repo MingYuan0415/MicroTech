@@ -13,13 +13,8 @@
     {
       "cmd": "wait_idle"
     },
-    {
-      "cmd": "tree_assert",
-      "contains": {
-        "type": "lv_label",
-        "text": "选择时长后开始"
-      }
-    },
+    {"cmd": "tree_assert", "contains": {"text": "已选 5 分钟"}},
+    {"cmd": "tap_image", "semantic": "0x5798"},
     {
       "cmd": "tap_text",
       "text": "10 分"
@@ -31,17 +26,8 @@
         "text": "10:00"
       }
     },
-    {
-      "cmd": "tap_text",
-      "text": "开始"
-    },
-    {
-      "cmd": "tree_assert",
-      "contains": {
-        "type": "lv_label",
-        "text": "倒计时进行中"
-      }
-    },
+    {"cmd": "tap_image", "semantic": "0x5794"},
+    {"cmd": "tree_assert", "contains": {"text": "进行中"}},
     {
       "cmd": "navigate",
       "app": "home",
@@ -69,18 +55,17 @@
     {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
     {"cmd": "step", "times": 30},
     {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"app_id": "clock"}},
-    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "活动卡片 · 1", "flags.visible": true}},
-    {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 30},
-    {"cmd": "step", "times": 2},
-    {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "tree_assert", "contains": {"text": "倒计时", "flags.visible": true}, "params": {"include_layers": true}},
+    {"cmd": "tap_text", "text": "倒计时", "include_layers": true},
     {"cmd": "wait_idle"},
     {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "倒计时", "flags.visible": true}},
-    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "返回控制中心", "flags.visible": true}},
-    {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 30},
-    {"cmd": "step", "times": 2},
-    {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 30},
+    {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
+    {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5795"}},
+    {"cmd": "tap_image", "semantic": "0x5792"},
+    {"cmd": "step", "ms": 660},
+    {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
     {"cmd": "wait_idle"},
-    {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "活动卡片 · 1", "flags.visible": true}},
+    {"cmd": "tree_assert", "contains": {"text": "倒计时", "flags.visible": true}, "params": {"include_layers": true}},
     {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "Wi-Fi", "flags.visible": true}}
   ]
 }

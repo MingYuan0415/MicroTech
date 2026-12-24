@@ -19,10 +19,10 @@
   {"cmd": "step", "times": 25},
   {"cmd": "wait_idle"},
   {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "录音详情"}},
-  {"cmd": "tap_text", "text": "播放"},
+  {"cmd": "tap_image", "semantic": "0x5794"},
   {"cmd": "step", "times": 10},
   {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "播放中"}},
-  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "停止"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5796"}},
   {"cmd": "screenshot", "name": "recorder_playback_on.png", "wait_idle": false},
   {"cmd": "key", "button": "power", "action": "click"},
   {"cmd": "step", "times": 40},
@@ -34,11 +34,11 @@
   {"cmd": "pm", "get": true, "pm_state": 0},
   {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "录音详情"}},
   {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "播放中"}},
-  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "停止"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5796"}},
   {"cmd": "screenshot", "name": "recorder_playback_wake.png", "wait_idle": false},
-  {"cmd": "tap_text", "text": "停止"},
+  {"cmd": "tap_image", "semantic": "0x5796"},
   {"cmd": "step", "times": 20},
   {"cmd": "wait_idle"},
-  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "播放"}}
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5794"}}
  ]
 }

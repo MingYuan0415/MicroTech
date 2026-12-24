@@ -160,6 +160,12 @@ The rest of the policy:
 
 ## Define Input Ownership
 
+Measure a control by the usable hit area after clipping and system gesture
+reserves. A glyph can sit inside a larger button. Check that a drag beginning
+and ending inside a wide row cannot accidentally open it when LVGL reports a
+click. Keep page scrolling and continuous edits on distinct input surfaces
+where the axes would otherwise compete.
+
 - Let the nearest interactive ancestor own an ordinary tap whenever possible.
   LVGL 9.6 generic objects start clickable, while labels remove `CLICKABLE` in
   their constructor. Inspect each widget class rather than assuming defaults.
@@ -173,15 +179,12 @@ The rest of the policy:
 - Verify taps and vertical drags that begin over every child label, icon,
   image, and nested control. Confirm that an interactive child neither
   triggers its parent accidentally nor blocks the intended page scroll.
-- A row container that forwards taps to an inner switch needs three
-  coordinated pieces: make the row `CLICKABLE` (drop `PRESS_LOCK`), toggle
-  the switch on the row's `CLICKED`, and emit `LV_EVENT_VALUE_CHANGED`
-  explicitly because a programmatic state flip never fires it; guard the
-  handler with `lv_event_get_target(event) !=
-  lv_event_get_current_target(event)`, since 9.6 propagates a child's
-  `CLICKED` up to clickable ancestors and an unguarded forward double-toggles
-  a direct switch tap. There is no `lv_obj_toggle()` in LVGL 9.6; use
-  `lv_obj_has_state()` with add/remove.
+- `app_ui_group_add_switch()` makes the row the single touch target, including
+  the knob. LVGL 9.6 toggles a checkable widget on `RELEASED`, so a clickable
+  switch can change value even if the input device suppresses `CLICKED`.
+  The row handles its own `CLICKED`, checks for a disabled switch, changes
+  the checked state and emits `LV_EVENT_VALUE_CHANGED` once. Verify direct
+  knob taps, label taps and drags from the label onto the knob.
 - For a deferred rebuild, use `app-development` for request lifetime,
   cancellation and stale callbacks across unmount or navigation.
 - A control that activates on tap must bind only `LV_EVENT_CLICKED`; never fire
@@ -192,6 +195,9 @@ The rest of the policy:
   sends `PRESS_LOST` and cancels activation; verify with a simulator `drag` that
   starts on the control and ends outside it, asserting no navigation. In
   layers outside `app_ui`, set the equivalent press-lock policy directly.
+  For wide controls, also try a slow drag inside the bounds and a drag
+  back to the press point. App Manager tracks displacement across the
+  whole contact. A small wobble should still allow an ordinary tap.
 
 ## Validate Before Declaring the Layout Fixed
 

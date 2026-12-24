@@ -47,6 +47,8 @@ static atomic_ullong s_frame_count;
 
 static lv_display_t *s_display;
 static lv_indev_t *s_touch_indev;
+static esp_lv_adapter_touch_config_t s_touch_config;
+static atomic_bool s_touch_interrupt_pending;
 static esp_lcd_panel_handle_t s_panel;
 static void *s_draw_buf_base;
 static esp_lv_adapter_draw_bitmap_callbacks_t s_draw_callbacks;
@@ -272,11 +274,23 @@ void sim_lv_touch_update(int16_t x, int16_t y, bool pressed)
     atomic_store(&s_pointer_x, x);
     atomic_store(&s_pointer_y, y);
     atomic_store(&s_pointer_pressed, pressed);
+    if (pressed)
+    {
+        atomic_store(&s_touch_interrupt_pending, true);
+    }
 }
 
 static void _indev_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
+    /* Deliver touch activity on the LVGL worker. A held sample is not a
+     * fresh touch on every read, and idle mouse motion must not reset PM. */
+    if (atomic_exchange(&s_touch_interrupt_pending, false) &&
+            s_touch_config.callbacks.on_interrupt != NULL)
+    {
+        s_touch_config.callbacks.on_interrupt(s_touch_config.handle,
+                                              s_touch_config.callbacks.user_ctx);
+    }
     data->point.x = atomic_load(&s_pointer_x);
     data->point.y = atomic_load(&s_pointer_y);
     data->state = atomic_load(&s_pointer_pressed)
@@ -292,6 +306,8 @@ lv_indev_t *esp_lv_adapter_register_touch(
     {
         return NULL;
     }
+    s_touch_config = *config;
+    atomic_store(&s_touch_interrupt_pending, false);
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, _indev_read_cb);
     lv_indev_set_display(indev, config->disp != NULL
@@ -587,6 +603,10 @@ esp_err_t esp_lv_adapter_deinit(void)
     {
         lv_indev_delete(s_touch_indev);
         s_touch_indev = NULL;
+        s_touch_config = (esp_lv_adapter_touch_config_t)
+        {
+            0
+        };
     }
     if (s_display != NULL)
     {

@@ -47,6 +47,12 @@
    "expect": {"visible": true}
   },
   {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "不可用"}},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "absent": {"image_semantic_id": "0x5792", "flags.visible": true}},
+  {"cmd": "touch", "action": "down", "x": 42, "y": 42},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch", "action": "up", "x": 42, "y": 42},
+  {"cmd": "step", "ms": 330},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
   {"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true},
   {"cmd": "step", "times": 36},
   {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已连接"}},
@@ -67,7 +73,8 @@
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
-   "contains": {"type": "lv_obj", "coords.x": 0, "coords.y": 0, "coords.w": 368, "coords.h": 448, "styles.bg_color": "#000000", "styles.bg_opa": 255, "styles.radius": 0, "flags.visible": true}
+   "fullscreen": true,
+   "contains": {"type": "lv_obj", "styles.bg_color": "#000000", "styles.bg_opa": 255, "styles.radius": 0, "flags.visible": true}
   },
   {
    "cmd": "tree_assert",
@@ -78,25 +85,78 @@
   {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
   {"cmd": "step", "times": 12},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_slider", "value": 60}},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_slider", "value": 100}},
-  {"cmd": "touch", "action": "down", "x": 68, "y": 366},
+  {"cmd": "tree_assert", "absent": {"type": "lv_slider", "flags.visible": true}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "100%"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 85, "y0": 190, "x1": 232, "y1": 190, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "absent": {"text": "左右滑动"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "down", "x": 70, "y": 190},
   {"cmd": "step", "times": 2},
-  {"cmd": "touch", "action": "up", "x": 68, "y": 366},
-  {"cmd": "step", "ms": 1056},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已静音"}},
-  {"cmd": "drag", "x0": 216, "y0": 304, "x1": 184, "y1": 304, "steps": 6, "settle_ms": 330},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "50%"}},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "已静音"}},
+  {"cmd": "touch", "action": "move", "x": 125, "y": 190},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "move", "x": 73, "y": 190},
+  {"cmd": "step", "times": 2},
+  {"cmd": "touch", "action": "up", "x": 73, "y": 190},
+  {"cmd": "step", "times": 12},
+  {"cmd": "tree_assert", "absent": {"text": "左右滑动"}, "params": {"include_layers": true}},
+  {"cmd": "tap_text", "text": "音量", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "左右滑动"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "down", "x": 112, "y": 288},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "up", "x": 112, "y": 288},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 152, "y0": 288, "x1": 170, "y1": 288, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}, "params": {"include_layers": true}},
+  {"cmd": "screenshot", "name": "volume_fine.png"},
+  {"cmd": "drag", "x0": 172, "y0": 275, "x1": 172, "y1": 366, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "已取消 · 数值未变"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "down", "x": 168, "y": 286},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch", "action": "move", "x": 212, "y": 285},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "微调"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "move", "x": 210, "y": 136},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "松手取消"}, "params": {"include_layers": true}},
+  {"cmd": "touch", "action": "up", "x": 210, "y": 136},
+  {"cmd": "step", "ms": 330},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "已取消 · 数值未变"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 180, "y0": 300, "x1": 162, "y1": 300, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "tap_text", "text": "静音", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "未静音"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "开启静音"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 60, "y0": 343, "x1": 258, "y1": 343, "steps": 12, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "未静音"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "tree_assert", "absent": {"text": "已静音"}, "params": {"include_layers": true}},
+  {"cmd": "tap_text", "text": "静音", "include_layers": true},
+  {"cmd": "tap_text", "text": "开启静音", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "已静音"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "已静音"}, "params": {"include_layers": true}},
+  {"cmd": "screenshot", "name": "muted.png"},
+  {"cmd": "tap_text", "text": "熄屏", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "立即熄屏"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 60, "y0": 343, "x1": 258, "y1": 343, "steps": 12, "hold_steps": 2},
+  {"cmd": "pm", "get": true, "pm_state": 0},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tree_assert", "contains": {"text": "立即熄屏"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
   {
    "cmd": "tree_assert",
    "params": {"include_layers": true},
    "contains": {"type": "lv_label", "text": "熄屏"}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "待机"}
   },
   {
    "cmd": "tree_assert",
@@ -128,45 +188,18 @@
    "params": {"include_layers": true},
    "contains": {"type": "lv_label", "text": "已开启"}
   },
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "screenshot", "name": "control_center_radios.png"},
   {
-   "cmd": "touch",
-   "action": "down",
-   "x": 292,
-   "y": 105
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 292,
-   "y": 105
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "已关闭"}
-  },
-  {
-   "cmd": "assert_result",
-   "method": "sim.control_center",
-   "params": {"get": true},
-   "expect": {"visible": true}
-  },
-  {
-   "cmd": "drag",
-   "x0": 184,
-   "y0": 430,
-   "x1": 184,
-   "y1": 360,
-   "steps": 6,
-   "ms_per_move": 33,
-   "settle_ms": 495
+    "cmd": "drag",
+    "x0": 184,
+    "y0": 430,
+    "x1": 184,
+    "y1": 360,
+    "steps": 6,
+    "ms_per_move": 33,
+    "settle_ms": 495,
+    "hold_steps": 2
   },
   {
    "cmd": "wait_idle"
@@ -237,174 +270,99 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "long_press",
-   "x": 52,
-   "y": 95,
-   "ms": 700,
-   "settle_ms": 495
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "assert_result",
-   "method": "sim.control_center",
-   "params": {"get": true},
-   "expect": {"visible": false}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "Wi-Fi 开关"}
-  },
-  {
-   "cmd": "navigate",
-   "app": "home"
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "call",
-   "method": "sim.control_center",
-   "params": {"action": "show"}
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "long_press",
-   "x": 222,
-   "y": 95,
-   "ms": 700,
-   "settle_ms": 495
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "assert_result",
-   "method": "sim.control_center",
-   "params": {"get": true},
-   "expect": {"visible": false}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "蓝牙开关"}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "已关闭", "flags.hidden": false}
-  },
-  {
-   "cmd": "navigate",
-   "app": "home"
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "call",
-   "method": "sim.control_center",
-   "params": {"action": "show"}
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "long_press",
-   "x": 48,
-   "y": 174,
-   "ms": 700,
-   "settle_ms": 495
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "assert_result",
-   "method": "sim.control_center",
-   "params": {"get": true},
-   "expect": {"visible": false}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "亮度"}
-  },
-  {"cmd": "drag", "x0": 90, "y0": 247, "x1": 90, "y1": 145, "steps": 1, "hold_steps": 2},
+  {"cmd": "tap_text", "text": "蓝牙", "include_layers": true},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
+  {"cmd": "tree_assert", "contains": {"text": "蓝牙开关"}},
+  {"cmd": "tree_assert", "contains": {"text": "已绑定"}},
+  {"cmd": "tree_assert", "contains": {"text": "手机可随时连接"}},
+  {"cmd": "navigate", "app": "home", "page": "root"},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+  {"cmd": "wait_idle"},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tap_text", "text": "Wi-Fi", "include_layers": true},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
+  {"cmd": "tree_assert", "contains": {"text": "Wi-Fi 开关"}},
+  {"cmd": "navigate", "app": "home", "page": "root"},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+  {"cmd": "wait_idle"},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tap_text", "text": "亮度", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "左右滑动"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "100%"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 140, "y0": 290, "x1": 122, "y1": 290, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "99%"}, "params": {"include_layers": true}},
+  {"cmd": "screenshot", "name": "brightness_fine.png"},
+  {"cmd": "drag", "x0": 155, "y0": 300, "x1": 155, "y1": 217, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "99%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "已取消 · 数值未变"}, "params": {"include_layers": true}},
+  {"cmd": "touch_pct", "action": "down", "x_pct": 90, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_pct", "action": "move", "x_pct": 50, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_pct", "action": "move", "x_pct": 10, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "快速调节"}, "params": {"include_layers": true}},
+  {"cmd": "touch_pct", "action": "up", "x_pct": 10, "y_pct": 64},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "tree_assert", "contains": {"text": "0%"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tree_assert", "contains": {"text": "0%"}, "params": {"include_layers": true}},
+  {"cmd": "touch_bottom", "action": "down", "x_pct": 50, "y_from_bottom": 26},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_bottom", "action": "up", "x_pct": 50, "y_from_bottom": 26},
+  {"cmd": "step", "ms": 330},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
+  {"cmd": "navigate", "app": "settings", "page": "display"},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "tree_assert", "contains": {"text": "0%"}},
+  {"cmd": "tree_assert", "absent": {"text": "已保存"}},
+  {"cmd": "tap_text", "text": "亮度"},
+  {"cmd": "tree_assert", "contains": {"text": "0%"}, "params": {"include_layers": true}},
+  {"cmd": "touch_pct", "action": "down", "x_pct": 10, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_pct", "action": "move", "x_pct": 50, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "touch_pct", "action": "move", "x_pct": 90, "y_pct": 64},
+  {"cmd": "step", "ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "快速调节"}, "params": {"include_layers": true}},
+  {"cmd": "touch_pct", "action": "up", "x_pct": 90, "y_pct": 64},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "tree_assert", "contains": {"text": "100%"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 2, "y0": 247, "x1": 196, "y1": 247, "steps": 8, "hold_steps": 2},
+  {"cmd": "step", "ms": 660},
   {"cmd": "tree_assert", "contains": {"text": "100%"}},
-  {"cmd": "tree_assert", "absent": {"text": "已保存"}},
-  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
-  {"cmd": "step", "times": 12},
-  {"cmd": "drag", "x0": 330, "y0": 212, "x1": 32, "y1": 212, "steps": 8, "hold_steps": 2},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "0%"}},
-  {"cmd": "call", "method": "sim.control_center", "params": {"action": "hide"}},
-  {"cmd": "step", "times": 32},
-  {"cmd": "tree_assert", "contains": {"text": "0%"}},
+  {"cmd": "tree_assert", "contains": {"text": "自动熄屏"}},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {"cmd": "navigate", "app": "settings", "page": "root"},
-  {"cmd": "step", "times": 30},
-  {"cmd": "tree_assert", "contains": {"text": "0%"}},
-  {
-   "cmd": "navigate",
-   "app": "home"
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "call",
-   "method": "sim.control_center",
-   "params": {"action": "show"}
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "long_press",
-   "x": 48,
-   "y": 266,
-   "ms": 700,
-   "settle_ms": 495
-  },
-  {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "assert_result",
-   "method": "sim.control_center",
-   "params": {"get": true},
-   "expect": {"visible": false}
-  },
-  {
-   "cmd": "tree_assert",
-   "params": {"include_layers": true},
-   "contains": {"type": "lv_label", "text": "音量"}
-  },
+  {"cmd": "step", "ms": 660},
+  {"cmd": "tree_assert", "contains": {"text": "100%"}},
+  {"cmd": "navigate", "app": "settings", "page": "sound"},
+  {"cmd": "step", "ms": 660},
   {"cmd": "tree_assert", "contains": {"text": "已静音"}},
-  {"cmd": "drag", "x0": 90, "y0": 204, "x1": 90, "y1": 100, "steps": 6, "hold_steps": 2},
-  {"cmd": "tree_assert", "absent": {"text": "已保存"}},
-  {"cmd": "tree_assert", "contains": {"text": "50%"}},
-  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
-  {"cmd": "step", "times": 12},
-  {"cmd": "drag", "x0": 184, "y0": 304, "x1": 62, "y1": 304, "steps": 6, "hold_steps": 2},
-  {"cmd": "touch", "action": "down", "x": 184, "y": 420},
-  {"cmd": "step", "times": 2},
-  {"cmd": "touch", "action": "up", "x": 184, "y": 420},
-  {"cmd": "step", "times": 24},
-  {"cmd": "tree_assert", "contains": {"text": "10%"}},
-  {"cmd": "tap_text", "text": "-5%"},
-  {"cmd": "tree_assert", "contains": {"text": "5%"}},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}},
+  {"cmd": "tap_text", "text": "音量"},
+  {"cmd": "tree_assert", "contains": {"text": "60%"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 138, "y0": 283, "x1": 156, "y1": 283, "steps": 8, "hold_steps": 2},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "已静音"}},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}},
   {"cmd": "tap_text", "text": "扬声器静音"},
-  {
-   "cmd": "navigate",
-   "app": "home"
-  },
-  {
-   "cmd": "wait_idle"
-  }
+  {"cmd": "tap_text", "text": "取消静音"},
+  {"cmd": "tree_assert", "absent": {"text": "已静音"}},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}},
+  {"cmd": "navigate", "app": "home", "page": "root"},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+  {"cmd": "wait_idle"},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": true}},
+  {"cmd": "tree_assert", "contains": {"text": "61%"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "contains": {"text": "静音"}, "params": {"include_layers": true}},
+  {"cmd": "drag", "x0": 2, "y0": 247, "x1": 196, "y1": 247, "steps": 8, "hold_steps": 2},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}}
  ]
 }

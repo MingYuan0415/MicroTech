@@ -1,6 +1,8 @@
 #include "apps_integration_runtime.h"
 
 #include "app_manager.h"
+#include "app_manager_display.h"
+#include "app_manager_keymap.h"
 #include "audio_service.h"
 #include "event_bus.h"
 #include "esp_app_desc.h"
@@ -31,6 +33,11 @@ EVENT_BUS_DEFINE_ID(TIME_SERVICE_MSG);
 EVENT_BUS_DEFINE_ID(WEATHER_SERVICE_MSG);
 
 static uint8_t s_brightness = 192;
+static uint8_t s_panel_brightness = 192;
+static unsigned s_brightness_commits;
+static uint32_t s_brightness_revision;
+static atomic_uint s_volume_revision;
+static bool s_brightness_pending;
 static int32_t s_screen_timeout_ms = 30000;
 static int32_t s_standby_timeout_ms = 5000;
 static bool s_standby_supported = true;
@@ -74,6 +81,8 @@ static atomic_uint s_audio_read_count;
 static atomic_uint s_audio_set_volume_count;
 static atomic_int s_audio_read_peak;
 static atomic_bool s_audio_fail_next_volume;
+static atomic_bool s_audio_fail_after_volume;
+static atomic_bool s_audio_fail_next_mute;
 static atomic_uint s_weather_snapshot_index;
 static atomic_uint s_weather_snapshot_acquires;
 static atomic_bool s_weather_previous;
@@ -106,6 +115,10 @@ static void _host_key_bindings_reset(void)
 void host_runtime_reset(void)
 {
     s_brightness = 192;
+    s_panel_brightness = 192;
+    s_brightness_commits = 0U;
+    s_brightness_revision = 0U;
+    s_brightness_pending = false;
     _host_key_bindings_reset();
     s_screen_timeout_ms = 30000;
     s_standby_timeout_ms = 5000;
@@ -139,6 +152,9 @@ void host_runtime_reset(void)
     atomic_store(&s_audio_set_volume_count, 0U);
     atomic_store(&s_audio_read_peak, 512);
     atomic_store(&s_audio_fail_next_volume, false);
+    atomic_store(&s_audio_fail_after_volume, false);
+    atomic_store(&s_audio_fail_next_mute, false);
+    atomic_store(&s_volume_revision, 0U);
     atomic_store(&s_nv_volume, 0U);
     atomic_store(&s_nv_volume_present, false);
     atomic_store(&s_nv_volume_set_count, 0U);
@@ -612,6 +628,22 @@ void host_audio_fail_next_volume(void)
     atomic_store(&s_audio_fail_next_volume, true);
 }
 
+void host_audio_fail_after_volume(void)
+{
+    atomic_store(&s_audio_fail_after_volume, true);
+}
+
+void host_audio_fail_next_mute(void)
+{
+    atomic_store(&s_audio_fail_next_mute, true);
+}
+
+void host_volume_shortcut(uint8_t volume)
+{
+    assert(audio_service_set_volume_persisted(volume) == ESP_OK);
+    ++s_volume_revision;
+}
+
 void host_audio_fail_next_release(void)
 {
     pthread_mutex_lock(&s_audio_mutex);
@@ -1068,6 +1100,10 @@ esp_err_t audio_service_set_volume(uint8_t percent)
         return ESP_FAIL;
     }
     atomic_store(&s_audio_volume, percent);
+    if (atomic_exchange(&s_audio_fail_after_volume, false))
+    {
+        return ESP_FAIL;
+    }
     return ESP_OK;
 }
 
@@ -1102,6 +1138,10 @@ esp_err_t audio_service_get_volume(uint8_t *percent)
 
 esp_err_t audio_service_set_mute(bool muted)
 {
+    if (atomic_exchange(&s_audio_fail_next_mute, false))
+    {
+        return ESP_FAIL;
+    }
     atomic_store(&s_audio_muted, muted);
     return ESP_OK;
 }
@@ -1132,16 +1172,83 @@ esp_err_t audio_service_get_pa(bool *enabled)
     return ESP_OK;
 }
 
+esp_err_t app_manager_volume_read(const app_manager_control_center_ops_t *ops,
+                                  uint8_t *percent, uint32_t *revision)
+{
+    *revision = s_volume_revision;
+    return ops->get_volume(percent);
+}
+
+esp_err_t app_manager_volume_edit(const app_manager_control_center_ops_t *ops,
+                                  uint32_t revision, uint8_t percent, bool commit)
+{
+    if (revision != s_volume_revision)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return commit && ops->set_volume_persisted != NULL ?
+           ops->set_volume_persisted(percent) : ops->set_volume(percent);
+}
+
+esp_err_t app_manager_control_brightness_read(app_manager_brightness_t *snapshot)
+{
+    snapshot->raw = s_brightness;
+    snapshot->revision = s_brightness_revision;
+    snapshot->pending = s_brightness_pending;
+    return ESP_OK;
+}
+
+esp_err_t app_manager_control_brightness_edit(uint32_t revision, uint8_t raw, bool commit)
+{
+    if (revision != s_brightness_revision)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_panel_brightness = raw;
+    if (commit)
+    {
+        s_brightness = raw;
+        ++s_brightness_commits;
+    }
+    return ESP_OK;
+}
+
+void host_brightness_begin_external(uint8_t brightness)
+{
+    ++s_brightness_revision;
+    s_brightness_pending = true;
+    s_panel_brightness = brightness;
+    ++s_brightness_commits;
+}
+
+void host_brightness_finish_external(void)
+{
+    assert(s_brightness_pending);
+    s_brightness = s_panel_brightness;
+    s_brightness_pending = false;
+}
+
 esp_err_t app_manager_screen_set_brightness(uint8_t brightness)
 {
-    s_brightness = brightness;
+    host_brightness_begin_external(brightness);
+    host_brightness_finish_external();
     return ESP_OK;
 }
 
 esp_err_t app_manager_screen_set_brightness_temp(uint8_t brightness)
 {
-    (void)brightness;
+    s_panel_brightness = brightness;
     return ESP_OK;
+}
+
+unsigned host_brightness_commits(void)
+{
+    return s_brightness_commits;
+}
+
+uint8_t host_panel_brightness(void)
+{
+    return s_panel_brightness;
 }
 
 uint8_t app_manager_screen_get_brightness(void)

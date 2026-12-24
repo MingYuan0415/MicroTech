@@ -59,6 +59,11 @@ against the current project style.
 
 ## Universal Floor vs Profile-Relative
 
+Read the screen at rest, then while a finger covers the active control.
+Check whether the changing value remains legible, whether passive summaries
+look draggable, and whether the intended action is still the strongest shape.
+Compare the same task across supported targets with real labels and icons.
+
 **Universal floor** — always report, regardless of style:
 
 - text contrast below the profile's numeric floor;
@@ -112,7 +117,7 @@ checked: unreachable states, missing screenshots, hardware-only timing.
 
 ## Prohibited
 
-- Do not use the current `dark_sparse` profile as an implicit baseline.
+- Use the resolved profile as the visual baseline.
 - Do not demand a specific palette, radius, font or decoration unless the
   active profile requires it.
 - Do not call a style “bad” because it differs from the previous screen.

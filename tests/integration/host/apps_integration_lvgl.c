@@ -13,7 +13,7 @@
  * remounting the root during its back transition exceeded the old 256-slot
  * pool and made one label's creation fail without exercising any product
  * behavior. */
-#define HOST_LV_OBJECT_CAPACITY 384U
+#define HOST_LV_OBJECT_CAPACITY 512U
 /* A task-switcher row binds pressed, pressing, released, press-lost and
  * clicked handlers, so the fake must hold more than the old four slots. */
 #define HOST_LV_EVENT_CAPACITY  8U
@@ -4026,6 +4026,9 @@ bool host_lv_touch_release(int32_t x, int32_t y)
 {
     if (!s_pointer_indev.sequence_active)
     {
+        /* A deleted widget stops receiving events. The device read callback
+         * still observes the physical release and ends its gesture. */
+        _host_lv_feed_read_cb(LV_INDEV_STATE_RELEASED, x, y);
         return false;
     }
 

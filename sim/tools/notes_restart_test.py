@@ -123,6 +123,7 @@ def _create_note_and_flags(build, data_dir, nvs_dir, sd_dir, shots):
             {'cmd': 'step', 'ms': 660},
             {'cmd': 'sleep_ms', 'ms': 150},
             {'cmd': 'step', 'ms': 330},
+            {'cmd': 'tap_image', 'semantic': '0x5786'},
             {'cmd': 'tap_text', 'text': '写笔记'},
             {'cmd': 'step', 'ms': 660},
             {'cmd': 'touch_pct', 'action': 'down', 'x_pct': 50, 'y_pct': 40},

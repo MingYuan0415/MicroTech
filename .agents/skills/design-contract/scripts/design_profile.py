@@ -880,7 +880,16 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result["count"] >= 3 else 1
         if args.command == "check-current":
             root = repo_root()
-            profile_path = Path(args.profile) if args.profile else root / "doc" / "design" / "profiles" / "dark_sparse.json"
+            if args.profile:
+                profile_path = Path(args.profile)
+            else:
+                active = load_json(active_path)
+                profile_path = profiles_dir / f"{active['profile']}.json"
+                selected = load_json(profile_path)
+                if selected["id"] != active["profile"]:
+                    raise DesignProfileError("UNKNOWN_PROFILE", active["profile"])
+                if selected["version"] != active["profile_version"]:
+                    raise DesignProfileError("VERSION_MISMATCH", "active profile version differs")
             colors_header = Path(args.colors_header) if args.colors_header else root / "layers" / "app_manager" / "app_theme" / "include" / "app_theme_colors.h"
             ui_header = Path(args.ui_header) if args.ui_header else root / "layers" / "apps" / "common" / "include" / "app_ui_theme.h"
             findings = check_current(profile_path, colors_header, ui_header)

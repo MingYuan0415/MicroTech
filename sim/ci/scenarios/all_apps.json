@@ -97,13 +97,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "写笔记"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5786"}},
   {
    "cmd": "navigate",
    "app": "home",
@@ -179,13 +173,8 @@
    "cmd": "step",
    "times": 10
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "选择时长后开始"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "已选 5 分钟"}},
+  {"cmd": "tap_image", "semantic": "0x5798"},
   {
    "cmd": "tap_text",
    "text": "10 分"
@@ -197,25 +186,13 @@
     "text": "10:00"
    }
   },
-  {
-   "cmd": "tap_text",
-   "text": "开始"
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "倒计时进行中"
-   }
-  },
+  {"cmd": "tap_image", "semantic": "0x5794"},
+  {"cmd": "tree_assert", "contains": {"text": "进行中"}},
   {
    "cmd": "screenshot",
    "name": "clock_countdown.png"
   },
-  {
-   "cmd": "tap_text",
-   "text": "暂停"
-  },
+  {"cmd": "tap_image", "semantic": "0x5795"},
   {
    "cmd": "tree_assert",
    "contains": {
@@ -223,17 +200,10 @@
     "text": "已暂停"
    }
   },
-  {
-   "cmd": "tap_text",
-   "text": "重置"
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "选择时长后开始"
-   }
-  },
+  {"cmd": "tap_image", "semantic": "0x5790"},
+  {"cmd": "tap_text", "text": "重置倒计时"},
+  {"cmd": "tree_assert", "contains": {"text": "已选 10 分钟"}},
+  {"cmd": "tap_image", "semantic": "0x5798"},
   {
    "cmd": "tap_text",
    "text": "自定义"
@@ -245,32 +215,17 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 10 分钟"
-   }
-  },
-  {
-   "cmd": "tap_text",
-   "text": "25 分"
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 25 分钟"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "0 小时 10 分钟"}},
+  {"cmd": "tap_image", "semantic": "0x5793"},
+  {"cmd": "tree_assert", "contains": {"text": "选择分钟"}},
+  {"cmd": "drag", "x0": 160, "y0": 278, "x1": 160, "y1": 211, "steps": 6, "hold_steps": 2},
+  {"cmd": "step", "ms": 330},
+  {"cmd": "tree_assert", "contains": {"text": "0 小时 13 分钟"}},
   {
    "cmd": "screenshot",
    "name": "clock_duration.png"
   },
-  {
-   "cmd": "tap_text",
-   "text": "确定"
-  },
+  {"cmd": "tap_image", "semantic": "0x5782"},
   {
    "cmd": "step",
    "times": 25
@@ -278,32 +233,12 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "25:00"
-   }
-  },
-  {
-   "cmd": "tap_text",
-   "text": "开始"
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "倒计时进行中"
-   }
-  },
-  {
-   "cmd": "tap_text",
-   "text": "暂停"
-  },
-  {
-   "cmd": "tap_text",
-   "text": "重置"
-  },
+  {"cmd": "tree_assert", "contains": {"text": "13:00"}},
+  {"cmd": "tap_image", "semantic": "0x5794"},
+  {"cmd": "tree_assert", "contains": {"text": "进行中"}},
+  {"cmd": "tap_image", "semantic": "0x5795"},
+  {"cmd": "tap_image", "semantic": "0x5790"},
+  {"cmd": "tap_text", "text": "重置倒计时"},
   {
    "cmd": "navigate",
    "app": "clock",
@@ -393,21 +328,12 @@
     "text": "2026年8月"
    }
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "8月5日 周三 · 第32周 · 第217天"
-   }
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_obj",
-    "coords.y": 64,
-    "flags.scrollable": false
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "8月5日 周三"}},
+  {"cmd": "tree_assert", "contains": {"text": "第32周 · 第217天"}},
+  {"cmd": "tap_image", "semantic": "0x5798"},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5782"}},
+  {"cmd": "tap_image", "semantic": "0x5781"},
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calendar.png"
@@ -430,14 +356,7 @@
     "text": "计算器"
    }
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_obj",
-    "coords.y": 64,
-    "flags.scrollable": false
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
   {
    "cmd": "touch",
    "action": "down",
@@ -546,14 +465,7 @@
     "text": "56"
    }
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_obj",
-    "coords.y": 64,
-    "flags.scrollable": false
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calculator.png"
@@ -772,7 +684,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "删除 3 个录音？此操作无法撤销。"
+    "text": "删除 3 个录音？无法撤销。"
    }
   },
   {
@@ -886,20 +798,8 @@
     "text": "录音详情"
    }
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "播放"
-   }
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "删除"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5794"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5783"}},
   {
    "cmd": "screenshot",
    "name": "recorder_detail.png"
@@ -964,22 +864,17 @@
     "text": "自动熄屏"
    }
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 143,
-   "y": 268
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 143,
-   "y": 268
-  },
+  {"cmd": "tap_text", "text": "自动熄屏"},
+  {"cmd": "tap_text", "text": "30 秒"},
+  {"cmd": "tree_assert", "contains": {"text": "熄屏后待机", "flags.visible": true}},
+  {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+  {"cmd": "wait_idle"},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_label", "text": "待机"}},
+  {"cmd": "tap_text", "text": "待机", "include_layers": true},
+  {"cmd": "tree_assert", "contains": {"text": "立即待机"}, "params": {"include_layers": true}},
+  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "drag", "x0": 184, "y0": 438, "x1": 184, "y1": 360, "steps": 6, "hold_steps": 2, "settle_ms": 495},
+  {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {
    "cmd": "step",
    "times": 10
@@ -1016,22 +911,9 @@
    "cmd": "step",
    "times": 25
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 308,
-   "y": 268
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 308,
-   "y": 268
-  },
+  {"cmd": "tap_text", "text": "自动熄屏"},
+  {"cmd": "tap_text", "text": "从不"},
+  {"cmd": "tree_assert", "absent": {"text": "熄屏后待机", "flags.visible": true}},
   {
    "cmd": "step",
    "times": 10
@@ -1157,13 +1039,8 @@
     "text": "文件管理"
    }
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "上级"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5780"}},
+  {"cmd": "tree_assert", "absent": {"image_semantic_id": "0x579B", "flags.visible": true}},
   {
    "cmd": "navigate",
    "app": "settings",

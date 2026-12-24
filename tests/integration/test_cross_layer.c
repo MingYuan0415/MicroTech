@@ -27,7 +27,6 @@
 #include "recorder_service.h"
 #include "app_wifi_credentials.h"
 #include "weather_app_internal.h"
-#include "weather_background.h"
 #include "weather_service.h"
 #include "app_image_ids.h"
 #include "app_ui.h"
@@ -152,6 +151,7 @@ typedef struct snapshot_transition_counts
     size_t animation_starts;
     size_t live_animations;
     size_t live_allocations;
+    size_t allocation_calls;
 } snapshot_transition_counts_t;
 
 typedef struct first_frame_probe_config
@@ -747,13 +747,6 @@ typedef struct font_query
 
 static lv_font_t s_theme_fonts[APP_THEME_FONT_MAX];
 
-typedef struct visible_slider_snapshot
-{
-    int32_t value;
-    bool pressed;
-    bool disabled;
-} visible_slider_snapshot_t;
-
 typedef struct label_layout_query
 {
     const char *text;
@@ -996,63 +989,6 @@ static esp_err_t _query_label_input_on_ui(void *arg)
     return ESP_OK;
 }
 
-static esp_err_t _drag_visible_slider_on_ui(void *arg)
-{
-    const int32_t value = *(const int32_t *)arg;
-    return host_lv_visible_slider_drag(value) ? ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-static esp_err_t _release_visible_slider_on_ui(void *arg)
-{
-    (void)arg;
-    return host_lv_visible_slider_release() ? ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-static esp_err_t _cancel_visible_slider_on_ui(void *arg)
-{
-    (void)arg;
-    return host_lv_visible_slider_cancel() ? ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-static esp_err_t _query_visible_slider_on_ui(void *arg)
-{
-    visible_slider_snapshot_t *snapshot = arg;
-    return host_lv_visible_slider_snapshot(&snapshot->value,
-                                           &snapshot->pressed,
-                                           &snapshot->disabled) ? ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-typedef struct cc_slider_request
-{
-    size_t index;
-    int32_t value;
-    visible_slider_snapshot_t snapshot;
-} cc_slider_request_t;
-
-static esp_err_t _cc_slider_drag_on_ui(void *arg)
-{
-    cc_slider_request_t *request = arg;
-    return host_lv_visible_slider_at_drag(request->index, request->value) ?
-           ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-static esp_err_t _cc_slider_release_on_ui(void *arg)
-{
-    const cc_slider_request_t *request = arg;
-    return host_lv_visible_slider_at_release(request->index) ?
-           ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
-static esp_err_t _cc_slider_snapshot_on_ui(void *arg)
-{
-    cc_slider_request_t *request = arg;
-    return host_lv_visible_slider_at_snapshot(request->index,
-            &request->snapshot.value,
-            &request->snapshot.pressed,
-            &request->snapshot.disabled) ? ESP_OK
-           : ESP_ERR_NOT_FOUND;
-}
-
 static esp_err_t _cc_card_height_on_ui(void *arg)
 {
     return host_lv_sys_layer_card_height(arg) ? ESP_OK : ESP_ERR_NOT_FOUND;
@@ -1145,6 +1081,7 @@ static esp_err_t _query_snapshot_transition_counts_on_ui(void *arg)
     counts->animation_starts = host_lv_generic_animation_start_count();
     counts->live_animations = host_lv_generic_animation_count();
     counts->live_allocations = host_lv_snapshot_live_allocation_count();
+    counts->allocation_calls = host_lv_snapshot_allocation_call_count();
     return ESP_OK;
 }
 
@@ -1403,32 +1340,6 @@ static snapshot_transition_counts_t _snapshot_transition_counts(void)
     assert(app_manager_ui_call(_query_snapshot_transition_counts_on_ui,
                                &counts, UI_TIMEOUT_MS) == ESP_OK);
     return counts;
-}
-
-static void _drag_visible_slider(int32_t value)
-{
-    assert(app_manager_ui_call(_drag_visible_slider_on_ui, &value,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
-static void _release_visible_slider(void)
-{
-    assert(app_manager_ui_call(_release_visible_slider_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
-static void _cancel_visible_slider(void)
-{
-    assert(app_manager_ui_call(_cancel_visible_slider_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
-static visible_slider_snapshot_t _visible_slider_snapshot(void)
-{
-    visible_slider_snapshot_t snapshot = {0};
-    assert(app_manager_ui_call(_query_visible_slider_on_ui, &snapshot,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    return snapshot;
 }
 
 static bool _touch(touch_action_t action, int32_t x, int32_t y)
@@ -1791,61 +1702,6 @@ static bool _wait_for_dynamic_task_count(size_t expected)
     return false;
 }
 
-static bool _wait_for_audio_read_count(unsigned minimum)
-{
-    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS; ++attempt)
-    {
-        if (host_audio_read_count() >= minimum)
-        {
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
-static bool _wait_for_audio_volume(uint8_t expected)
-{
-    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS; ++attempt)
-    {
-        if (host_audio_volume() == expected)
-        {
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
-static bool _wait_for_audio_set_volume_count(unsigned expected)
-{
-    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS; ++attempt)
-    {
-        if (host_audio_set_volume_count() >= expected)
-        {
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
-static bool _wait_for_visible_slider_enabled(void)
-{
-    for (unsigned attempt = 0; attempt < WAIT_ATTEMPTS; ++attempt)
-    {
-        assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                                   UI_TIMEOUT_MS) == ESP_OK);
-        const visible_slider_snapshot_t slider = _visible_slider_snapshot();
-        if (!slider.disabled)
-        {
-            return true;
-        }
-        _sleep_one_ms();
-    }
-    return false;
-}
-
 static bool _wait_for_transitioning(void)
 {
     bool transitioning = false;
@@ -1884,70 +1740,6 @@ static void _assert_event_slot_headroom(size_t occupied)
     {
         assert(event_bus_unsubscribe(handles[index]) == ESP_OK);
     }
-}
-
-static __attribute__((unused)) void _exercise_audio_volume_slider(void)
-{
-    assert(_wait_for_text_with_timers("60%"));
-    const unsigned reads_before = host_audio_read_count();
-    const unsigned sets_before = host_audio_set_volume_count();
-
-    _drag_visible_slider(67);
-    assert(_ui_has_text("67%"));
-    _cancel_visible_slider();
-    visible_slider_snapshot_t slider = _visible_slider_snapshot();
-    assert(slider.value == 60);
-    assert(!slider.pressed);
-    assert(!slider.disabled);
-    assert(_ui_has_text("60%"));
-    assert(host_audio_set_volume_count() == sets_before);
-
-    _drag_visible_slider(73);
-    slider = _visible_slider_snapshot();
-    assert(slider.value == 73);
-    assert(slider.pressed);
-    assert(!slider.disabled);
-    assert(_ui_has_text("73%"));
-    assert(host_audio_volume() == 60U);
-    assert(host_audio_set_volume_count() == sets_before);
-
-    assert(_wait_for_audio_read_count(reads_before + 2U));
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    slider = _visible_slider_snapshot();
-    assert(slider.value == 73);
-    assert(slider.pressed);
-    assert(_ui_has_text("73%"));
-    assert(host_audio_volume() == 60U);
-    assert(host_audio_set_volume_count() == sets_before);
-
-    _drag_visible_slider(81);
-    assert(_ui_has_text("81%"));
-    assert(host_audio_volume() == 60U);
-    assert(host_audio_set_volume_count() == sets_before);
-
-    _release_visible_slider();
-    assert(_wait_for_audio_volume(81U));
-    assert(host_audio_set_volume_count() == sets_before + 1U);
-    assert(_wait_for_visible_slider_enabled());
-    slider = _visible_slider_snapshot();
-    assert(slider.value == 81);
-    assert(!slider.pressed);
-    assert(!slider.disabled);
-    assert(_ui_has_text("81%"));
-    assert(host_audio_set_volume_count() == sets_before + 1U);
-
-    host_audio_fail_next_volume();
-    _drag_visible_slider(92);
-    _release_visible_slider();
-    assert(_wait_for_audio_set_volume_count(sets_before + 2U));
-    assert(_wait_for_visible_slider_enabled());
-    slider = _visible_slider_snapshot();
-    assert(slider.value == 81);
-    assert(!slider.pressed);
-    assert(!slider.disabled);
-    assert(_ui_has_text("81%"));
-    assert(host_audio_volume() == 81U);
 }
 
 static void _initialize_stack(void)
@@ -2028,10 +1820,20 @@ static void _publish_weather_and_wait(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
 }
 
+static void _step_weather_clock(int64_t epoch)
+{
+    host_time_set_local_epoch(epoch);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+}
+
 static void _test_weather_clock_changes(void)
 {
-    host_time_set_local_epoch(1785931210);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    _step_weather_clock(1785931210);
+    assert(_ui_has_text("更新于 08:00"));
+    _step_weather_clock(1785974400);
+    assert(_ui_has_text("08/05 08:00"));
+    _step_weather_clock(1785931210);
+    assert(_ui_has_text("更新于 08:00"));
     assert(_ui_has_text("预警记录"));
     assert(_ui_has_text("时段已过"));
 
@@ -2040,6 +1842,33 @@ static void _test_weather_clock_changes(void)
     _publish_weather_and_wait();
     assert(_ui_has_text("暴雨红色预警"));
     assert(_ui_has_text("2 条"));
+    assert(_ui_has_text("更新于 08:00"));
+    host_weather_set_current_freshness(true, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("缓存 08:00"));
+    host_weather_set_current_freshness(true, true);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("已过期 08:00"));
+    host_weather_set_current_freshness(false, false);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("更新于 08:00"));
+    host_weather_set_service_state(WEATHER_SERVICE_STATE_WAITING_NETWORK, 0U);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("离线 · 缓存 08:00"));
+    assert(!_ui_visible_text_count("Wi-Fi 设置"));
+    host_weather_set_refresh_result(ESP_ERR_INVALID_STATE);
+    _click_action(LV_SYMBOL_REFRESH);
+    assert(_ui_has_text("离线 · 缓存 08:00"));
+    host_weather_set_refresh_result(ESP_OK);
+    host_weather_set_current_freshness(true, true);
+    _publish_weather_and_wait();
+    assert(_ui_has_text("离线 · 已过期 08:00"));
+    _step_weather_clock(1785974400);
+    assert(_ui_has_text("离线 · 已过期\n08/05 08:00"));
+    host_weather_set_current_freshness(false, false);
+    host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
+    host_time_set_local_epoch(1785909590);
+    _publish_weather_and_wait();
     const label_layout_query_t alert_layout =
         _ui_label_layout("暴雨红色预警", &s_theme_fonts[APP_THEME_FONT_SMALL]);
     assert(alert_layout.long_mode == LV_LABEL_LONG_WRAP);
@@ -2078,14 +1907,15 @@ static void _test_weather_clock_changes(void)
 static void _test_weather_hour_batches(void)
 {
     const lv_resource_counts_t first = _lv_resource_counts();
-    assert(first.timers == 1U);
+    /* The active page clock outlives the incremental hourly-card loader. */
+    assert(first.timers == 2U);
     assert(_ui_has_text("12:00"));
     assert(!_ui_has_text("13:00"));
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text("14:00"));
     assert(!_ui_has_text("15:00"));
     _click_action("实况");
-    assert(_lv_resource_counts().timers == 0U);
+    assert(_lv_resource_counts().timers == 1U);
     const size_t paused = _lv_resource_counts().objects;
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_lv_resource_counts().objects == paused);
@@ -2094,7 +1924,7 @@ static void _test_weather_hour_batches(void)
     _click_action("逐小时");
     assert(_ui_has_text("09:00 - 11:00"));
     assert(!_ui_has_text("12:00"));
-    assert(_lv_resource_counts().timers == 0U);
+    assert(_lv_resource_counts().timers == 1U);
     host_weather_set_hour_count(12U);
     _publish_weather_and_wait();
     assert(_lv_resource_counts().objects == first.objects);
@@ -2103,7 +1933,7 @@ static void _test_weather_hour_batches(void)
         assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     }
     assert(_ui_has_text("20:00"));
-    assert(_lv_resource_counts().timers == 0U);
+    assert(_lv_resource_counts().timers == 1U);
 }
 
 static void MT_TEST_MAYBE_UNUSED _test_first_run_setup(void)
@@ -2173,14 +2003,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("31°"));
     assert(_ui_has_text("多云"));
     assert(_ui_has_text("体感36°  高34°  低27°"));
-    assert(_ui_has_text("更新于26/08/05-08:00:00"));
+    assert(_ui_has_text("08/05 08:00"));
     assert(_ui_has_text("72%"));
     assert(_ui_has_text("1.8 mm"));
     assert(_ui_visible_text_count(LV_SYMBOL_IMAGE) >= 1U);
     assert(_ui_text_has_font("Shenzhen", &s_theme_fonts[APP_THEME_FONT_HEAD]));
-    assert(_ui_text_has_font("31°", &s_theme_fonts[APP_THEME_FONT_TITLE]));
+    assert(_ui_text_has_font("31°", &s_theme_fonts[APP_THEME_FONT_DISPLAY]));
     assert(_ui_text_has_font("多云", &s_theme_fonts[APP_THEME_FONT_HEAD]));
-    assert(_ui_text_has_font("更新于26/08/05-08:00:00",
+    assert(_ui_text_has_font("08/05 08:00",
                              &s_theme_fonts[APP_THEME_FONT_SMALL]));
     assert(_ui_text_has_font("72%", &s_theme_fonts[APP_THEME_FONT_SMALL]));
     assert(_ui_text_has_font(LV_SYMBOL_REFRESH, LV_FONT_DEFAULT));
@@ -2194,11 +2024,11 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     const label_layout_query_t city_layout = _ui_label_layout(
             "Shenzhen", &s_theme_fonts[APP_THEME_FONT_HEAD]);
     const label_layout_query_t hero_layout = _ui_label_layout(
-            "31°", &s_theme_fonts[APP_THEME_FONT_TITLE]);
+            "31°", &s_theme_fonts[APP_THEME_FONT_DISPLAY]);
     const label_layout_query_t range_layout = _ui_label_layout(
             "体感36°  高34°  低27°", &s_theme_fonts[APP_THEME_FONT_SMALL]);
     const label_layout_query_t status_layout =
-        _ui_label_layout("更新于26/08/05-08:00:00",
+        _ui_label_layout("08/05 08:00",
                          &s_theme_fonts[APP_THEME_FONT_SMALL]);
     const label_layout_query_t metric_layout = _ui_label_layout(
             "72%", &s_theme_fonts[APP_THEME_FONT_SMALL]);
@@ -2440,6 +2270,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(_ui_has_text("湿度 65% · 10 km/h"));
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
+    _complete_animations();
 
     assert(host_weather_publish(false) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2498,7 +2329,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("更新于26/08/05-08:00:00"));
+    assert(_ui_has_text("08/05 08:00"));
     assert(!_ui_has_text("沿用位置"));
     host_weather_set_location_reused(false);
     assert(host_weather_publish(true) == ESP_OK);
@@ -2526,6 +2357,13 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text("等待网络"));
     assert(_ui_has_text("Wi-Fi 设置"));
+    _click_action("Wi-Fi 设置");
+    assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, APP_MANAGER_ID_SETTINGS_WIFI));
+    _complete_animations();
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
+    _complete_animations();
+    assert(_ui_has_text("等待网络"));
     host_weather_set_available_mask(
         WEATHER_SERVICE_DATA_LOCATION | WEATHER_SERVICE_DATA_CURRENT |
         WEATHER_SERVICE_DATA_ALERTS | WEATHER_SERVICE_DATA_HOURLY |
@@ -2541,10 +2379,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
                      WEATHER_PAGE_ALERTS) == ESP_OK);
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "alerts"));
     assert(_ui_has_text("共 2 条气象预警，使用缓存数据"));
+    assert(_ui_has_text("严重 · 状态未知"));
+    assert(!_ui_has_text("严重 · 预警中"));
     host_weather_set_alert_freshness(false, false);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_ui_has_text("共 2 条气象预警"));
+    assert(_ui_has_text("生效 0 条 · 共 2 条"));
+    assert(_ui_has_text("严重 · 未生效"));
+    assert(_ui_has_text("中等 · 未生效"));
     assert(host_weather_publish(false) == ESP_OK);
     host_weather_set_alert_freshness(true, false);
     assert(host_weather_publish(false) == ESP_OK);
@@ -2577,6 +2419,19 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("生效 0 条 · 共 2 条"));
+    _step_weather_clock(1785888000);
+    assert(_ui_has_text("生效 1 条 · 共 2 条"));
+    assert(_ui_has_text("严重 · 预警中"));
+    assert(_ui_has_text("中等 · 未生效"));
+    _step_weather_clock(1785909600);
+    assert(_ui_has_text("严重 · 已结束"));
+    assert(!_ui_has_text("严重 · 预警中"));
+    assert(_ui_has_text("中等 · 预警中"));
+    _step_weather_clock(-1);
+    assert(_ui_has_text("严重 · 状态未知"));
+    assert(_ui_has_text("共 2 条气象预警，时间未校准"));
+    _step_weather_clock(1785909590);
     assert(_ui_has_text("共 2 条气象预警"));
     assert(_ui_has_text("严重 · 预警中"));
     assert(_ui_has_text("中等 · 预警中"));
@@ -2601,6 +2456,14 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     _click_action("暴雨红色预警");
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "alert-detail"));
+    assert(_ui_has_text("严重 · 预警中"));
+    _step_weather_clock(1785909600);
+    assert(_ui_has_text("严重 · 已结束"));
+    assert(!_ui_has_text("严重 · 预警中"));
+    _step_weather_clock(1785887999);
+    assert(_ui_has_text("严重 · 未生效"));
+    _step_weather_clock(1785909590);
+    assert(_ui_has_text("严重 · 预警中"));
     assert(_ui_has_text(long_type));
     const label_layout_query_t type_layout =
         _ui_label_layout(long_type, &s_theme_fonts[APP_THEME_FONT_BODY]);
@@ -2615,6 +2478,10 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(!_ui_has_text(long_type));
     assert(_navigate_weather_alert_detail(
                UINT64_C(0x5678), WEATHER_ARGUMENT_ALERT_KEY) == ESP_OK);
+    assert(_ui_has_text("中等 · 预警中"));
+    _step_weather_clock(1785931200);
+    assert(_ui_has_text("中等 · 已结束"));
+    _step_weather_clock(0);
     assert(_ui_has_text("预计午后最高气温超过三十七度。"));
     assert(_ui_has_text("请减少户外活动。"));
     assert(_navigate_weather_alert_detail(
@@ -2719,7 +2586,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(host_connectivity_manager_current_operation() == 0U);
     assert(_wait_for_text("手机配网"));
     assert(_ui_has_text("在设备上配网"));
-    assert(_ui_has_text("返回设置"));
+    assert(_ui_has_text(LV_SYMBOL_LEFT));
     assert(!_ui_has_text("忘记网络"));
 
     assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
@@ -3446,7 +3313,7 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(_wait_for_text("Wi-Fi 服务不可用，请重启设备"));
     assert(!_ui_has_text("重试"));
     assert(!_ui_has_text("手机配网"));
-    assert(_ui_has_text("返回设置"));
+    assert(_ui_has_text(LV_SYMBOL_LEFT));
     _complete_animations();
     connectivity_manager_status_snapshot_t radio_fault = offline;
     radio_fault.available = true;
@@ -3679,87 +3546,44 @@ static void _exercise_real_page_screen_lifecycle(
                APP_MANAGER_LIFECYCLE_OBSERVER_AFTER) == pauses_before + 1U);
 }
 
-static esp_err_t _weather_cache_on_ui(void *arg)
+static void _test_weather_refresh_without_snapshots(void)
 {
-    (void)arg;
-    const size_t baseline = host_lv_snapshot_live_allocation_count();
-    lv_obj_t *page = lv_obj_create(lv_screen_active());
-    lv_obj_set_size(page, 368, 448);
-    weather_background_t background;
-    weather_background_create(&background, page);
-    weather_sky_selection_t sky;
-    weather_theme_resolve(306, true, false, false, 10, true, &sky);
-    weather_background_apply(&background, &sky);
-    assert(background.cache.data != NULL);
-    assert(background.cache.data_size == 368U * 448U * 2U);
-    assert(host_lv_snapshot_live_allocation_count() == baseline + 1U);
-    assert(lv_obj_has_flag(background.motif_layer, LV_OBJ_FLAG_HIDDEN));
-    const void *pixels = background.cache.data;
-    weather_theme_resolve(302, true, false, false, 22, true, &sky);
-    weather_background_apply(&background, &sky);
-    assert(background.cache.data == pixels);
-    assert(lv_obj_has_flag(background.bolt, LV_OBJ_FLAG_HIDDEN));
-    host_lv_snapshot_fail_next_captures(1U);
-    weather_background_apply(&background, &sky);
-    assert(background.cache.data == NULL);
-    assert(background.sky_dsc.header.w == 32U);
-    assert(!lv_obj_has_flag(background.motif_layer, LV_OBJ_FLAG_HIDDEN));
-    assert(!lv_obj_has_flag(background.bolt, LV_OBJ_FLAG_HIDDEN));
-    assert(host_lv_snapshot_live_allocation_count() == baseline);
-    host_lv_snapshot_fail_next_allocations(1U);
-    weather_background_apply(&background, &sky);
-    assert(background.cache.data == NULL);
-    assert(background.sky_dsc.header.w == 32U);
-    assert(memcmp(background.sky_pixels, background.sky_pixels + 8, 8) == 0);
-    lv_obj_set_size(background.root, 320, 480);
-    weather_background_apply(&background, &sky);
-    assert(background.cache.data_size == 320U * 480U * 2U);
-    weather_background_destroy(&background);
-    assert(host_lv_snapshot_live_allocation_count() == baseline);
-    lv_obj_delete(page);
-    return ESP_OK;
-}
-
-static esp_err_t _fail_weather_capture_on_ui(void *arg)
-{
-    (void)arg;
-    host_lv_snapshot_fail_next_captures(1U);
-    return ESP_OK;
-}
-
-static void _test_weather_cache_retry(void)
-{
-    const size_t live = _snapshot_transition_counts().live_allocations;
-    assert(live > 0U);
-    assert(app_manager_ui_call(_fail_weather_capture_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    const snapshot_transition_counts_t before = _snapshot_transition_counts();
     host_weather_set_current_freshness(true, false);
     _publish_weather_and_wait();
-    assert(_snapshot_transition_counts().live_allocations == live - 1U);
-    const size_t failed = _snapshot_transition_counts().captures;
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     _publish_weather_and_wait();
-    assert(_snapshot_transition_counts().captures == failed);
     _click_action(LV_SYMBOL_REFRESH);
     _publish_weather_and_wait();
-    assert(_snapshot_transition_counts().live_allocations == live);
-    assert(_snapshot_transition_counts().captures == failed + 1U);
     host_weather_set_current_freshness(false, false);
     _publish_weather_and_wait();
+    const snapshot_transition_counts_t after = _snapshot_transition_counts();
+    assert(after.allocation_calls == before.allocation_calls);
+    assert(after.live_allocations == before.live_allocations);
+    assert(after.captures == before.captures);
+}
+
+static esp_err_t _fail_weather_allocation_on_ui(void *arg)
+{
+    (void)arg;
+    host_lv_snapshot_fail_next_allocations(1U);
+    return ESP_OK;
 }
 
 static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
 {
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
     assert(host_weather_snapshot_lease_count() == 0U);
-    assert(app_manager_ui_call(_weather_cache_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    const size_t baseline = _snapshot_transition_counts().live_allocations;
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) ==
            ESP_OK);
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
     const size_t captures = _snapshot_transition_counts().captures;
+    assert(_snapshot_transition_counts().live_allocations == baseline + 1U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_snapshot_transition_counts().captures == captures);
-    _test_weather_cache_retry();
+    _test_weather_refresh_without_snapshots();
     _test_real_page_pull_resume(APP_MANAGER_ID_WEATHER, "root", 1U);
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, "root", "Shenzhen", 1U, 0U, 1U, 1U);
@@ -3770,7 +3594,7 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
                                  WEATHER_PAGE_FORECAST));
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, WEATHER_PAGE_FORECAST,
-        "详细预报", 0U, 0U, 1U, 1U);
+        "详细预报", 1U, 0U, 1U, 1U);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
 
@@ -3780,7 +3604,7 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
                                  WEATHER_PAGE_ALERTS));
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, WEATHER_PAGE_ALERTS,
-        "气象预警", 0U, 0U, 1U, 1U);
+        "气象预警", 1U, 0U, 1U, 1U);
 
     assert(_navigate_weather_alert_detail(
                UINT64_C(0x1234), WEATHER_ARGUMENT_ALERT_KEY) == ESP_OK);
@@ -3788,7 +3612,7 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
                                  WEATHER_PAGE_DETAIL));
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, WEATHER_PAGE_DETAIL,
-        "预计未来三小时有强降雨。", 0U, 0U, 1U, 1U);
+        "预计未来三小时有强降雨。", 1U, 0U, 1U, 1U);
 
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER,
@@ -3798,6 +3622,19 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
     _click_back();
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(host_weather_snapshot_lease_count() == 0U);
+    assert(_snapshot_transition_counts().live_allocations == baseline);
+
+    /* The solid fallback must still allow reading and refreshing the page. */
+    assert(app_manager_ui_call(_fail_weather_allocation_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
+    assert(_snapshot_transition_counts().live_allocations == baseline);
+    assert(_ui_has_text("31°"));
+    _test_weather_refresh_without_snapshots();
+    _click_back();
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(host_weather_snapshot_lease_count() == 0U);
+    assert(_snapshot_transition_counts().live_allocations == baseline);
 }
 
 static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
@@ -3817,14 +3654,21 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     assert(timer_service_countdown_start(10U * 60000U) == ESP_OK);
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    assert(_wait_for_text("倒计时进行中"));
+    assert(_wait_for_text("进行中"));
+    assert(!_ui_has_text("5 分"));
     assert(_snapshot_transition_counts().animation_starts > animations_before);
     assert(timer_service_countdown_pause() == ESP_OK);
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    _wait_for_text("已暂停");
-    assert(timer_service_countdown_reset() == ESP_OK);
-    _wait_for_text("选择时长后开始");
+    assert(_wait_for_text("已暂停"));
+    _tap_action(LV_SYMBOL_LIST);
+    assert(!_ui_has_text("自定义"));
+    _tap_action("重置倒计时");
+    assert(_wait_for_text("准备"));
+    _tap_action(LV_SYMBOL_EDIT);
+    assert(_ui_has_text("自定义"));
+    _tap_action("10 分");
+    assert(_ui_has_text("已选 10 分钟"));
 
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "root"));
@@ -3832,22 +3676,19 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     _click_action("秒表");
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "stopwatch"));
     _complete_animations();
-    _tap_action("开始");
-    _complete_animations();
+    _tap_action(LV_SYMBOL_PLAY);
     assert(_wait_for_text("正在计时"));
-    assert(_ui_has_text("分段"));
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    /* The fake pointer path does not drive the stand-alone lap button
-     * reliably inside a two-button control row; the simulator spec owns that
-     * gesture. Here verify the service-backed state returns to idle. */
-    assert(timer_service_stopwatch_pause() == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("轻触旗帜记录分段"));
+    _tap_action(LV_SYMBOL_PLUS);
+    assert(!_ui_has_text("还没有分段"));
+    _tap_action(LV_SYMBOL_PLUS);
+    assert(!_ui_has_text("秒表选项"));
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(_wait_for_text("已暂停"));
-    assert(timer_service_stopwatch_reset() == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_try_tap_action(LV_SYMBOL_PLUS) == ESP_ERR_NOT_FOUND);
+    _tap_action(LV_SYMBOL_LIST);
+    assert(!_ui_has_text("记录分段"));
+    _tap_action("重置秒表");
     assert(_wait_for_text("还没有分段"));
 
     _click_back();
@@ -3857,28 +3698,19 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "focus"));
     _complete_animations();
     assert(_ui_has_text("25 分专注 · 5 分休息"));
-    _tap_action("25/5");
-    _complete_animations();
-    assert(timer_service_focus_start(25U * 60000U, 5U * 60000U) == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action(LV_SYMBOL_EDIT);
+    _tap_action("45 分 / 10 分");
+    assert(_ui_has_text("45 分专注 · 10 分休息"));
+    _tap_action(LV_SYMBOL_PLAY);
     assert(_wait_for_text("专注中"));
-    _tap_action("45/10");
-    assert(_wait_for_text("运行中不能切换时长"));
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    _complete_animations();
-    assert(!_ui_has_text("运行中不能切换时长"));
-    assert(timer_service_focus_pause() == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(_wait_for_text("继续"));
+    _tap_action(LV_SYMBOL_LIST);
+    assert(!_ui_has_text("25 分 / 5 分"));
+    _tap_action(LV_SYMBOL_CLOSE);
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(_wait_for_text("已暂停"));
-    assert(timer_service_focus_reset() == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action(LV_SYMBOL_LIST);
+    _tap_action("重置专注");
+    assert(_wait_for_text("准备"));
 
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "root"));
@@ -4246,7 +4078,7 @@ static esp_err_t _flybirds_progress_on_ui(void *arg)
     {
         host_lv_system_object_snapshot_t launch;
         if (!host_lv_visible_label_snapshot(
-                    "起飞", &s_theme_fonts[APP_THEME_FONT_BODY], &launch))
+                    LV_SYMBOL_PLAY, LV_FONT_DEFAULT, &launch))
         {
             return ESP_ERR_NOT_FOUND;
         }
@@ -4771,7 +4603,7 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_scan(void)
     assert(app_manager_ui_call(_publish_overlapping_scans_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_wait_for_text("Cafe"));
     assert(!_ui_has_text("Other"));
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     connectivity_manager_scan_snapshot_t scan =
     {
         .operation_id = host_connectivity_manager_current_operation(),
@@ -4780,24 +4612,24 @@ static void MT_TEST_MAYBE_UNUSED _test_setup_scan(void)
     assert(scan.operation_id != 0U);
     assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
     assert(_wait_for_text("扫描失败，显示上次结果"));
-    _click_action("手动添加");
+    _click_action(LV_SYMBOL_PLUS);
     assert(_wait_for_page_active(APP_MANAGER_ID_SETUP, "wifi-credentials"));
     _complete_animations();
-    _click_action("取消");
+    _click_back();
     assert(_wait_for_text("扫描失败，显示上次结果"));
     _complete_animations();
     assert(_ui_has_text("Cafe"));
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     scan.operation_id = host_connectivity_manager_current_operation();
     scan.last_error = ESP_OK;
     assert(scan.operation_id != 0U);
     assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
     assert(_wait_for_text("未发现网络，可重新扫描"));
     assert(!_ui_has_text("Cafe"));
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     assert(_wait_for_text_with_timers("扫描超时，请重试"));
     assert(host_connectivity_manager_current_operation() == 0U);
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     assert(host_connectivity_manager_current_operation() != 0U);
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETUP, NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
@@ -5232,7 +5064,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
     assert(_ui_has_text("前台运行"));
     assert(_ui_has_text("天气"));
     assert(_ui_has_text("后台运行"));
-    assert(_ui_has_text("清除"));
+    assert(_ui_has_text(LV_SYMBOL_TRASH));
     assert(_ui_has_text("RAM"));
     assert(_ui_has_text("108/204 KB"));
     assert(_ui_has_text("1.3/8.0 MB"));
@@ -5346,19 +5178,19 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
 
     /* Clearing all tasks requires a second explicit confirmation. */
     _open_task_switcher();
-    _click_action("清除");
+    _click_action(LV_SYMBOL_TRASH);
     assert(_switcher_visible());
     assert(_ui_has_text("确认清除"));
     assert(_ui_has_text("1 个任务"));
     _click_action("取消");
-    assert(_ui_has_text("清除"));
+    assert(_ui_has_text(LV_SYMBOL_TRASH));
     assert(!_ui_has_text("确认清除"));
-    _click_action("清除");
+    _click_action(LV_SYMBOL_TRASH);
     _click_action("应用");
     assert(_switcher_visible());
-    assert(_ui_has_text("清除"));
+    assert(_ui_has_text(LV_SYMBOL_TRASH));
     assert(_wait_for_active(APP_MANAGER_ID_MENU));
-    _click_action("清除");
+    _click_action(LV_SYMBOL_TRASH);
     _click_action("确认清除");
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     _wait_for_switcher(false);
@@ -5367,7 +5199,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
      * (the memory footer stays visible while open). */
     _open_task_switcher();
     assert(_ui_has_text("暂无最近任务"));
-    assert(!_ui_has_text("清除"));
+    assert(!_ui_has_text(LV_SYMBOL_TRASH));
     assert(_ui_has_text("RAM"));
     assert(_touch(TOUCH_ACTION_PRESS, 184, 200));
     assert(_touch(TOUCH_ACTION_RELEASE, 184, 200));
@@ -5613,7 +5445,7 @@ static esp_err_t _cc_show_twice_on_ui(void *arg)
 }
 
 /* Opening settles into CC_STATE_VISIBLE only when the entrance animation
- * completes, and the surface ignores slider input before that. */
+ * completes, and the surface ignores taps before that. */
 static esp_err_t _cc_show_settled_on_ui(void *arg)
 {
     (void)arg;
@@ -5647,6 +5479,7 @@ typedef struct cc_system_text_query
     const char *text;
     bool found;
     const lv_obj_t *object;
+    lv_obj_t *parent;
 } cc_system_text_query_t;
 
 static esp_err_t _query_cc_system_text_on_ui(void *arg)
@@ -5655,6 +5488,7 @@ static esp_err_t _query_cc_system_text_on_ui(void *arg)
     host_lv_system_object_snapshot_t snapshot = {0};
     query->found = host_lv_system_label_snapshot(query->text, &snapshot);
     query->object = query->found ? snapshot.object : NULL;
+    query->parent = query->found ? lv_obj_get_parent(snapshot.object) : NULL;
     return ESP_OK;
 }
 
@@ -5673,6 +5507,35 @@ static const lv_obj_t *_cc_system_text_object(const char *text)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(query.found);
     return query.object;
+}
+
+static void _assert_passive_children(lv_obj_t *row)
+{
+    for (uint32_t index = 0; index < lv_obj_get_child_count(row); ++index)
+    {
+        lv_obj_t *child = lv_obj_get_child(row, (int32_t)index);
+        assert(!lv_obj_is_clickable(child));
+        _assert_passive_children(child);
+    }
+}
+
+static esp_err_t _cc_summary_on_ui(void *arg)
+{
+    host_lv_system_object_snapshot_t snapshot = {0};
+    assert(host_lv_system_label_snapshot(arg, &snapshot));
+    lv_obj_t *row = (lv_obj_t *)snapshot.object;
+    while (row != NULL && !lv_obj_is_clickable(row))
+    {
+        row = lv_obj_get_parent(row);
+    }
+    assert(row != NULL);
+    _assert_passive_children(row);
+    return ESP_OK;
+}
+
+static void MT_TEST_MAYBE_UNUSED _assert_cc_summary(const char *title)
+{
+    assert(app_manager_ui_call(_cc_summary_on_ui, (void *)title, UI_TIMEOUT_MS) == ESP_OK);
 }
 
 static esp_err_t _cc_system_object_count_on_ui(void *arg)
@@ -5847,8 +5710,8 @@ static esp_err_t _query_cc_card_order_on_ui(void *arg)
     query->child_count = lv_obj_get_child_count(content);
     query->ordered = ordered &&
                      query->actions_index > query->control_index &&
-                     query->section_index > query->actions_index &&
-                     query->section_index + 1U == query->child_count;
+                     query->section_index < query->control_index &&
+                     query->actions_index + 1U == query->child_count;
     return ESP_OK;
 }
 
@@ -5908,27 +5771,6 @@ static esp_err_t _cc_wifi_set(bool enabled)
     return ESP_OK;
 }
 
-static void _cc_slider(size_t index, cc_slider_request_t *request)
-{
-    request->index = index;
-    assert(app_manager_ui_call(_cc_slider_snapshot_on_ui, request,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
-static void _cc_slider_drag(size_t index, int32_t value)
-{
-    cc_slider_request_t request = {.index = index, .value = value};
-    assert(app_manager_ui_call(_cc_slider_drag_on_ui, &request,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
-static void _cc_slider_release(size_t index)
-{
-    cc_slider_request_t request = {.index = index};
-    assert(app_manager_ui_call(_cc_slider_release_on_ui, &request,
-                               UI_TIMEOUT_MS) == ESP_OK);
-}
-
 static void _step_cc_poll(void)
 {
     assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
@@ -5952,7 +5794,7 @@ static void _cc_probe_event(lv_event_t *event)
 }
 
 /* Stand-in for a page-header action button: app_ui_page_set_action() places a
- * 42 px button at the bottom-right of the header, which reaches into the band's
+ * 52 px button at the top right of the header, which reaches into the band's
  * rows. lv_obj_align() is a no-op in the host fake, so place it explicitly at
  * the same geometry the real button occupies.
  */
@@ -5966,8 +5808,8 @@ static esp_err_t _cc_probe_create_on_ui(void *arg)
     {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_set_pos(button, width - 58, 20);
-    lv_obj_set_size(button, 42, 42);
+    lv_obj_set_pos(button, width - 68, 8);
+    lv_obj_set_size(button, 52, 52);
     lv_obj_add_event_cb(button, _cc_probe_event, LV_EVENT_CLICKED, NULL);
     s_cc_probe.button = button;
     s_cc_probe.clicks = 0U;
@@ -6040,6 +5882,9 @@ static void MT_TEST_MAYBE_UNUSED _test_control_center_band_and_entering_toggle(v
     assert(_cc_system_text_object("熄屏") == screen_off_label);
     assert(_cc_system_object_count() == entering_objects);
     _tap_action("熄屏");
+    assert(app_manager_control_center_is_visible());
+    assert(_cc_system_has_text("关闭屏幕"));
+    _tap_action("立即熄屏");
     assert(!app_manager_control_center_is_visible());
 
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
@@ -6105,6 +5950,28 @@ static void MT_TEST_MAYBE_UNUSED _test_control_center_band_and_entering_toggle(v
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
 }
 
+static void _assert_no_sliders(void)
+{
+    size_t count = 0U;
+    assert(app_manager_ui_call(_cc_slider_count_on_ui, &count, UI_TIMEOUT_MS) == ESP_OK);
+    assert(count == 0U);
+}
+
+static void _level_drag(int32_t dx, int32_t dy)
+{
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 184 + dx, 280 + dy));
+    assert(_touch(TOUCH_ACTION_RELEASE, 184 + dx, 280 + dy));
+}
+
+static void _level_back(void)
+{
+    assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
+    assert(_touch(TOUCH_ACTION_MOVE, GESTURE_TRIGGER_DISTANCE, 220));
+    assert(_touch(TOUCH_ACTION_RELEASE, GESTURE_TRIGGER_DISTANCE, 220));
+    assert(!_cc_system_has_text("左右滑动"));
+}
+
 static void _test_control_center_volume_row(void)
 {
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) ==
@@ -6128,157 +5995,215 @@ static void _test_control_center_volume_row(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_control_center_is_visible());
 
-    /* Slider 0 is brightness, slider 1 is the speaker row; the row reports
-     * the service level and applies the knob value as it moves. */
-    cc_slider_request_t volume = {0};
-    _cc_slider(1U, &volume);
-    assert(volume.snapshot.value == (int32_t)host_audio_volume());
-    assert(!volume.snapshot.disabled);
-    char seeded[8];
-    (void)snprintf(seeded, sizeof(seeded), "%u%%", (unsigned)host_audio_volume());
-    assert(_ui_has_text(seeded));
-
-    size_t slider_count = 0U;
-    assert(app_manager_ui_call(_cc_slider_count_on_ui, &slider_count,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(slider_count == 2U);
-
-    /* The first step after opening always reaches the service: the throttle
-     * window is cleared when the surface opens. Nothing is persisted while the
-     * knob moves; the settle below stores exactly once. */
+    _assert_no_sliders();
+    assert(audio_service_set_volume(60U) == ESP_OK);
+    assert(audio_service_set_mute(false) == ESP_OK);
     host_nv_clear_volume();
-    const unsigned sets_before = host_audio_set_volume_count();
-    _cc_slider_drag(1U, 25);
-    assert(host_audio_volume() == 25U);
-    assert(host_audio_set_volume_count() == sets_before + 1U);
-    assert(_ui_has_text("25%"));
+    _step_cc_poll();
+    assert(_cc_system_has_text("60%"));
+    const unsigned sets = host_audio_set_volume_count();
+    /* A horizontal swipe can start and finish inside the same summary row. */
+    cc_system_text_query_t summary = {.text = "音量"};
+    assert(app_manager_ui_call(_query_cc_system_text_on_ui, &summary, UI_TIMEOUT_MS) == ESP_OK);
+    assert(summary.parent != NULL && _touch_object(summary.parent, 84, 186));
+    assert(_touch(TOUCH_ACTION_MOVE, 230, 186));
+    assert(_touch(TOUCH_ACTION_RELEASE, 230, 186));
+    assert(!_cc_system_has_text("左右滑动"));
+    assert(_cc_system_has_text("亮度"));
+    assert(host_audio_set_volume_count() == sets);
+    _tap_action("音量");
+    assert(_cc_system_has_text("左右滑动"));
+    assert(!_cc_system_has_text("亮度"));
+
+    /* No absolute jump on press, even far from the initial value. */
+    assert(_touch(TOUCH_ACTION_PRESS, 60, 280));
+    assert(_touch(TOUCH_ACTION_RELEASE, 60, 280));
+    _level_drag(4, 1);
+    _level_drag(1, 64);
+    _level_drag(-30, -30);
+    assert(host_audio_set_volume_count() == sets);
     assert(!host_nv_volume_present());
-    _cc_slider_release(1U);
-    assert(host_nv_volume_present());
-    assert(host_nv_volume() == 25U);
+
+    /* The first movement previews immediately. Subsequent events within one
+     * throttle window only change the label. The release commits once. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 202, 280));
+    assert(host_audio_volume() == 61U && _cc_system_has_text("61%"));
+    assert(_touch(TOUCH_ACTION_MOVE, 226, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 250, 280));
+    assert(_cc_system_has_text("65%"));
+    assert(host_audio_set_volume_count() == sets + 1U);
+    assert(!host_nv_volume_present());
+    assert(_touch(TOUCH_ACTION_RELEASE, 250, 280));
+    assert(host_audio_volume() == 65U);
+    assert(host_audio_set_volume_count() == sets + 2U);
+    assert(host_nv_volume() == 65U && host_nv_volume_set_count() == 1U);
+    assert(_cc_system_has_text("左右滑动"));
+
+    /* A longer movement moves faster. Returning to the start, resetting the
+     * device, or leaving the pad restores the original preview. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 44, 280));
+    assert(host_audio_volume() < 40U);
+    _step_cc_poll();
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(host_audio_volume() == 64U);
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 280));
+    assert(host_audio_volume() == 65U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(_touch(TOUCH_ACTION_RESET, 0, 0));
+    assert(host_audio_volume() == 65U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 202, 280));
+    assert(_touch(TOUCH_ACTION_RELEASE, 202, 120));
+    assert(host_audio_volume() == 65U);
     assert(host_nv_volume_set_count() == 1U);
-    /* Exactly one codec write for the release: the persisted setter applies
-     * the level, so the throttled resend must not run on top of it. */
-    assert(host_audio_set_volume_count() == sets_before + 2U);
 
-    /* Steps inside the throttle window still move the label but do not write
-     * the codec; releasing forces the value the finger stopped on. The host
-     * fake only advances its tick on an explicit timer step, so the whole
-     * sequence below stays inside one window. */
-    const unsigned throttled_at = host_audio_set_volume_count();
-    _cc_slider_drag(1U, 40);
-    _cc_slider_drag(1U, 55);
-    _cc_slider_drag(1U, 70);
-    assert(_ui_has_text("70%"));
-    assert(host_audio_set_volume_count() == throttled_at);
-    assert(host_audio_volume() == 25U);
-    assert(host_nv_volume() == 25U);
-    _cc_slider_release(1U);
-    assert(host_audio_volume() == 70U);
-    assert(host_audio_set_volume_count() == throttled_at + 1U);
-    assert(host_nv_volume() == 70U);
-    assert(host_nv_volume_set_count() == 2U);
+    /* An input reset also observes a new device value between polls. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(audio_service_set_volume(76U) == ESP_OK);
+    assert(_touch(TOUCH_ACTION_RESET, 0, 0));
+    assert(host_audio_volume() == 76U && _cc_system_has_text("76%"));
+    assert(host_nv_volume_set_count() == 1U);
 
-    /* Advancing the clock re-opens the window, so the next step writes
-     * immediately instead of waiting for a release. */
-    _step_cc_poll();
-    const unsigned reopened_at = host_audio_set_volume_count();
-    _cc_slider_drag(1U, 80);
-    assert(host_audio_set_volume_count() == reopened_at + 1U);
-    assert(host_audio_volume() == 80U);
-    /* The throttled step above still must not have reached the storage. */
-    assert(host_nv_volume() == 70U);
-    _cc_slider_release(1U);
-    assert(host_nv_volume() == 80U);
-    assert(host_nv_volume_set_count() == 3U);
-
-    assert(audio_service_set_mute(false) == ESP_OK);
-    _step_cc_poll();
-    _tap_action("静音");
-    bool muted = false;
-    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
-    assert(_cc_system_has_text("已静音"));
-    _cc_slider_drag(1U, 20);
-    assert(host_audio_volume() == 20U);
-    _cc_slider_drag(1U, 80);
-    _cc_slider_release(1U);
-    assert(host_audio_volume() == 80U);
-    assert(host_nv_volume_set_count() == 3U);
-    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
-    _tap_action("已静音");
-    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
-    assert(host_audio_volume() == 80U);
-    assert(audio_service_set_mute(true) == ESP_OK);
-    _step_cc_poll();
-    assert(_cc_system_has_text("已静音"));
-    assert(audio_service_set_mute(false) == ESP_OK);
-
-    /* An unchanged value is never re-sent. */
-    _step_cc_poll();
-    const unsigned stable_at = host_audio_set_volume_count();
-    _cc_slider_drag(1U, 80);
-    assert(host_audio_set_volume_count() == stable_at);
-    _cc_slider_release(1U);
-    assert(host_audio_set_volume_count() == stable_at);
-
-    /* An external change (another owner) is picked up by the poll as long as
-     * no drag owns the knob. */
+    /* A physical shortcut wins even if the finger has not lifted yet. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
     assert(audio_service_set_volume(90U) == ESP_OK);
-    _step_cc_poll();
-    _cc_slider(1U, &volume);
-    assert(volume.snapshot.value == 90);
-    assert(_ui_has_text("90%"));
-
-    /* A refused request leaves the knob where the finger put it; the poll
-     * snaps it back to the level the service still reports. The refused level
-     * must not be persisted either, or a restart would adopt it. */
+    assert(_touch(TOUCH_ACTION_RELEASE, 166, 280));
+    assert(host_audio_volume() == 90U && _cc_system_has_text("90%"));
+    assert(host_nv_volume_set_count() == 1U);
     host_audio_fail_next_volume();
-    const unsigned refused_at = host_audio_set_volume_count();
-    const unsigned nv_before_refusal = host_nv_volume_set_count();
-    _cc_slider_drag(1U, 100);
-    assert(host_audio_set_volume_count() == refused_at + 1U);
-    _cc_slider_release(1U);
-    assert(host_audio_volume() == 90U);
-    assert(host_nv_volume_set_count() == nv_before_refusal);
-    assert(host_nv_volume() == 80U);
+    _level_drag(18, 0);
+    assert(_cc_system_has_text("预览失败，请重试"));
+    assert(host_audio_volume() == 90U && host_nv_volume_set_count() == 1U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    host_audio_fail_next_volume();
+    assert(_touch(TOUCH_ACTION_RELEASE, 166, 280));
+    assert(_cc_system_has_text("提交失败，请重新调节"));
+    assert(host_audio_volume() == 90U && host_nv_volume_set_count() == 1U);
+
+    host_audio_fail_after_volume();
+    _level_drag(18, 0);
     _step_cc_poll();
-    _cc_slider(1U, &volume);
-    assert(volume.snapshot.value == 90);
-    assert(_ui_has_text("90%"));
+    assert(_cc_system_has_text("预览失败，请重试"));
+    assert(host_audio_volume() == 90U && _cc_system_has_text("90%"));
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    host_audio_fail_after_volume();
+    assert(_touch(TOUCH_ACTION_RELEASE, 130, 280));
+    _step_cc_poll();
+    assert(_cc_system_has_text("提交失败，请重新调节"));
+    assert(host_audio_volume() == 90U && host_nv_volume_set_count() == 1U);
 
-    /* The brightness row keeps working beside it: three rows now exist in
-     * creation order only when a volume bridge is present, so slider 0 stays
-     * the brightness track. */
-    cc_slider_request_t brightness = {0};
-    _cc_slider(0U, &brightness);
-    assert(!brightness.snapshot.disabled);
-
-    /* No audio path: the row reports the level as unavailable instead of
-     * letting a drag pretend to work. */
+    /* Losing the path while dragging must not adopt the preview on reconnect. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(host_audio_volume() == 89U);
     host_audio_set_available(false);
     _step_cc_poll();
-    _cc_slider(1U, &volume);
-    assert(volume.snapshot.disabled);
-    assert(_ui_has_text("--"));
-    assert(_cc_system_has_text("不可用"));
-    assert(_try_tap_action("不可用") == ESP_ERR_NOT_FOUND);
-    const unsigned unavailable_at = host_audio_set_volume_count();
-    const unsigned nv_unavailable_at = host_nv_volume_set_count();
-    /* A disabled slider still emits VALUE_CHANGED when driven directly, so
-     * this also proves the handler ignores it. */
-    _cc_slider_drag(1U, 10);
-    _cc_slider_release(1U);
-    assert(host_audio_set_volume_count() == unavailable_at);
-    assert(host_nv_volume_set_count() == nv_unavailable_at);
-
-    /* Restoring the path brings the level and the control back. */
+    assert(_touch(TOUCH_ACTION_RELEASE, 166, 120));
     host_audio_set_available(true);
     _step_cc_poll();
-    _cc_slider(1U, &volume);
-    assert(!volume.snapshot.disabled);
-    assert(volume.snapshot.value == 90);
-    assert(_ui_has_text("90%"));
-    assert(_cc_system_has_text("静音"));
+    assert(host_audio_volume() == 90U && _cc_system_has_text("90%"));
+    assert(host_nv_volume_set_count() == 1U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    host_audio_set_available(false);
+    _step_cc_poll();
+    assert(_touch(TOUCH_ACTION_RELEASE, 166, 120));
+    assert(_cc_system_has_text("音频不可用"));
+    _level_back();
+    assert(app_manager_control_center_is_visible());
+    assert(_cc_system_has_text("--"));
+    assert(_cc_system_has_text("不可用"));
+    assert(_try_tap_action("音量") == ESP_ERR_NOT_FOUND);
+    assert(_try_tap_action("不可用") == ESP_ERR_NOT_FOUND);
+    host_audio_set_available(true);
+    _step_cc_poll();
+    assert(host_audio_volume() == 90U);
+    assert(_cc_system_has_text("90%"));
+
+    _tap_action("静音");
+    bool muted = true;
+    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
+    host_audio_fail_next_mute();
+    _tap_action("开启静音");
+    _step_cc_poll();
+    assert(_cc_system_has_text("切换失败，请重试"));
+    assert(_cc_system_has_text("未静音"));
+    _tap_action("开启静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    _level_back();
+    assert(_cc_system_has_text("已静音"));
+    _tap_action("音量");
+    _level_drag(-18, 0);
+    assert(host_nv_volume() == 89U && host_nv_volume_set_count() == 2U);
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    _level_back();
+    _tap_action("已静音");
+    _tap_action("取消静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
+    _level_back();
+
+    /* Cancellation preserves the exact raw brightness, including a value
+     * between two percentage steps. */
+    const uint8_t raw = app_manager_screen_get_brightness();
+    const unsigned writes = host_brightness_commits();
+    _tap_action("亮度");
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(host_panel_brightness() < raw);
+    assert(app_manager_screen_get_brightness() == raw);
+    assert(_touch(TOUCH_ACTION_RESET, 0, 0));
+    assert(host_panel_brightness() == raw && host_brightness_commits() == writes);
+    _level_drag(-18, 0);
+    assert(host_brightness_commits() == writes + 1U);
+    assert(app_manager_screen_brightness_percent(host_panel_brightness()) + 1U ==
+           app_manager_screen_brightness_percent(raw));
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 142, 280));
+    assert(app_manager_screen_set_brightness(raw) == ESP_OK);
+    assert(_touch(TOUCH_ACTION_RESET, 0, 0));
+    assert(host_panel_brightness() == raw && host_brightness_commits() == writes + 2U);
+    /* A key can change the panel before NVS publishes the new level. Neither
+     * a reset nor a release may turn the old drag into a competing write. */
+    for (unsigned pass = 0U; pass < 2U; ++pass)
+    {
+        const uint8_t level = pass == 0U ? 231U : 128U;
+        assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+        assert(_touch(TOUCH_ACTION_MOVE, 142, 280));
+        assert(host_panel_brightness() < app_manager_screen_get_brightness());
+        host_brightness_begin_external(level);
+        assert(_touch(pass == 0U ? TOUCH_ACTION_RESET : TOUCH_ACTION_RELEASE, 142, 280));
+        assert(host_panel_brightness() == level);
+        assert(host_brightness_commits() == writes + 3U + pass);
+        host_brightness_finish_external();
+        _step_cc_poll();
+        assert(_cc_system_has_text(pass == 0U ? "90%" : "47%"));
+    }
+    _level_back();
+    _tap_action("音量");
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 166, 280));
+    assert(host_audio_volume() == 88U);
+    assert(app_manager_ui_call(_control_center_hide_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    (void)_touch(TOUCH_ACTION_RELEASE, 166, 280);
+    assert(host_audio_volume() == 89U && host_nv_volume_set_count() == 2U);
+
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action("音量");
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 202, 280));
+    assert(host_audio_volume() == 90U);
+    host_volume_shortcut(80U);
+    host_volume_shortcut(90U);
+    assert(_touch(TOUCH_ACTION_RELEASE, 202, 120));
+    assert(host_audio_volume() == 90U && host_nv_volume() == 90U);
+    assert(_cc_system_has_text("数值已更新"));
+    _level_back();
 
     assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
@@ -6286,7 +6211,7 @@ static void _test_control_center_volume_row(void)
 }
 
 /* A volume bridge missing either half must not build the row at all, and the
- * card has to shrink by exactly one slider row plus its gap. */
+ * card has to shrink by exactly one level row plus its gap. */
 static void _test_control_center_volume_row_hidden(void)
 {
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) ==
@@ -6306,19 +6231,9 @@ static void _test_control_center_volume_row_hidden(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_control_center_is_visible());
 
-    /* Only the brightness track survives, so the creation-order index the
-     * volume row would have occupied does not exist. */
-    size_t slider_count = 0U;
-    assert(app_manager_ui_call(_cc_slider_count_on_ui, &slider_count,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(slider_count == 1U);
-    cc_slider_request_t snapshot = {0};
-    _cc_slider(0U, &snapshot);
-    assert(!snapshot.snapshot.disabled);
-    snapshot.index = 1U;
-    assert(app_manager_ui_call(_cc_slider_snapshot_on_ui, &snapshot,
-                               UI_TIMEOUT_MS) == ESP_ERR_NOT_FOUND);
-    assert(!_ui_has_text("60%"));
+    _assert_no_sliders();
+    assert(_cc_system_has_text("亮度"));
+    assert(!_cc_system_has_text("音量"));
 
     /* The surface is one full-height scroll page. Missing optional controls
      * change its content height, not the viewport height. */
@@ -6341,9 +6256,8 @@ static void _test_control_center_volume_row_hidden(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    assert(app_manager_ui_call(_cc_slider_count_on_ui, &slider_count,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(slider_count == 1U);
+    _assert_no_sliders();
+    assert(!_cc_system_has_text("音量"));
     int32_t write_only_height = 0;
     assert(app_manager_ui_call(_cc_card_height_on_ui, &write_only_height, UI_TIMEOUT_MS) == ESP_OK);
     assert(write_only_height == height);
@@ -6418,7 +6332,7 @@ static void _test_control_center_page_gestures(void)
 #if defined(MT_PRODUCT_HAS_CLOCK_APP)
     assert(timer_service_countdown_start(10U * 60000U) == ESP_OK);
     _step_cc_poll();
-    assert(_cc_system_has_text("活动卡片 · 1"));
+    assert(_cc_system_has_text(LV_SYMBOL_DOWN));
     assert(_cc_page_snapshot().scroll_bottom > 0);
 
     /* A drag over a normal system control must reach the sole page scroller
@@ -6430,7 +6344,7 @@ static void _test_control_center_page_gestures(void)
     assert(after_control_drag.object.object == initial.object.object);
     assert(after_control_drag.scroll_y > initial.scroll_y);
     assert(app_manager_control_center_is_visible());
-    assert(_cc_system_has_text("返回控制中心"));
+    assert(_cc_system_has_text(LV_SYMBOL_UP));
 #endif
 
     /* Reopening resets the long page before the dedicated strip checks. */
@@ -6556,8 +6470,7 @@ static void _test_control_center_failed_card_mount(void)
 #endif
 
 #if defined(MT_PRODUCT_HAS_CLOCK_APP)
-/* Countdown and stopwatch can run at the same time. Each row owns its own open
- * and pause controls, so one row's action must not select the other timer. */
+/* Each summary opens one timer without changing either timer. */
 static void _test_control_center_clock_card(void)
 {
     assert(timer_service_countdown_reset() == ESP_OK);
@@ -6610,17 +6523,20 @@ static void _test_control_center_clock_card(void)
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
 
-    /* Countdown is the first row, so its pause control is the only visible
-     * "暂停" action. The stopwatch must keep running. */
-    _tap_action("暂停");
+    _assert_cc_summary("倒计时");
+    _tap_action("倒计时");
+    assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "countdown"));
+    _complete_animations();
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(timer_service_get_snapshot(&snapshot) == ESP_OK);
     assert(snapshot.countdown_state == TIMER_SERVICE_PAUSED);
     assert(snapshot.stopwatch_state == TIMER_SERVICE_RUNNING);
 
-    /* Refresh the captions so countdown changes to "继续" before resolving the
-     * remaining "暂停" control. */
-    _step_cc_poll();
-    _tap_action("暂停");
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action("秒表");
+    assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "stopwatch"));
+    _complete_animations();
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(timer_service_get_snapshot(&snapshot) == ESP_OK);
     assert(snapshot.countdown_state == TIMER_SERVICE_PAUSED);
     assert(snapshot.stopwatch_state == TIMER_SERVICE_PAUSED);
@@ -6661,17 +6577,23 @@ static void _test_control_center_clock_focus_card(void)
     assert(snapshot.stopwatch_state == TIMER_SERVICE_RUNNING);
     assert(snapshot.focus_state == TIMER_SERVICE_RUNNING);
 
-    /* The stopwatch row precedes focus, so the first pause control only
-     * affects the stopwatch while focus continues. */
-    _tap_action("暂停");
+    _assert_cc_summary("专注");
+    _tap_action("秒表");
+    assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "stopwatch"));
+    _complete_animations();
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(timer_service_get_snapshot(&snapshot) == ESP_OK);
     assert(snapshot.stopwatch_state == TIMER_SERVICE_PAUSED);
     assert(snapshot.focus_state == TIMER_SERVICE_RUNNING);
-
-    _tap_action("暂停");
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    _tap_action("专注");
+    assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "focus"));
+    _complete_animations();
+    _tap_action(LV_SYMBOL_PAUSE);
     assert(timer_service_get_snapshot(&snapshot) == ESP_OK);
     assert(snapshot.stopwatch_state == TIMER_SERVICE_PAUSED);
     assert(snapshot.focus_state == TIMER_SERVICE_PAUSED);
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_cc_system_has_text("已暂停 · 第 1 轮"));
 
     assert(app_manager_ui_call(_control_center_hide_on_ui, NULL,
@@ -6704,11 +6626,11 @@ static void _test_control_center_recorder_card(void)
      * unreachable until the foreground shield stands down. */
     assert(app_manager_ui_call(_cc_show_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    assert(_try_tap_action("暂停") == ESP_ERR_NOT_FOUND);
+    assert(_try_tap_action("语音备忘录") == ESP_ERR_NOT_FOUND);
     _complete_animations();
     assert(app_manager_control_center_is_visible());
     assert(_cc_system_has_text("语音备忘录"));
-    assert(_cc_system_has_text("录音中 · 轻触卡片打开"));
+    assert(_cc_system_has_text("录音中"));
 
     /* The mounted card must retain its host and render an unavailable state
      * across a transient snapshot-read failure, then recover in place. */
@@ -6718,57 +6640,60 @@ static void _test_control_center_recorder_card(void)
     assert(_cc_system_has_text("录音服务不可用"));
     host_recorder_set_available(true);
     _step_cc_poll();
-    assert(_cc_system_has_text("录音中 · 轻触卡片打开"));
+    assert(_cc_system_has_text("录音中"));
 
     const unsigned pause_count = host_recorder_pause_count();
-    host_recorder_fail_next_command(ESP_ERR_INVALID_STATE);
-    _tap_action("暂停");
-    assert(host_recorder_pause_count() == pause_count + 1U);
-    assert(_cc_system_has_text("存储卡或音频不可用"));
-    assert(_cc_system_has_text("录音中 · 轻触卡片打开"));
-    assert(!_cc_system_has_text("正在处理"));
-
-    _tap_action("暂停");
-    assert(host_recorder_pause_count() == pause_count + 2U);
-    assert(_cc_system_has_text("正在处理"));
-    assert(_try_tap_action("暂停") == ESP_ERR_NOT_FOUND);
-
-    host_recorder_complete_operation(RECORDER_SERVICE_PAUSED,
-                                     43U * 1000U);
-    _step_cc_poll();
-    assert(_cc_system_has_text("已暂停 · 轻触卡片打开"));
-    assert(_cc_system_has_text("继续"));
-
-    /* The same foreground shield protects card actions during the leave
-     * transition. Reopening proves the service-owned card survives the hide. */
-    assert(app_manager_ui_call(_cc_show_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(_try_tap_action("继续") == ESP_ERR_NOT_FOUND);
+    _assert_cc_summary("语音备忘录");
+    _tap_action("语音备忘录");
+    assert(_wait_for_page_active(APP_MANAGER_ID_RECORDER, "root"));
     _complete_animations();
     assert(!app_manager_control_center_is_visible());
-    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(_cc_system_has_text("已暂停 · 轻触卡片打开"));
-
-    const unsigned resume_count = host_recorder_resume_count();
-    _tap_action("继续");
-    assert(host_recorder_resume_count() == resume_count + 1U);
+    assert(host_recorder_pause_count() == pause_count);
+    host_recorder_fail_next_command(ESP_ERR_INVALID_STATE);
+    _tap_action(LV_SYMBOL_LIST);
+    _tap_action(LV_SYMBOL_PAUSE);
+    assert(host_recorder_pause_count() == pause_count + 1U);
+    assert(_ui_has_text("存储卡或音频不可用"));
+    assert(!_ui_has_text("处理中"));
+    _tap_action(LV_SYMBOL_LIST);
+    _tap_action(LV_SYMBOL_PAUSE);
+    assert(host_recorder_pause_count() == pause_count + 2U);
+    assert(_ui_has_text("处理中"));
+    assert(_try_tap_action(LV_SYMBOL_PAUSE) == ESP_ERR_NOT_FOUND);
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_cc_system_has_text("正在处理"));
-    host_recorder_complete_operation(RECORDER_SERVICE_RECORDING,
-                                     44U * 1000U);
+    host_recorder_complete_operation(RECORDER_SERVICE_PAUSED, 43U * 1000U);
     _step_cc_poll();
-    assert(_cc_system_has_text("录音中 · 轻触卡片打开"));
+    assert(_cc_system_has_text("已暂停"));
+    _assert_cc_summary("语音备忘录");
 
+    assert(app_manager_ui_call(_cc_show_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_try_tap_action("语音备忘录") == ESP_ERR_NOT_FOUND);
+    _complete_animations();
+    assert(!app_manager_control_center_is_visible());
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_cc_system_has_text("已暂停"));
+    _tap_action("语音备忘录");
+    _complete_animations();
+    _step_cc_poll();
+    const unsigned resume_count = host_recorder_resume_count();
+    _tap_action(LV_SYMBOL_LIST);
+    _tap_action(LV_SYMBOL_PLAY);
+    assert(host_recorder_resume_count() == resume_count + 1U);
+    assert(_ui_has_text("处理中"));
+    host_recorder_complete_operation(RECORDER_SERVICE_RECORDING, 44U * 1000U);
+    _step_cc_poll();
+    assert(_ui_has_text("录音中"));
+    assert(_ui_has_text("停止并保存"));
     const unsigned stop_count = host_recorder_stop_count();
-    _tap_action("停止");
+    _tap_action(LV_SYMBOL_STOP);
     assert(host_recorder_stop_count() == stop_count + 1U);
-    assert(_cc_system_has_text("正在处理"));
+    assert(_ui_has_text("处理中"));
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     host_recorder_complete_operation(RECORDER_SERVICE_IDLE, 0U);
     _step_cc_poll();
     assert(!_cc_system_has_text("语音备忘录"));
-
-    assert(app_manager_ui_call(_control_center_hide_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_control_center_hide_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     host_recorder_reset();
     assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
@@ -6807,18 +6732,12 @@ static void _test_control_center_card_provider_order(void)
     _assert_cc_card_order(card_ids,
                           sizeof(card_ids) / sizeof(card_ids[0]));
 
-    /* The card rows start below the controls. Scroll the shared content owner
-     * to the bottom, then use the Recorder header exactly as a first-time user
-     * would. Opening its page must close the overlay through the real routing
-     * path rather than through a direct navigation helper. */
+    /* All three summaries precede the settings. Opening the third one does
+     * not need an initial scroll or a nested action. */
     const char *recorder_title = "语音备忘录";
-    const lv_font_t *recorder_font = &s_theme_fonts[APP_THEME_FONT_BODY];
-    _set_label_ancestor_scroll_y(recorder_title, recorder_font, 8U, INT32_MAX);
-    assert(_ui_label_ancestor_requested_scroll_y(recorder_title, recorder_font,
-            8U) == INT32_MAX);
-    assert(_ui_label_ancestor_scroll_y(recorder_title, recorder_font, 8U) >
-           0);
-
+    assert(_cc_page_snapshot().scroll_y == 0);
+    assert(_cc_page_snapshot().scroll_bottom > 0);
+    _assert_cc_summary("测试曲目 1");
     _tap_action(recorder_title);
     assert(_wait_for_page_active(APP_MANAGER_ID_RECORDER, "root"));
     assert(!app_manager_control_center_is_visible());
@@ -6879,6 +6798,7 @@ static void _assert_music_player_back_to_home(void)
     assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) == ESP_OK);
     assert(stack.page_count == 1U);
     assert(strcmp(stack.page_ids[0], MUSIC_PAGE_PLAYER) == 0);
+    _complete_animations();
     assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
     assert(_touch(TOUCH_ACTION_MOVE, GESTURE_TRIGGER_DISTANCE, 220));
     assert(_touch(TOUCH_ACTION_RELEASE, GESTURE_TRIGGER_DISTANCE, 220));
@@ -6943,7 +6863,8 @@ static void _test_control_center_app_card(void)
      * corresponding App Page being mounted. The countdown time advances while
      * the surface opens, so assert its state rather than an exact second. */
     assert(_ui_has_text("测试曲目 1"));
-    assert(_ui_has_text("正在播放 · 0:42 / 3:00"));
+    assert(_ui_has_text("正在播放 · 测试歌手"));
+    assert(_ui_has_text("0:42"));
     assert(_ui_visible_text_count("倒计时") > countdown_texts);
     assert(_ui_has_text("进行中"));
     static const char *const card_ids[] =
@@ -6963,11 +6884,12 @@ static void _test_control_center_app_card(void)
     host_music_set_status_read_error(true);
     _step_cc_poll();
     assert(_ui_has_text("测试曲目 1"));
-    assert(_ui_has_text("音乐服务暂不可用"));
+    assert(_ui_has_text("音乐服务不可用"));
     host_music_set_status_read_error(false);
     _step_cc_poll();
     assert(_ui_has_text("测试曲目 1"));
-    assert(_ui_has_text("正在播放 · 0:42 / 3:00"));
+    assert(_ui_has_text("正在播放 · 测试歌手"));
+    assert(_ui_has_text("0:42"));
 
     app_manager_page_stack_t stack;
     assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) ==
@@ -7080,84 +7002,65 @@ static void _test_standby_capability_ui(void)
     assert(app_manager_control_center_set_enabled(false) == ESP_OK);
 }
 
-/* The settings sound page is the user-facing volume control: a drag previews
- * through set_volume and only the release persists. */
+/* Standalone settings detail returns to its source without opening the overview. */
 static void _test_settings_sound_page_volume(void)
 {
-    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) ==
-           ESP_OK);
+    const app_manager_control_center_ops_t ops =
+    {
+        .get_volume = _cc_volume_get,
+        .set_volume = _cc_volume_set,
+        .set_volume_persisted = _cc_volume_set_persisted,
+    };
+    assert(app_manager_ui_call(_cc_set_ops_on_ui, (void *)&ops, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_control_center_init_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(audio_service_set_volume(60U) == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
     _click_action("声音");
     assert(_wait_for_text("扬声器静音"));
-    /* The page transition swallows pointer input until it settles. */
     _complete_animations();
-
-    /* One slider, range 0..100, seeded from the service. */
-    size_t slider_count = 0U;
-    assert(app_manager_ui_call(_cc_slider_count_on_ui, &slider_count,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(slider_count == 1U);
-    cc_slider_request_t volume = {0};
-    _cc_slider(0U, &volume);
-    assert(volume.snapshot.value == (int32_t)host_audio_volume());
-    assert(!volume.snapshot.disabled);
-    char seeded[8];
-    (void)snprintf(seeded, sizeof(seeded), "%u%%", (unsigned)host_audio_volume());
-    assert(_ui_has_text(seeded));
-
-    /* A drag applies the level but writes nothing to storage. */
+    _assert_no_sliders();
     host_nv_clear_volume();
-    const unsigned sets_before = host_audio_set_volume_count();
-    _cc_slider_drag(0U, 30);
-    assert(host_audio_volume() == 30U);
-    assert(host_audio_set_volume_count() == sets_before + 1U);
-    assert(_ui_has_text("30%"));
+    _tap_action("音量");
+    assert(_wait_for_text("左右滑动"));
+    assert(!app_manager_control_center_is_visible());
     assert(!host_nv_volume_present());
-    assert(_ui_has_text("正在应用"));
-
-    /* The release persists the settled level exactly once. */
-    _cc_slider_release(0U);
-    assert(host_nv_volume_present());
-    assert(host_nv_volume() == 30U);
-    assert(host_nv_volume_set_count() == 1U);
-    assert(_ui_has_text("已保存"));
-
-    /* Leaving and re-entering reads the service back. Sub-page back goes
-     * through the same navigation op the edge gesture submits. */
-    _complete_animations();
-    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
-    assert(_ui_has_text("30%"));
-    _click_action("声音");
-    assert(_wait_for_text("扬声器静音"));
-    _complete_animations();
-    _cc_slider(0U, &volume);
-    assert(volume.snapshot.value == 30);
-    _click_action("+5%");
-    assert(host_audio_volume() == 35U);
-    assert(host_nv_volume() == 35U);
-    assert(host_nv_volume_set_count() == 2U);
-    _click_action("扬声器静音");
-    assert(_ui_has_text("已静音"));
-    assert(host_audio_volume() == 35U);
-    assert(host_nv_volume_set_count() == 2U);
-    _click_action("-5%");
-    assert(host_audio_volume() == 30U);
-    assert(host_nv_volume_set_count() == 3U);
-    assert(_ui_has_text("已保存 · 静音中"));
-    assert(audio_service_set_volume(10U) == ESP_OK);
-    _click_action("-5%");
-    assert(host_audio_volume() == 5U);
-    assert(host_nv_volume() == 5U);
+    _level_drag(-18, 0);
+    assert(host_audio_volume() == 59U && host_nv_volume() == 59U);
+    _level_drag(-18, 0);
+    assert(host_audio_volume() == 58U && host_nv_volume_set_count() == 2U);
+    /* The standalone editor also recovers a preview after the entire
+     * system surface closes. The idle timer stops once recovery finishes. */
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 202, 280));
+    assert(host_audio_volume() == 59U);
+    host_audio_set_available(false);
+    assert(_touch(TOUCH_ACTION_RELEASE, 202, 120));
+    _level_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "sound"));
+    const size_t recovering = _lv_resource_counts().timers;
     _step_cc_poll();
-    assert(_ui_has_text("已保存 · 静音中"));
-    assert(audio_service_set_mute(false) == ESP_OK);
-    assert(audio_service_set_volume(30U) == ESP_OK);
+    assert(_lv_resource_counts().timers == recovering);
+    host_audio_set_available(true);
     _step_cc_poll();
-    assert(_ui_has_text("30%"));
-    assert(!_ui_has_text("已保存 · 静音中"));
-    assert(host_nv_volume_set_count() == 4U);
+    assert(_lv_resource_counts().timers + 1U == recovering);
+    assert(host_audio_volume() == 58U && host_nv_volume_set_count() == 2U);
+    _step_cc_poll();
+    assert(_ui_has_text("58%"));
+
+    bool muted = true;
     _click_action("扬声器静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
+    _click_action("开启静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    _step_cc_poll();
     assert(_ui_has_text("已静音"));
+    _click_action("音量");
+    assert(_wait_for_text("左右滑动"));
+    _level_drag(18, 0);
+    assert(audio_service_get_mute(&muted) == ESP_OK && muted);
+    assert(host_audio_volume() == 59U && host_nv_volume_set_count() == 3U);
+    _level_back();
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     assert(_ui_has_text("静音"));
@@ -7165,25 +7068,37 @@ static void _test_settings_sound_page_volume(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "sound"));
     assert(_ui_has_text("已静音"));
     _click_action("扬声器静音");
-    assert(!_ui_has_text("已静音"));
-    assert(host_audio_volume() == 30U);
+    _click_action("取消静音");
+    assert(audio_service_get_mute(&muted) == ESP_OK && !muted);
+    assert(host_audio_volume() == 59U);
 
-    /* No audio path greys the control instead of faking a level. */
+    /* A newer saved shortcut wins even if it matches the lost preview. */
+    _tap_action("音量");
+    assert(_wait_for_text("左右滑动"));
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 280));
+    assert(_touch(TOUCH_ACTION_MOVE, 202, 280));
+    assert(host_audio_volume() == 60U);
     host_audio_set_available(false);
-    _complete_animations();
-    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
-    _click_action("声音");
-    assert(_wait_for_text("音频不可用"));
-    _complete_animations();
-    _cc_slider(0U, &volume);
-    assert(volume.snapshot.disabled);
+    _step_cc_poll();
+    assert(_touch(TOUCH_ACTION_RELEASE, 202, 120));
+    _level_back();
     host_audio_set_available(true);
+    host_volume_shortcut(50U);
+    host_volume_shortcut(60U);
+    _step_cc_poll();
+    assert(host_audio_volume() == 60U && host_nv_volume() == 60U);
+    assert(host_nv_volume_set_count() == 5U);
 
+    host_audio_set_available(false);
+    _step_cc_poll();
+    assert(_ui_has_text("音频不可用"));
+    assert(_try_tap_action("音量") == ESP_ERR_NOT_FOUND);
+    host_audio_set_available(true);
     _complete_animations();
     assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
-    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
-           ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
 }
 
 typedef struct textarea_input
@@ -7241,7 +7156,7 @@ static void _test_wifi_snapshot_recovery(void)
     status.saved_profile = true;
     assert(host_connectivity_manager_publish_status(&status) == ESP_OK);
     assert(_wait_for_text("未连接"));
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     connectivity_manager_scan_snapshot_t scan =
     {
         .operation_id = host_connectivity_manager_current_operation(), .running = true,
@@ -7250,7 +7165,7 @@ static void _test_wifi_snapshot_recovery(void)
     assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
     assert(_wait_for_text_with_timers("扫描超时，请重试"));
     assert(host_connectivity_manager_current_operation() == 0U);
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     scan.operation_id = host_connectivity_manager_current_operation();
     assert(scan.operation_id != 0U);
     scan.running = false;
@@ -7258,7 +7173,7 @@ static void _test_wifi_snapshot_recovery(void)
     memcpy(scan.records[0].ssid, "Home", sizeof("Home"));
     assert(host_connectivity_manager_publish_scan(&scan) == ESP_OK);
     assert(_wait_for_text("Home"));
-    _click_action("重新扫描");
+    _click_action(LV_SYMBOL_REFRESH);
     scan.operation_id = host_connectivity_manager_current_operation();
     scan.record_count = 0U;
     scan.last_error = ESP_FAIL;
@@ -7428,7 +7343,7 @@ static esp_err_t _check_locked_credentials(void *arg)
     assert(host_lv_visible_textarea_matches(1U, "password1"));
     assert(!host_lv_set_visible_textarea_text(0U, "Other"));
     assert(!host_lv_set_visible_textarea_text(1U, "password2"));
-    assert(!host_lv_click_action("显示"));
+    assert(!host_lv_click_action(LV_SYMBOL_EYE_OPEN));
     assert(!host_lv_click_action("开放"));
     assert(!host_lv_click_action("加密"));
     return ESP_OK;
@@ -7515,10 +7430,11 @@ static void _test_app_wifi_credentials_page(void)
     _complete_animations();
     _set_textarea(0U, "HomeNet");
     _set_textarea(1U, "password1");
-    _click_action("显示");
+    _click_action(LV_SYMBOL_EYE_OPEN);
+    assert(_ui_has_text(LV_SYMBOL_EYE_CLOSE));
     _click_action("连接");
     assert(_wait_for_text("连接中…"));
-    assert(_ui_has_text("显示"));
+    assert(_ui_has_text(LV_SYMBOL_EYE_OPEN));
     assert(app_manager_ui_call(_check_locked_credentials, NULL, UI_TIMEOUT_MS) == ESP_OK);
     host_connectivity_manager_block_cancel(true);
     assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_ERR_NO_MEM);

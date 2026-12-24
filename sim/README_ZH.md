@@ -40,7 +40,8 @@ framebuffer、SDL 窗口、PNG 编码器和 agent 几何均跟随该编译期面
 同时决定 `SIM_STANDBY_SUPPORTED`。若 profile 不存在，则根据
 `build/config/sdkconfig.h` 中的目标选择默认产品。可用
 `-DSIM_PRODUCT=<product-id>` 显式选择其他产品；分辨率仍由该产品的板卡清单决定。
-结构化场景套件保留 S3 368x448 fixture，因为场景触摸坐标是 S3 专用的；
+完整结构化场景以 S3 为基准，部分能力和坐标依赖该产品。共用场景可以用语义动作、
+百分比坐标和当前面板边界。
 `sim/ci/run_ci.sh` 默认 `SIM_PRODUCT=s3_reference`，可通过环境变量
 `SIM_PRODUCT` 覆盖；`mt.py ui` 生成的页面审查快照跟随当前产品。
 
@@ -159,9 +160,10 @@ Agent 协议（TCP JSON-RPC，默认 `127.0.0.1:5002`）见
 - 长时间无数据时，依次检查 `sim.ping` 的 `network_ready`、天气状态与
   `build/sim/dev_session.log`。
 
-天气时效走宿主真实时钟（`weather_service_port_now_seconds` → `time(NULL)`），而
-`sim.set_time` 只作用于 app 时钟：因此 CI 里固定的 fixtures 时间戳会被判为过期，
-天气截图只记录当前审查布局、不代表实时态；真机由 SNTP 校时，无此差异。
+天气服务按宿主机时钟（`weather_service_port_now_seconds` → `time(NULL)`）记录各数据集
+的接收时刻并计算缓存年龄。`sim.set_time` 调整应用时钟，影响本地日期、天空昼夜、
+逐小时预览和单条预警的生效时间。`weather_alert_window` 场景用同一份数据验证预警
+跨时段变化。断网后的缓存过期逻辑由 `weather-service` 宿主测试覆盖。
 
 ## 编译进 sim 的真实源码
 
@@ -483,6 +485,22 @@ product/target/panel 身份核对。若清单声明了 `config_target`，实时�
 App、主页快捷方式与导航、计时器、天气、PM/滚动/录音生命周期、Flybirds、音乐、
 充电、控制中心、存储，以及 agent 与验收契约。树断言为主门禁。
 
+`tap_image` 按十六进制 `semantic` ID 查找图标。`tap_text` 和 `long_press_text`
+精确匹配文字。三者查找可点击的祖先，跳过隐藏和禁用分支。固定页头或页脚遮挡
+目标时，在所属视口内滚动。模拟触摸前，运行器核对 `sim.hit_test` 返回的图层、
+对象路径、控件类型和边界，确保点按命中目标控件，自动滚动从所属视口或其子控件起手。
+设置 `include_layers: true` 后，先从前到后查找系统
+覆盖层，再查找页面。`include_header: true` 将页头纳入文字搜索。`index` 按可见
+匹配项从零计数，图标默认取第一项，文字默认取最后一项。`tree_assert` 的
+`fullscreen: true` 配合 `contains` 校验当前面板的准确边界。
+`center_x: true` 使用 `coords.w` 校验水平居中。`bottom_margin` 校验距底边的像素数，
+根据 `contains` 里的 `coords.y` 或 `coords.h` 推导另一项。
+
+`touch_guard.json` 检查慢速拖动、滑回原位和点按时的轻微抖动。
+`control_center.json` 检查入口点按、取消、微调与快调。`all_apps.json` 覆盖 S3 的
+待机确认。音乐场景覆盖播放三键及长列表翻页。
+`python3 sim/tools/notes_restart_test.py --build build/sim` 使用所选构建验证重启后的备忘录持久化。
+
 `flybirds.json` 的 `flybirds_restart_regression` 动作只通过实时树和触摸闭环得 1 分，随后验证重开 HUD 为 0、第二次零分结算与最高分 1；不设置种子或生产作弊入口。HUD/结算数值限定所属可见容器，隐藏祖先下的数字不参与断言。评分最多推进 360 个 33 ms 帧，每次结算最多等待 120 帧；RPC 错误、提前死亡或超时直接失败。场内触点避开系统左缘返回手势区，短 tap 不额外快进一秒；结算截图等待卡片淡入完成。
 
 确定性依赖数据冻结：场景首步 `set_time/set_power/set_imu/set_wifi`，UI 稳定判据
@@ -500,12 +518,11 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 
 ## PM 策略与已知环境特性
 
-- **默认常亮**：`sim_runtime_boot` 在 startup_commit 后调用
-  `app_manager_pm_set_timeout_ms(-1)` + `set_standby_delay_ms(-1)`（固件"永不"档
-  真实路径）。原因：PM 用真实墙钟（不受 `--ci` tick 冻结影响），30s 息屏会把
-  CI 会话拖进 mailbox 停排（同步 ui_call 永久阻塞）、触摸禁用、全黑帧。
-- **息屏是要测的行为而不是环境噪声**：Agent `sim.pm {off_ms,standby_ms,get}`
-  （公开 API 包装）+ 场景 `pm_lifecycle.json`：短超时→黑帧→power click 唤醒。
+- **默认超时**。`sim_runtime_boot` 在启动提交后选择常亮配置。`--ci` 冻结 LVGL
+  时钟时，PM 仍按实际经过的时间运行。`sim.pm` 可设置熄屏和待机延迟。
+- **触摸活动**。LVGL 工作线程消费新的按下或按住移动输入时，调用已注册的触摸中断回调。
+  重复读取静止的按压点和未按下时移动指针都不会重置空闲计时。
+- **熄屏与唤醒**。`pm_lifecycle.json` 验证短超时熄屏、黑帧和电源键唤醒。
 - **WSL mirrored 网络**：boot 完成前连接 agent 端口会得到 SYN 静默超时而非
   RST-refused（mirrored 的 localhost 共享路由特性，非 sim 缺陷）；dev.py 已有
   60s 就绪等待，手工调试时先 `ss -tln | grep 5002` 确认监听。

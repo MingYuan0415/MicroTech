@@ -49,22 +49,7 @@
    "cmd": "screenshot",
    "name": "music_player.png"
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 42,
-   "y": 25
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 42,
-   "y": 25
-  },
+  {"cmd": "tap_image", "semantic": "0x57C6"},
   {
    "cmd": "step",
    "times": 20
@@ -199,15 +184,15 @@
   {"cmd": "step", "times": 20},
   {"cmd": "tap_text", "text": "暂停跟随"},
   {"cmd": "tree_assert", "contains": {"text": "回到当前"}},
-  {"cmd": "tap_text", "text": "下页"},
+  {"cmd": "tap_image", "semantic": "0x578D"},
   {"cmd": "tree_assert", "contains": {"text": "在尾奏里轻轻告别"}},
-  {"cmd": "tap_text", "text": "上页"},
+  {"cmd": "tap_image", "semantic": "0x579A"},
   {"cmd": "tree_assert", "contains": {"text": "第一束模拟晨光"}},
-  {"cmd": "tap_text", "text": "下页"},
+  {"cmd": "tap_image", "semantic": "0x578D"},
   {"cmd": "tap_text", "text": "回到当前"},
   {"cmd": "tree_assert", "contains": {"text": "节拍沿着时间向前"}},
   {"cmd": "tree_assert", "contains": {"text": "暂停跟随"}},
-  {"cmd": "tap_text", "text": "下页"},
+  {"cmd": "tap_image", "semantic": "0x578D"},
   {"cmd": "music", "action": "next"},
   {"cmd": "step", "times": 20},
   {"cmd": "tree_assert", "contains": {"text": "模拟曲目 02"}},

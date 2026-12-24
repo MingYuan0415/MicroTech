@@ -10,9 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[4]
 SKILLS = ROOT / ".agents" / "skills"
+DESIGN = ROOT / "doc" / "design"
+ACTIVE = json.loads((DESIGN / "active.json").read_text(encoding="utf-8"))
 CURRENT_PROFILE = json.loads(
-    (ROOT / "doc" / "design" / "profiles" / "dark_sparse.json").read_text(
-        encoding="utf-8"))
+    (DESIGN / "profiles" / f"{ACTIVE['profile']}.json").read_text(encoding="utf-8"))
 CURRENT_LITERALS = "|".join(
     re.escape(value) for value in CURRENT_PROFILE["roles"].values())
 BANNED = re.compile(

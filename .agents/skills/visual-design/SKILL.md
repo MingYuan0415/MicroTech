@@ -19,8 +19,7 @@ through `app-development` and `lvgl-ui-layout`, and reviewed through
 4. Let `app-development` own Page lifecycle, routes and state.
 5. `references/inspiration.md` records provenance and scope.
 
-Do not read a palette from the current source tree. `dark_sparse` is one
-profile, not the project's universal style.
+Use the palette in the selected profile and map its roles to the renderer.
 
 ## Workflow
 
@@ -53,6 +52,12 @@ profile, not the project's universal style.
    profile/target pair. Do not switch profiles to make the review easier.
 
 ## Style-Neutral Rules
+
+Choose a composition for the task. An overview can carry several compact
+readings, each with one clear entry. A continuous adjustment benefits from a
+large gesture area and a separate stable readout. A familiar transport group
+can keep adjacent actions visible with a stronger central action. Give icons
+consistent weight, optical alignment, contrast and generous hit areas.
 
 - A profile may be flat or tonal, light or dark, dense or spacious. None is
   inherently better.
@@ -90,7 +95,7 @@ explicitly.
 ## Prohibited
 
 - Do not write raw hex, pixel sizes, font files or LVGL style calls in the plan.
-- Do not treat the current `dark_sparse` palette as a default.
+- Use the selected palette for the current brief.
 - Do not assume a panel size, DPI, colour mode or touch input.
 - Do not copy a landing-page hero pattern into an Operate surface.
 - Do not use the same card stack for every page.

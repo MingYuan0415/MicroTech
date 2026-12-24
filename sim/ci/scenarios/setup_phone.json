@@ -76,7 +76,7 @@
         {"cmd": "set_wifi_scan", "records": [{"ssid": "HomeNet", "rssi": -40, "security": "personal"}], "trigger": true, "wait_scan": true},
         {"cmd": "complete_wifi_connection", "ssid": "HomeNet"},
         {"cmd": "wait_text", "text": "未连上目标网络"},
-        {"cmd": "tap_text", "text": "返回"},
+        {"cmd": "tap_image", "semantic": "0x5792"},
         {"cmd": "wait_text", "text": "使用当前网络"},
         {"cmd": "wait_idle"},
         {"cmd": "tree_assert", "contains": {"text": "未连上目标网络"}},
@@ -92,7 +92,7 @@
         {"cmd": "tree_assert", "contains": {"text": "当前：HomeNet"}, "absent": {"text": "未连上目标网络"}},
         {"cmd": "tap_text", "text": "在设备上配网"},
         {"cmd": "wait_idle"},
-        {"cmd": "tap_text", "text": "返回"},
+        {"cmd": "tap_image", "semantic": "0x5792"},
         {"cmd": "wait_text", "text": "完成并返回设置"}
     ]
 }

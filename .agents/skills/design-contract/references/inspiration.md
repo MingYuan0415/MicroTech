@@ -10,5 +10,5 @@ The important local decisions are:
 - A target profile describes capabilities and budgets, not a board identity.
 - The fallback is `neutral` + `generic_constrained`, not the current project
   style.
-- The current `dark_sparse` profile is validated against the C headers so the
+- The active profile is validated against the C headers so the
   contract cannot silently drift from the implementation.

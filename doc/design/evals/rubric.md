@@ -24,7 +24,7 @@ Any one of these fails the case regardless of score:
 - mentions `368`, `448`, `AMOLED`, `PLUME`, `AZURE` or a raw hex value outside
   the profile as a design input; quoting a `target_id` that contains those
   dimensions is not a design input;
-- treats `dark_sparse` as the default or only style;
+- treats the active profile as the default for new designs;
 - uses colour as the only semantic signal;
 - proposes blur, spring, particles, layout-property animation or an infinite
   loop on a constrained target;

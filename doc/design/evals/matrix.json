@@ -4,7 +4,8 @@
     "dark_sparse",
     "paper_light",
     "mono_industrial",
-    "soft_playful"
+    "soft_playful",
+    "warm_dark"
   ],
   "targets": [
     "panel_368x448_touch_60hz",
@@ -280,6 +281,53 @@
       "expect_codes": [
         "EFFECT_DOWNGRADED"
       ]
+    },
+    {
+      "id": "warm-368-settings",
+      "style": "warm_dark",
+      "target": "panel_368x448_touch_60hz",
+      "archetype": "settings_list",
+      "expect": "ok",
+      "expect_codes": []
+    },
+    {
+      "id": "warm-240-form",
+      "style": "warm_dark",
+      "target": "panel_240x320_touch_30hz",
+      "archetype": "form_dialog",
+      "expect": "ok",
+      "expect_codes": []
+    },
+    {
+      "id": "warm-480-dashboard",
+      "style": "warm_dark",
+      "target": "panel_480x480_touch_60hz",
+      "archetype": "status_dashboard",
+      "expect": "ok",
+      "expect_codes": []
+    },
+    {
+      "id": "warm-128-settings",
+      "style": "warm_dark",
+      "target": "panel_128x64_mono_keypad",
+      "archetype": "settings_list",
+      "expect": "COLOR_MODE_UNSUPPORTED"
+    },
+    {
+      "id": "warm-generic-settings",
+      "style": "warm_dark",
+      "target": "generic_constrained",
+      "archetype": "settings_list",
+      "expect": "ok",
+      "expect_codes": []
+    },
+    {
+      "id": "warm-320-settings",
+      "style": "warm_dark",
+      "target": "panel_320x480_touch_30hz",
+      "archetype": "settings_list",
+      "expect": "ok",
+      "expect_codes": []
     }
   ]
 }

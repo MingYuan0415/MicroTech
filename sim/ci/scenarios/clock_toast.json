@@ -1,11 +1,7 @@
 {
  "name": "clock_toast",
  "steps": [
-  {
-   "cmd": "navigate",
-   "app": "clock",
-   "page": "focus"
-  },
+  {"cmd": "navigate", "app": "clock", "page": "countdown"},
   {
    "cmd": "step",
    "times": 25
@@ -13,32 +9,32 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "专注"
-   }
-  },
-  {
-   "cmd": "tap_text",
-   "text": "开始"
-  },
+  {"cmd": "tree_assert", "contains": {"text": "倒计时"}},
+  {"cmd": "tap_image", "semantic": "0x5798"},
+  {"cmd": "tap_text", "text": "自定义"},
+  {"cmd": "tree_assert", "contains": {"text": "选择小时"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5781", "flags.visible": true}},
+  {"cmd": "tap_image", "semantic": "0x5793"},
+  {"cmd": "tree_assert", "contains": {"text": "选择分钟"}},
+  {"cmd": "drag", "x0": 160, "y0": 278, "x1": 160, "y1": 211, "steps": 6, "hold_steps": 2},
+  {"cmd": "step", "ms": 330},
+  {"cmd": "tree_assert", "contains": {"text": "0 小时 8 分钟", "flags.visible": true}},
+  {"cmd": "tap_image", "semantic": "0x5792"},
+  {"cmd": "tree_assert", "contains": {"text": "选择小时"}},
+  {"cmd": "tree_assert", "contains": {"text": "0 小时 8 分钟", "flags.visible": true}},
+  {"cmd": "tap_image", "semantic": "0x5793"},
+  {"cmd": "tap_image", "semantic": "0x5781"},
+  {"cmd": "tree_assert", "contains": {"text": "已选 5 分钟"}},
+  {"cmd": "tap_image", "semantic": "0x5794"},
   {
    "cmd": "step",
    "times": 4
   },
-  {
-   "cmd": "tap_text",
-   "text": "45/10"
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "运行中不能切换时长"
-   }
-  },
+  {"cmd": "navigate", "app": "clock", "page": "focus"},
+  {"cmd": "step", "ms": 660},
+  {"cmd": "tree_assert", "contains": {"text": "专注"}},
+  {"cmd": "tap_image", "semantic": "0x5794", "settle_ms": 66},
+  {"cmd": "tree_assert", "contains": {"text": "倒计时进行中，无法开始专注"}},
   {
    "cmd": "screenshot",
    "name": "clock_toast.png"
@@ -50,13 +46,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "absent": {
-    "type": "lv_label",
-    "text": "运行中不能切换时长"
-   }
-  },
+  {"cmd": "tree_assert", "absent": {"text": "倒计时进行中，无法开始专注"}},
   {
    "cmd": "screenshot",
    "name": "clock_toast_dismissed.png"

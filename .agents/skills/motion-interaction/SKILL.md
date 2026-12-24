@@ -52,6 +52,12 @@ two.
 
 ## Embedded Rules
 
+For a precision control, define what happens at contact, direction lock,
+preview, release and cancellation. Check short strokes, controlled long
+travel, reversal, input loss and a competing hardware update. Keep the
+readout clear of the finger and distinguish preview from a committed value.
+Check that input frequency does not determine persistent write frequency.
+
 - Default to no animation for frequent actions: back, app switching, scrolling,
   keyboard/keypad, list navigation.
 - Press feedback must be immediate; a colour/opacity change is usually enough.

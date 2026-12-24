@@ -128,7 +128,13 @@ def _wait_for_tree_text(client, text, timeout):
 
 def _open_sidebar(client):
     for _ in range(3):
-        client.touch(42, 25)
+        menu = next((node for node in _walk(client.tree())
+                     if node.get("image_semantic_id") == "0x57C6" and
+                     node.get("flags", {}).get("visible", True)), None)
+        if menu is None:
+            time.sleep(0.3)
+            continue
+        _tap_node(client, menu)
         client.wait_idle()
         deadline = time.time() + 3.0
         while time.time() < deadline:

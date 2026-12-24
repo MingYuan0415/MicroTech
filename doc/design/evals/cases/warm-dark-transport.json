@@ -1,0 +1,22 @@
+{
+  "id": "warm-dark-transport",
+  "skill": "visual-design",
+  "profile": "warm_dark",
+  "target": "panel_368x448_touch_60hz",
+  "archetype": "status_dashboard",
+  "brief": "Compose an active music player with track information, lyrics and a compact transport group. Show how to make room for precise volume adjustment.",
+  "must": [
+    "profile_id:warm_dark",
+    "target_id:panel_368x448_touch_60hz",
+    "previous",
+    "play/pause",
+    "next",
+    "icon",
+    "volume"
+  ],
+  "must_not": [
+    "hide previous and next",
+    "swipe-only track changes",
+    "inline volume slider"
+  ]
+}

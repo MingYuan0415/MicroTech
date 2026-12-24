@@ -1,4 +1,4 @@
-"""False-success regressions for the Flybirds scenario's closed-loop action."""
+"""Regression tests for simulator interactions, assertions, and evidence."""
 import importlib.util
 import json
 import os
@@ -85,9 +85,10 @@ class FlybirdsRPC:
         hud = _node('lv_obj', 132, 12, 112, 40, hidden=self.over, children=hud_children)
         card_score = ('0' if self.restarted or not self.first_over
                       or self.fault == 'early_death' else '1')
-        restart = _node(
-            'lv_button', *self.RESTART,
-            children=[_label('再来一局', 140, 308, 88)])
+        icon = _node('lv_image', 170, 306, 28, 28)
+        icon['image_semantic_id'] = '0x5780'
+        restart = _node('lv_button', *self.RESTART, children=[icon])
+        restart['flags']['clickable'] = True
         card = _node('lv_obj', 84, 144, 200, 220, hidden=not self.over,
                      children=[_label('本局得分', 132, 166, 104),
                                _label(card_score, 172, 198, 24),
@@ -141,6 +142,117 @@ class FlybirdsRPC:
         return {'ok': True, 'result': result}
 
 
+class TouchTargetTest(unittest.TestCase):
+    def setUp(self):
+        self.runner = scenarios.Runner('127.0.0.1', 5002, '.')
+        self.runner.sock = _AcceptanceSocket()
+
+    @staticmethod
+    def _list(y, top=0, bottom=0):
+        mark = _label('曲目', 64, y + 8)
+        icon = _node('lv_image', 24, y + 12, 28, 28)
+        icon['image_semantic_id'] = '0x579B'
+        row = _node('lv_button', 16, y, 336, 70, children=[mark, icon])
+        row['flags']['clickable'] = True
+        pane = _node('lv_obj', 0, 64, 368, 316, children=[row])
+        pane['flags']['scrollable'] = True
+        pane['scroll'] = {'top': top, 'bottom': bottom}
+        return pane
+
+    def _resolve(self, command, trees, layer='screen'):
+        def reply(method, params):
+            if method != 'sim.hit_test':
+                return {}
+            root = dict(scenarios._tap_roots(trees[read.call_count - 1]))[layer]
+            return {'found': True, 'layer': layer, 'path': [0],
+                    'node': root['children'][0]}
+
+        with patch.object(self.runner, '_tree', side_effect=trees) as read, \
+                patch.object(self.runner, 'call', side_effect=reply), \
+                patch.object(self.runner, '_step') as move, \
+                patch.object(scenarios.time, 'sleep'):
+            point = self.runner._resolve_touch(command)
+        return point, move
+
+    def test_label_partially_visible_above_fixed_footer(self):
+        for cmd in ('tap_text', 'long_press_text'):
+            with self.subTest(cmd=cmd):
+                point, move = self._resolve(
+                    {'cmd': cmd, 'text': '曲目'},
+                    [self._list(358, bottom=72), self._list(286, top=72)])
+                drag = move.call_args.args[0]
+                self.assertTrue(64 < drag['y1'] < drag['y0'] < 380)
+                self.assertEqual(point, (184, 321))
+
+    def test_icon_above_scroll_view_returns_to_view(self):
+        point, move = self._resolve(
+            {'cmd': 'tap_image', 'semantic': '0x579B'},
+            [self._list(-92, top=172), self._list(80)])
+        drag = move.call_args.args[0]
+        self.assertTrue(64 < drag['y0'] < drag['y1'] < 380)
+        self.assertEqual(point, (184, 115))
+
+    def test_overlay_action_precedes_identical_page_action(self):
+        page = self._list(80)
+        page['overlays'] = [self._list(192), self._list(250)]
+        point, move = self._resolve(
+            {'cmd': 'tap_image', 'semantic': '0x579B', 'include_layers': True},
+            [page], layer='sys')
+        self.assertEqual(point, (184, 285))
+        move.assert_not_called()
+
+    def test_disabled_and_hidden_ancestors_block_taps(self):
+        blocked = self._list(80)
+        blocked['state'] = {'disabled': True}
+        hidden = self._list(84)
+        hidden['flags']['hidden'] = True
+        point, move = self._resolve({'cmd': 'tap_text', 'text': '曲目'},
+                                    [blocked, hidden, self._list(120)])
+        self.assertEqual(point, (184, 155))
+        move.assert_not_called()
+
+    def test_covered_actions_and_scroll_start_never_receive_touch(self):
+        for command, page, layer, path in (
+                ({'cmd': 'tap_image', 'semantic': '0x579B'}, self._list(80), 'screen', [1]),
+                ({'cmd': 'tap_text', 'text': '曲目'}, self._list(80), 'sys', [0]),
+                ({'cmd': 'long_press_text', 'text': '曲目'}, self._list(80), 'top', [0]),
+                ({'cmd': 'tap_text', 'text': '曲目'}, self._list(358, bottom=72), 'sys', [0])):
+            modal = _node('lv_button', 16, 80, 336, 70)
+            modal['flags']['clickable'] = True
+            page['children'].append(modal)
+            hit = {'found': True, 'layer': layer, 'path': path, 'node': modal}
+            with self.subTest(cmd=command['cmd'], layer=layer), \
+                    patch.object(self.runner, '_tree', return_value=page), \
+                    patch.object(self.runner, 'call', return_value=hit) as call, \
+                    patch.object(scenarios.time, 'sleep'):
+                with self.assertRaisesRegex(AssertionError, 'reachable .* not found'):
+                    self.runner._step(command)
+                methods = [entry.args[0] for entry in call.call_args_list]
+                self.assertIn('sim.hit_test', methods)
+                self.assertNotIn('sim.touch', methods)
+
+    def test_stale_hit_inside_scroll_owner_is_rejected(self):
+        page = self._list(80)
+        row = page['children'][0]
+        for path, live in (([0, 4], row), ([0], self._list(90)['children'][0]),
+                           ([0], dict(row, type='lv_obj'))):
+            hit = {'found': True, 'layer': 'screen', 'path': path, 'node': live}
+            with self.subTest(path=path, kind=live['type']):
+                self.assertFalse(scenarios._hit_matches(
+                    hit, 'screen', page, page, descendants=True))
+
+    def test_recheck_when_modal_closes(self):
+        page = self._list(80)
+        with patch.object(self.runner, '_tree', return_value=page), \
+                patch.object(self.runner, 'call', side_effect=[
+                    {'found': True, 'layer': 'sys', 'path': [0]}, {},
+                    {'found': True, 'layer': 'screen', 'path': [0],
+                     'node': page['children'][0]}]), \
+                patch.object(scenarios.time, 'sleep'):
+            point = self.runner._resolve_touch({'cmd': 'tap_text', 'text': '曲目'})
+        self.assertEqual(point, (184, 115))
+
+
 class TreeAssertTest(unittest.TestCase):
     def setUp(self):
         self.runner = scenarios.Runner('127.0.0.1', 5002, '.')
@@ -154,6 +266,45 @@ class TreeAssertTest(unittest.TestCase):
                           return_value={'ok': True,
                                         'result': {'tree': self.tree}}):
             self.runner._step(command)
+
+    def test_fullscreen_uses_current_panel_and_checks_exact_bounds(self):
+        command = {'cmd': 'tree_assert', 'fullscreen': True,
+                   'contains': {'type': 'lv_obj'}}
+        self._step(command)
+        self.runner.width, self.runner.height = 320, 480
+        with self.assertRaisesRegex(AssertionError, 'no node matches'):
+            self._step(command)
+        self.tree['coords'].update(w=320, h=480)
+        self._step(command)
+        self.assertEqual(command['contains'], {'type': 'lv_obj'})
+
+    def test_bottom_center_uses_panel_and_checks_both_axes(self):
+        command = {'cmd': 'tree_assert', 'center_x': True, 'bottom_margin': 6,
+                   'contains': {'type': 'lv_obj', 'coords.w': 20, 'coords.h': 6}}
+        marker = _node('lv_obj', 174, 436, 20, 6)
+        self.tree['children'].append(marker)
+        self._step(command)
+        self.runner.width, self.runner.height = 320, 480
+        for x, y in ((174, 468), (150, 436)):
+            marker['coords'].update(x=x, y=y)
+            with self.assertRaisesRegex(AssertionError, 'no node matches'):
+                self._step(command)
+        marker['coords'].update(x=150, y=468)
+        self._step(command)
+        self.assertNotIn('coords.x', command['contains'])
+
+    def test_bottom_margin_with_fixed_top_checks_viewport_height(self):
+        command = {'cmd': 'tree_assert', 'bottom_margin': 64,
+                   'contains': {'type': 'lv_obj', 'coords.y': 68}}
+        viewport = _node('lv_obj', 0, 68, 368, 316)
+        self.tree['children'].append(viewport)
+        self._step(command)
+        self.runner.height = 480
+        with self.assertRaisesRegex(AssertionError, 'no node matches'):
+            self._step(command)
+        viewport['coords'].update(h=348)
+        self._step(command)
+        self.assertNotIn('coords.h', command['contains'])
 
     def test_contains_and_absent_can_be_combined(self):
         self._step({'cmd': 'tree_assert',

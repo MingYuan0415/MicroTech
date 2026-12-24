@@ -15,7 +15,10 @@ The design contract separates three things that must not be conflated:
    DPI, colour mode, refresh rate, CPU/RAM class, motion and asset budgets.
 
 A page is always resolved against `(style profile, target profile)`.
-`dark_sparse` is one profile in this repository, not a universal baseline.
+The active selection describes the shipped style. A profile can change
+density, spacing and emphasis independently of which tasks share a screen.
+Evaluate information density and the number of competing input targets
+separately, especially on the smallest supported touch panel.
 
 ## Sources of Truth
 
@@ -78,8 +81,9 @@ python3 .agents/skills/design-contract/scripts/design_profile.py diff paper_ligh
 python3 .agents/skills/design-contract/scripts/design_profile.py check-current
 ```
 
-`check-current` compares `dark_sparse` with the C headers that own the current
-colours and metrics. A mismatch is drift, not a style choice.
+`check-current` reads the selected profile and version from
+`doc/design/active.json` and compares the mapped roles and metrics with their
+owning C headers. `--profile` selects an explicit file for comparison.
 
 ## Switching Rules
 

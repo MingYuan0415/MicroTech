@@ -28,6 +28,10 @@
    "ms": 33
   },
   {
+   "cmd": "tree_assert",
+   "absent": {"text": "下拉刷新", "flags.visible": true}
+  },
+  {
    "cmd": "touch",
    "action": "move",
    "x": 184,
@@ -59,7 +63,15 @@
   },
   {
    "cmd": "tree_assert",
-   "contains": {"type": "lv_label", "text": "松开刷新"}
+   "contains": {"type": "lv_label", "text": "松开刷新", "flags.visible": true}
+  },
+  {
+   "cmd": "tree_assert",
+   "contains": {"image_semantic_id": "dynamic", "flags.visible": true, "coords.y": {"max": 0}}
+  },
+  {
+   "cmd": "tree_assert",
+   "contains": {"image_semantic_id": "0x5792", "coords.y": {"max": 24}, "flags.visible": true}
   },
   {
    "cmd": "touch",
@@ -77,6 +89,10 @@
   {
    "cmd": "tree_assert",
    "contains": {"type": "lv_label", "text": "天气"}
+  },
+  {
+   "cmd": "tree_assert",
+   "contains": {"image_semantic_id": "dynamic", "coords.y": {"max": 0}}
   }
  ]
 }

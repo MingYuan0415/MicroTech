@@ -47,6 +47,21 @@ COMMON_GLYPHS = (
     "ui_plus",
     "ui_more",
     "ui_pin",
+    "ui_back",
+    "ui_forward",
+    "ui_play",
+    "ui_pause",
+    "ui_stop",
+    "ui_record",
+    "ui_lap",
+    "ui_edit",
+    "ui_select",
+    "ui_chevron_left",
+    "ui_up",
+    "ui_eye_open",
+    "ui_eye_close",
+    "ui_home",
+    "ui_mute",
 )
 
 
@@ -118,7 +133,8 @@ class AppResourceTest(unittest.TestCase):
         for glyph in COMMON_GLYPHS:
             token = "APP_IMAGE_UI_" + glyph[len("ui_"):].upper()
             self.assertIn(token, defined)
-            self.assertIn(f"{glyph}.svg|{glyph}.png|{token}|28|28|SVG", manifest)
+            size = 44 if glyph in {"ui_play", "ui_pause", "ui_stop", "ui_record"} else 28
+            self.assertIn(f"{glyph}.svg|{glyph}.png|{token}|{size}|{size}|SVG", manifest)
 
     def test_builtin_svg_colors_are_palette_tokens(self) -> None:
         """Every built-in SVG bakes colors from the theme palette."""

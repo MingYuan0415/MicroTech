@@ -54,6 +54,12 @@ Do not assume every service call change necessarily changes the interface.
 
 ## What the Harness Does and Does Not Prove
 
+Use image semantic IDs to exercise icon actions, including a duplicate
+under a system overlay. Verify the visible layer, the resulting state and
+the return destination. For a continuous value, replay a tap, a short drag,
+a longer drag, cancellation and an external update. Observe the committed
+value again at the entry point. Use host counters to check persistence.
+
 - **Automatic:** rendered-line completeness, some WRAP-height and ancestor
   clipping, observable `...` truncation, control reachability through scroll
   travel, unexpected disabled controls, unknown image IDs, and snapshot

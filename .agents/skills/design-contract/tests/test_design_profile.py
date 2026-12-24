@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "design_profile.py"
@@ -42,7 +43,7 @@ class DesignProfileTest(unittest.TestCase):
             self.assertEqual(DESIGN.validate_target(target), [], target["id"])
 
     def test_current_style_resolves_against_current_target(self) -> None:
-        context = DESIGN.resolve(_profile("dark_sparse"),
+        context = DESIGN.resolve(_profile("warm_dark"),
                                  _target("panel_368x448_touch_60hz"))
         resolved = context["resolved"]
         self.assertEqual(resolved["motion_level"], "micro")
@@ -50,7 +51,7 @@ class DesignProfileTest(unittest.TestCase):
         self.assertEqual(resolved["max_animated_objects"], 2)
         self.assertEqual(resolved["type_px"]["body"], 24)
         self.assertEqual(resolved["type_px"]["hero"], 96)
-        self.assertEqual(resolved["space_px"], [4, 8, 12, 16, 24, 32, 48])
+        self.assertEqual(resolved["space_px"], [4, 6, 8, 12, 16, 24, 32, 48])
         self.assertEqual(resolved["radius_px"], [0, 12, 20, 28])
         self.assertEqual(resolved["min_touch_px"], 52)
         self.assertFalse(resolved["allow_shadow"])
@@ -95,7 +96,7 @@ class DesignProfileTest(unittest.TestCase):
             PROFILES_DIR, TARGETS_DIR,
             active_path=ROOT / "doc/design/active.json",
             mode="current")
-        self.assertEqual(context["profile"]["id"], "dark_sparse")
+        self.assertEqual(context["profile"]["id"], "warm_dark")
         self.assertEqual(context["target"]["id"], "panel_368x448_touch_60hz")
         self.assertEqual(context["selection"]["mode"], "current")
         self.assertEqual(context["selection"]["profile_source"], "active")
@@ -129,11 +130,26 @@ class DesignProfileTest(unittest.TestCase):
 
     def test_current_profile_matches_c_headers(self) -> None:
         findings = DESIGN.check_current(
-            PROFILES_DIR / "dark_sparse.json",
+            PROFILES_DIR / "warm_dark.json",
             ROOT / "layers/app_manager/app_theme/include/app_theme_colors.h",
             ROOT / "layers/apps/common/include/app_ui_theme.h",
         )
         self.assertEqual(findings, [])
+
+    def test_check_current_uses_active_profile_and_version(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            active = Path(folder) / "active.json"
+            defaults = PROFILES_DIR, TARGETS_DIR, active
+            for version, expected in [(1, 0), (99, 2)]:
+                active.write_text(json.dumps({"profile": "warm_dark",
+                                              "profile_version": version}), encoding="utf-8")
+                output = io.StringIO()
+                with patch.object(DESIGN, "_default_dirs", return_value=defaults), \
+                        contextlib.redirect_stdout(output):
+                    result = DESIGN.main(["check-current"])
+                self.assertEqual(result, expected)
+                if expected:
+                    self.assertIn("VERSION_MISMATCH", json.loads(output.getvalue())["error"])
 
     def test_contrast_failure_is_rejected(self) -> None:
         profile = copy.deepcopy(_profile("neutral"))
@@ -144,7 +160,7 @@ class DesignProfileTest(unittest.TestCase):
     def test_typography_unsupported_is_reported(self) -> None:
         target = copy.deepcopy(_target("panel_240x320_touch_30hz"))
         target["resources"]["available_font_px"] = [12]
-        context = DESIGN.resolve(_profile("dark_sparse"), target)
+        context = DESIGN.resolve(_profile("warm_dark"), target)
         codes = {finding["code"] for finding in context["findings"]}
         self.assertIn("TYPOGRAPHY_UNSUPPORTED", codes)
         self.assertFalse(context["resolved"]["typography_supported"])
@@ -338,7 +354,7 @@ class DesignProfileTest(unittest.TestCase):
             path = Path(handle.name)
         try:
             findings = DESIGN.check_current(
-                PROFILES_DIR / "dark_sparse.json",
+                PROFILES_DIR / "warm_dark.json",
                 ROOT / "layers/app_manager/app_theme/include/app_theme_colors.h",
                 path,
             )

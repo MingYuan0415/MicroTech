@@ -401,6 +401,8 @@ typedef int lv_flex_align_t;
 #define LV_SYMBOL_HOME      "home"
 #define LV_SYMBOL_IMAGE     "image"
 #define LV_SYMBOL_KEYBOARD  "keyboard"
+#define LV_SYMBOL_UP    "up"
+#define LV_SYMBOL_EYE_CLOSE    "eye_close"
 #define LV_SYMBOL_LEFT      "left"
 #define LV_SYMBOL_NEW_LINE  "newline"
 #define LV_SYMBOL_LIST      "list"

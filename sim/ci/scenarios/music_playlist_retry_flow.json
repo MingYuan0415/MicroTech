@@ -17,22 +17,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 42,
-   "y": 25
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 42,
-   "y": 25
-  },
+  {"cmd": "tap_image", "semantic": "0x57C6"},
   {
    "cmd": "step",
    "times": 20
@@ -58,10 +43,7 @@
     "text": "歌单加载失败"
    }
   },
-  {
-   "cmd": "tap_text",
-   "text": "重新加载"
-  },
+  {"cmd": "tap_image", "semantic": "0x5780"},
   {
    "cmd": "step",
    "times": 60
@@ -76,10 +58,7 @@
     "text": "歌单加载失败"
    }
   },
-  {
-   "cmd": "tap_text",
-   "text": "重新加载"
-  },
+  {"cmd": "tap_image", "semantic": "0x5780"},
   {
    "cmd": "step",
    "times": 60
@@ -87,13 +66,8 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 137 首 · 第 1 / 14 页"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "共 137 首"}},
+  {"cmd": "tree_assert", "contains": {"text": "第 1 / 14 页"}},
   {
    "cmd": "tree_assert",
    "contains": {

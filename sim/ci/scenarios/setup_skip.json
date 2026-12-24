@@ -15,7 +15,7 @@
         {"cmd": "tree_assert", "contains": {"text": "欢迎使用 MicroTech"}},
         {"cmd": "tap_text", "text": "手机配网"},
         {"cmd": "tap_text", "text": "改用本机配网"},
-        {"cmd": "tap_text", "text": "返回"},
+        {"cmd": "tap_image", "semantic": "0x5792"},
         {"cmd": "wait_text", "text": "欢迎使用 MicroTech"},
         {"cmd": "wait_idle"},
         {"cmd": "tap_text", "text": "稍后设置"},
@@ -26,7 +26,7 @@
         {"cmd": "step", "times": 30},
         {"cmd": "tap_text", "text": "连接向导"},
         {"cmd": "wait_idle"},
-        {"cmd": "tap_text", "text": "返回设置"},
+        {"cmd": "tap_image", "semantic": "0x5792"},
         {"cmd": "wait_text", "text": "系统设置"},
         {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 1}}
     ]

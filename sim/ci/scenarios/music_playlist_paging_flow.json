@@ -17,22 +17,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 42,
-   "y": 25
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 42,
-   "y": 25
-  },
+  {"cmd": "tap_image", "semantic": "0x57C6"},
   {
    "cmd": "step",
    "times": 20
@@ -51,28 +36,14 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 137 首 · 第 1 / 14 页"
-   }
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "下一页"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "共 137 首"}},
+  {"cmd": "tree_assert", "contains": {"text": "第 1 / 14 页"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x578D", "flags.visible": true}},
   {
    "cmd": "screenshot",
    "name": "music_playlist_page1.png"
   },
-  {
-   "cmd": "tap_text",
-   "text": "下一页"
-  },
+  {"cmd": "tap_image", "semantic": "0x578D"},
   {
    "cmd": "step",
    "times": 60
@@ -84,20 +55,9 @@
    "cmd": "screenshot",
    "name": "music_playlist_after_next.png"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 137 首 · 第 2 / 14 页"
-   }
-  },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "上一页"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"text": "共 137 首"}},
+  {"cmd": "tree_assert", "contains": {"text": "第 2 / 14 页"}},
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x579A", "flags.visible": true}},
   {
    "cmd": "tree_assert",
    "contains": {
@@ -109,10 +69,7 @@
    "cmd": "screenshot",
    "name": "music_playlist_page2.png"
   },
-  {
-   "cmd": "tap_text",
-   "text": "上一页"
-  },
+  {"cmd": "tap_image", "semantic": "0x579A"},
   {
    "cmd": "step",
    "times": 60
@@ -120,12 +77,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "共 137 首 · 第 1 / 14 页"
-   }
-  }
+  {"cmd": "tree_assert", "contains": {"text": "共 137 首"}},
+  {"cmd": "tree_assert", "contains": {"text": "第 1 / 14 页"}}
  ]
 }

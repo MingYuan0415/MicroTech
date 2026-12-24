@@ -17,22 +17,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 42,
-   "y": 25
-  },
-  {
-   "cmd": "step",
-   "times": 2
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 42,
-   "y": 25
-  },
+  {"cmd": "tap_image", "semantic": "0x57C6"},
   {
    "cmd": "step",
    "times": 20

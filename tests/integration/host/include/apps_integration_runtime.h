@@ -418,6 +418,14 @@ bool host_lv_canvas_alpha_snapshot(const lv_obj_t *canvas, int32_t x,
 
 /** @brief Return the fake audio service's current volume. */
 uint8_t host_audio_volume(void);
+/** @brief Return the transient panel level, including the current preview. */
+uint8_t host_panel_brightness(void);
+/** @brief Return the number of persistent brightness setter calls. */
+unsigned host_brightness_commits(void);
+/** @brief Apply an external brightness change while its storage write is pending. */
+void host_brightness_begin_external(uint8_t brightness);
+/** @brief Complete the pending external brightness change. */
+void host_brightness_finish_external(void);
 /** @brief Return the number of successful fake audio read calls. */
 unsigned host_audio_read_count(void);
 /** @brief Return the number of valid fake set-volume calls. */
@@ -433,6 +441,12 @@ void host_audio_set_read_peak(int16_t peak);
 void host_audio_set_available(bool available);
 /** @brief Fail the next valid fake set-volume call. */
 void host_audio_fail_next_volume(void);
+/** @brief Simulate a bridge which updates the cache before reporting failure. */
+void host_audio_fail_after_volume(void);
+/** @brief Reject the next mute request without changing the accepted state. */
+void host_audio_fail_next_mute(void);
+/** @brief Publish a volume shortcut and revoke any active editor revision. */
+void host_volume_shortcut(uint8_t volume);
 
 /** @brief Report whether a speaker volume record has been stored. */
 bool host_nv_volume_present(void);

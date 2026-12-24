@@ -1,30 +1,29 @@
-# Current UI Findings
+# Reviewing the current UI
 
-This file records observations about the current implementation. The current
-UI is a **review subject**, not a design baseline: its dimensions, colours and
-component sizes must not be copied into profiles or targets.
+[Active selection](active.json) identifies the compiled visual language for
+current-review mode. Product build contexts select panel capabilities.
+[Design mode](README.md#selection-order) resolves a new brief independently.
 
-The current target declares a 6.0 mm touch requirement. This known current-UI
-touch violation remains UI debt:
+## What to inspect
 
-- Calendar day cells use `CALENDAR_CELL_HEIGHT = 34` px
-  (`layers/apps/calendar_app/src/calendar_app.c`), which is 3.93 mm at 220 DPI;
-  the current month exposes 30 clickable day cells in a typical view.
+| Surface | Implementation | Observable behavior |
+| --- | --- | --- |
+| Shared header | `app_ui_page_set_action()` and `app_ui_page_create_task()` in `layers/apps/common/src/app_ui.c` | A square icon control occupies a reserved header slot. Check title wrapping between the two slots. |
+| Calendar | `layers/apps/calendar_app/src/calendar_app.c` | Day cells display the month. The date summary opens a roller with explicit confirmation. The cells have no individual tap action. |
+| Volume and brightness | `layers/app_manager/app_core/src/app_manager_control_detail.c` | One parameter uses the full adjustment surface. Compare press, preview, release, cancellation and external changes with the source readout. |
+| Playback | `layers/apps/music_app/src/music_player_page.c` | Previous and next flank the larger play/pause button. Check target separation, pending state, track changes and return from volume. |
+| System overlays | `layers/app_manager/app_core/src/app_manager_control_center.c` | Each activity row opens its source. The underlying page retains its own Back icon, so include the system layer in hit tests. |
 
-`app_ui_page_set_action()` now draws a 42 × 42 px visual action with a 5 px
-extended hit area (52 px target), and shared chip rows are 52 px high, so these
-two surfaces meet the floor without changing their visual proportions. The
-display and sound page sliders draw a 44 px control with a 20 px extended click
-pad on each side, giving them an 84 px vertical hit area and meeting the floor.
+## Evidence and limits
 
-`style_audit --tree ... --check` reports the calendar cells as
-`TOUCH_TARGET_SMALL` when the resolved profile/target requires the 6.0 mm
-floor. They are not suppressed by the audit and must be fixed in a separate
-production-UI change. The default
-`--check` also reports computed optical padding such as 10/14 px as
-`OFF_SCALE_SPACING`, and minor radius findings from the current UI; they are
-review input, not calibration data.
+The two supported touch targets specify the same physical minimum. Their
+pixel floors differ with DPI. Check effective button bounds, including any
+extended area, separately from the drawn glyph. Informational labels and
+passive calendar cells have no independent touch target.
 
-The current UI is not evidence that a profile threshold, palette value or
-component size is correct. Use `design-contract select --mode current` only to
-identify the subject under review; use `select --mode design` for new work.
+Use `style_audit.py` with the resolved context and a fresh tree. Computed
+padding, optically centered artwork and composite rows can require inspection
+of the screenshot and live hit testing. A tree alone cannot demonstrate
+precision during a drag, recovery from an input reset or hardware legibility.
+The [verification guide](../verification.md) describes the simulator and host
+checks for these interactions.

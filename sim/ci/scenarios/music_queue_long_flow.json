@@ -36,10 +36,7 @@
     "text": "共 137 首 · 第 1 / 137 首"
    }
   },
-  {
-   "cmd": "tap_text",
-   "text": "下一页"
-  },
+  {"cmd": "tap_image", "semantic": "0x578D"},
   {
    "cmd": "step",
    "times": 60

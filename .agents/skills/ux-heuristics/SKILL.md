@@ -38,6 +38,13 @@ same usability verdict in every profile.
 
 ## Review Areas
 
+Separate what people need to read from what they can change. Walk through
+one frequent task from entry to return. Keep related, frequently repeated
+actions directly available and move infrequent alternatives into a clear
+choice. Test whether an exploratory drag over a summary can change a value.
+Use familiar icons for unambiguous actions. Preserve the object, consequence
+and explicit choice in destructive confirmations or unfamiliar operations.
+
 - **Visibility of status** — does the page say what is happening?
 - **Match to the user's language** — labels use product/user terms, not system
   internals.

@@ -46,14 +46,15 @@ profile or page.
 | Profile | Intent | Production use |
 | --- | --- | --- |
 | `neutral.json` | Style-neutral accessible baseline used as fallback | Contract only |
-| `dark_sparse.json` | The dark, sparse, emissive-inspired reference style | Current-UI subject; not a baseline |
+| `warm_dark.json` | Warm tonal surfaces, clear task focus and restrained motion | Active renderer mapping |
+| `dark_sparse.json` | Sparse dark surfaces and cool violet accents | Reference fixture |
 | `paper_light.json` | Light paper surfaces, border-led depth, warm accent | Validation fixture |
 | `mono_industrial.json` | Monochrome, compact, square, high-contrast operations UI | Validation fixture |
 | `soft_playful.json` | Soft, spacious, rounded, expressive consumer UI | Validation fixture |
 
-Only `dark_sparse.json` has a compatibility mapping to the current
-`app_theme_colors.h` and `app_ui_theme.h`. Other profiles are test fixtures,
-not claims that the production UI can render them.
+`warm_dark.json` maps semantic roles and scales to `app_theme_colors.h`
+and `app_ui_theme.h`. The remaining profiles exercise the resolver and its
+capability checks.
 
 ## Targets
 
@@ -67,11 +68,9 @@ not claims that the production UI can render them.
 | `panel_128x64_mono_keypad.json` | Monochrome, non-touch, keypad target | Validation fixture |
 
 Synthetic targets exist to prove that skills do not depend on the current
-panel parameters. They do not authorize hardware changes. The current panel
-target's 6.0 mm touch floor is preserved as an explicit target contract; the
-absolute universal floor is 4.5 mm. Current UI findings are
-listed in `current-ui-findings.md` and are not used to lower the floor or derive
-a profile.
+panel parameters. They do not authorize hardware changes. Both supported panels specify a 6.0 mm touch floor. The absolute universal
+floor is 4.5 mm. [Current UI review guidance](current-ui-findings.md) maps
+representative surfaces to their implementation and interaction checks.
 
 ## Using the Skills
 
@@ -97,11 +96,12 @@ python3 .agents/skills/design-contract/scripts/design_profile.py check-current
 python3 tests/run_python_tests.py design-skills docs skill-tools
 ```
 
-`check-current` compares `dark_sparse.json` with the C headers that own the
-current colours and metrics. It fails on drift.
+`check-current` checks the active profile version and compares the selected
+profile with the C headers that own the colours and metrics. An explicit
+`--profile` path checks a particular mapping.
 
 Behavioural evaluation cases live in `evals/cases/`; their scoring rubric is
-`evals/rubric.md`, and the 30-run complete style/target matrix is
+`evals/rubric.md`, and the complete style/target matrix is
 `evals/matrix.json`. Each run declares `expect` as `ok`, `warning`, or an
 expected error code, plus `expect_codes` for warning runs. Warnings are
 capability downgrades, not harness failures. `evals/check_output.py` checks a
@@ -111,10 +111,10 @@ masked before that dimension check.
 
 ## Current Implementation Limits
 
-- `app_ui.c` still has a fixed page shell (64 px title bar, 420 px sheet cap,
-  fixed row heights). Multi-target profiles can describe a future target, but
-  the current implementation claims `panel_368x448_touch_60hz` and
-  `panel_320x480_touch_30hz`.
+- `app_ui.c` provides a shared page shell and task layouts for overviews,
+  focused controls, selection and status. Body height follows the header
+  and any fixed footer. The supported renderers are
+  `panel_368x448_touch_60hz` and `panel_320x480_touch_30hz`.
 - `app_theme` exposes seven semantic font roles and one font asset. A profile
   whose type scale cannot be mapped to those roles reports
   `TYPOGRAPHY_UNSUPPORTED` in the resolved context.

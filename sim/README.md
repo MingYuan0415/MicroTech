@@ -48,8 +48,11 @@ SDL window, PNG encoder and agent geometry follow that compile-time panel; the
 product's board also determines `SIM_STANDBY_SUPPORTED`. If the profile is not
 available, the target in `build/config/sdkconfig.h` selects the default product.
 Use `-DSIM_PRODUCT=<product-id>` to select another product explicitly; its board
-manifest still owns the panel dimensions. The structural scenario suite keeps
-its S3 368x448 fixture because its scenario coordinates are S3-specific;
+manifest still owns the panel dimensions. The full structural scenario suite
+uses the S3 fixture for product-specific features and some coordinates.
+Shared scenarios can use semantic actions, percentage coordinates and the
+connected panel bounds.
+
 `sim/ci/run_ci.sh` defaults `SIM_PRODUCT=s3_reference`, and setting
 `SIM_PRODUCT` overrides that fixture. Page-review snapshots produced by
 `mt.py ui` follow the current product.
@@ -208,12 +211,12 @@ non-`--ci` mode (the networked session of `python3 sim/dev.py`, or a bare
 - When there is no data for a long time, check `sim.ping`'s `network_ready`, the
   weather state, and `build/sim/dev_session.log` in that order.
 
-Weather freshness uses the host's real clock
-(`weather_service_port_now_seconds` → `time(NULL)`), while `sim.set_time` only
-affects the app clock: therefore the fixed fixture timestamps in CI are judged
-expired, and weather screenshots only capture the current review layout and do
-not represent the live state; hardware syncs time via SNTP and has no such
-difference.
+The weather service measures cache age from the time it received each
+dataset on the host clock (`weather_service_port_now_seconds` → `time(NULL)`).
+`sim.set_time` changes the app clock used for local dates, sky phases,
+hourly previews and individual warning periods. The `weather_alert_window`
+scenario crosses those warning boundaries with the same dataset. Use the
+`weather-service` host tests to exercise cache expiry while offline.
 
 ## Real Sources Compiled into sim
 
@@ -649,6 +652,29 @@ built-in Apps, Home shortcuts and navigation, timers, weather, PM/scroll/
 recorder lifecycle, Flybirds, Music, charging, control center, storage, and the
 agent and acceptance contracts. Tree assertions are the primary gate.
 
+`tap_image` selects an image by its hexadecimal `semantic` ID. `tap_text`
+and `long_press_text` match exact text. These actions resolve a clickable
+ancestor, skip hidden or disabled branches, and scroll inside the enclosing
+viewport if a fixed header or footer clips the requested target. Before
+touching the screen, the runner checks the layer, path, widget type and
+bounds returned by `sim.hit_test`. The tap must hit the requested control and an automatic
+scroll must start within the owning viewport's subtree.
+`include_layers: true` searches system overlays from front to back before
+the page. `include_header: true` includes the header in text searches.
+`index` is zero-based among visible matches. Image actions default to the
+first match and text actions to the last. `tree_assert` can use
+`fullscreen: true` with `contains` to verify exact panel bounds.
+`center_x: true` checks horizontal centering using `coords.w`.
+`bottom_margin` checks the bottom gap in pixels, using either `coords.y`
+or `coords.h` from `contains` to derive the other dimension.
+
+`touch_guard.json` checks slow drags, reversals and tap tolerance.
+`control_center.json` checks entry taps, cancellation and fine and fast
+adjustment. `all_apps.json` includes the S3 standby confirmation. Music
+scenarios exercise the three transport icons and page through long lists.
+`python3 sim/tools/notes_restart_test.py --build build/sim` checks persistence
+across a simulator restart using the selected build.
+
 The `flybirds_restart_regression` action in `flybirds.json` only scores 1
 through the live tree and the touch closed loop, then verifies that reopening
 the HUD
@@ -678,15 +704,14 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 
 ## PM Policy and Known Environment Characteristics
 
-- **Always-on by default**: after startup_commit, `sim_runtime_boot` calls
-  `app_manager_pm_set_timeout_ms(-1)` + `set_standby_delay_ms(-1)` (the
-  firmware's "never" profile real path). Reason: PM uses the real wall clock
-  (unaffected by the `--ci` tick freeze), and a 30s screen-off drags the CI
-  session into a stalled mailbox (synchronous ui_call blocks forever), disabled
-  touch, and black frames.
-- **Screen-off is behavior to test, not environment noise**: the agent's
-  `sim.pm {off_ms,standby_ms,get}` (a public API wrapper) + the
-  `pm_lifecycle.json` scenario: short timeout→black frame→power click wake.
+- **Default timeouts.** After startup commit, `sim_runtime_boot` selects
+  the always-on profile. PM uses wall time even when `--ci` freezes LVGL
+  ticks. `sim.pm` can set the screen-off and standby delays.
+- **Touch activity.** The LVGL worker delivers the registered touch interrupt
+  when it consumes a new press or pressed movement. Repeated reads of a held
+  point and unpressed pointer motion leave the inactivity timer alone.
+- **Sleep and wake.** `pm_lifecycle.json` checks a short screen-off timeout,
+  a black frame and wake by power click.
 - **WSL mirrored networking**: connecting to the agent port before boot finishes
   yields a silent SYN timeout instead of RST-refused (a characteristic of
   mirrored's shared localhost routing, not a sim defect); `dev.py` already waits
