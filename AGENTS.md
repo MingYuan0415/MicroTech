@@ -60,12 +60,12 @@ Load only the skills in `.agents/skills/` that apply to the task. A handoff iden
 | --- | --- |
 | App registration, App/Page lifecycle, navigation, routes, arguments, subscriptions, workers, optional entry points | `app-development` |
 | LVGL layout, text wrapping, clipping, touch/scroll propagation | `lvgl-ui-layout` |
-| Adversarial simulator review before a UI change is done | `ui-review` |
-| Design profiles, target capabilities, style switching | `design-contract` |
-| New page visual direction, composition, typography, colour roles | `visual-design` |
-| Aesthetic critique and profile-relative design QA | `aesthetic-review` |
+| Simulator evidence for visible states, layout and interaction regressions | `ui-review` |
+| Product display and input capabilities, design profiles, style variants | `design-contract` |
+| New pages, restyling, composition, typography and visual refinement | `visual-design` |
+| Aesthetic critique and comparison of rendered alternatives | `aesthetic-review` |
 | Press feedback, transitions, gestures and embedded motion budgets | `motion-interaction` |
-| Task clarity, labels, errors, navigation and usability heuristics | `ux-heuristics` |
+| Task flow, action density, precision, navigation and recovery | `ux-heuristics` |
 | Board pins, buses, hardware constraints | `esp32` |
 | Real-device serial logs, boot identity, coredump, explicit flashing | `device-operations` |
 | Display pipeline ownership, draw submission, flush handshake | `lvgl-integration` |

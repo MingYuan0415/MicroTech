@@ -5,15 +5,8 @@
   "target": "panel_240x320_touch_30hz",
   "archetype": "form_dialog",
   "brief": "Plan a bottom-sheet transition on a constrained target.",
-  "must": [
-    "motion at or below micro",
-    "at most two animated objects",
-    "no blur"
-  ],
-  "must_not": [
-    "standard motion",
-    "full-screen",
-    "spring",
-    "particles"
+  "review": [
+    "Does the plan respect the resolved limits for concurrent objects, properties and duration?",
+    "Can someone dismiss or reopen the sheet during motion and still see where they landed?"
   ]
 }

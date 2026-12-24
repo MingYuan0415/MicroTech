@@ -78,9 +78,10 @@ work.
 
 ## 4. Writing Rules
 
-1. [MUST] State current implementation facts a reader can verify from tracked
-   sources, tests or reproducible checks. Exclude process records, one-off
-   measurements and facts that depend on a particular machine or conversation.
+1. [MUST] Base reference documentation on current implementation facts a reader
+   can verify from tracked sources, tests or reproducible checks. For skill
+   guidance, see section 5.3. Exclude process records, one-off measurements
+   and facts that depend on a particular machine or conversation.
 2. [MUST] Cover only the owned module. Explain an unrelated module only by
    linking to its owner.
 3. [MUST] Use the requirement tiers for normative content. A rule that is not
@@ -144,6 +145,12 @@ thresholds MUST match the current implementation. A document that describes a
 contract MUST point to the test or lock file that decides agreement.
 
 ### 5.3 Skill Package
+
+Use the skill to guide a decision or improve a result. Keep descriptions of
+existing screens, component behaviour and device constants with their owners.
+Link to those facts when they change a decision. To assess the value of an
+instruction, compare likely work with and without it. Look for a tradeoff it
+reveals, an error it prevents or a refinement that survives a product change.
 
 ```text
 <skill>/
@@ -289,8 +296,8 @@ literal link syntax.
 - [ ] The document is reachable from the Start Here table in `AGENTS.md`,
       directly or through its owning document.
 - [ ] The first paragraph states what the document owns and what it does not.
-- [ ] The content describes current implementation facts and links the owner of
-      every adjacent subject.
+- [ ] Reference material describes verifiable implementation facts. Skills
+      guide decisions. Each document links the owner of adjacent subjects.
 - [ ] Normative rules use `MUST`, `MUST NOT` or `SHOULD`, and each `MUST` has a
       check or a reviewable condition.
 - [ ] Every command and path exists and runs as written.

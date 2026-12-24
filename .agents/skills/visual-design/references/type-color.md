@@ -1,62 +1,35 @@
-# Type and Colour Roles
+# Refining type, colour and icons
 
-## Use Roles, Not Values
+## Type and rhythm
 
-`design-contract` resolves a profile into semantic roles and relative scales.
-The design plan names roles, never literals. The resolved profile is
-authoritative; the current schema groups are:
+- Compare the visible ink of digits, CJK glyphs and Latin text on the same
+  baseline. Look for a degree sign, minus sign or unit pulling a reading off
+  centre. Judge the whole value at its shortest and widest.
+- Align a changing value on the part the eye tracks. Reserve space for a
+  sign or extra digit so the surrounding labels keep their positions.
+- Compare the gap within each group with the gap between groups. Inspect
+  the final line of a paragraph, the space underneath a heading and the
+  first and last visible rows. Adjust the measure or grouping where the
+  rhythm breaks. Use the actual font chain and line measurements.
 
-- surfaces: `canvas`, `surface_1`, `surface_2`, `surface_pressed`, `surface_low`;
-- lines: `border`, `track`, `focus`;
-- text: `ink`, `ink_muted`, `ink_faint`, `on_accent`;
-- action/status: `accent`, `success`, `warning`, `danger`, `accent_tint`,
-  `success_tint`, `warning_tint`, `danger_tint`.
+## Colour in context
 
-The implementation binds those roles to the target's concrete values. A page
-must not contain raw hex or a colour literal.
+Choose what should carry identity, state and emphasis. Shared roles help
+people recognize navigation and consequences. A scene, data series or
+artwork can use its own coherent palette. Preserve a second cue for status
+and selection, especially where colour already carries information.
 
-## Type Scale
+For changing backdrops, check the brightest and darkest areas behind the
+actual text and glyphs. Try moving the focal detail, changing its local
+contrast or adding a quiet backing where needed. Compare loading, missing
+artwork, pressed and disabled states on the same surface. Verify cost and
+fallback with the target budget.
 
-Choose a small hierarchy and keep it closed:
+## Icon craft
 
-- one body size;
-- one caption/support size;
-- one title size;
-- one display size, only if the page has a genuine hero fact;
-- one larger numeric size for clocks, results or counters when justified.
-
-Do not create a new size for each page. Do not use display type for labels,
-buttons or data tables. A profile's `type_scale` axis decides whether hierarchy
-is compact, standard or editorial.
-
-For mixed Chinese and Latin text, verify the real font chain and line height;
-nominal point size is not a measurement. `lvgl-ui-layout` owns the text policy.
-
-## Colour
-
-- One accent per surface, used for primary action, current selection and state.
-- Status colours carry semantics; never use them as decoration. The app-layer
-  alias `APP_UI_COLOR_WARNING` is a historical danger alias; do not use it for
-  the profile's semantic `warning` role.
-- Colour is never the only signal. Pair it with text, icon shape or pattern.
-- Use contrast for hierarchy before adding more hues.
-- Use the smallest number of surface steps the composition needs.
-- A dark profile does not mean pure black; a light profile does not mean pure
-  white. The profile's roles decide.
-- A monochrome target uses text, weight and pattern instead of hue.
-
-## Contrast
-
-The resolved context carries `min_contrast_body`, `min_contrast_large`,
-`min_contrast_ui` and `min_contrast_faint`. Check the combinations that actually
-touch, not only the palette table. If a state colour fails on a surface, change
-the role or the surface, not the text size.
-
-## Iconography
-
-- One icon family, one stroke language, one optical size.
-- Icons supplement labels; an icon-only control needs an accessible name or a
-  visible label nearby.
-- Do not use emoji as structural icons.
-- Do not mix filled and outline icons at the same hierarchy level.
-- Keep icons inside the target's `max_icon_count` and `max_image_bytes` budget.
+Prefer a recognizable glyph for familiar actions. Use words when an object,
+consequence or ambiguous action needs clarification. Compare visible area,
+stroke weight and negative space across neighbours. An asymmetric triangle
+can look off-centre inside a perfectly centred box. Adjust the ink while
+keeping the touch area and alignment stable. Check state swaps, raster edges,
+cropping and the fallback at the smallest actual drawing size.

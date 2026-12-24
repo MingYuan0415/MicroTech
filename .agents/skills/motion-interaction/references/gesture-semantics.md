@@ -1,55 +1,24 @@
-# Gesture Semantics
+# Gesture tests
 
-## Principles
+Trace one contact from the first hit to the state visible after release.
+Identify who owns each axis, how to abandon the action and what happens if
+a system gesture takes over.
 
-- A gesture is a control, not a decoration. It needs a discoverable alternative
-  when the same action matters on a keypad or non-touch target.
-- Feedback starts on touch-down and tracks the finger one-to-one while the
-  gesture is active.
-- A gesture must be cancellable by moving back or releasing outside the target.
-- One region has one primary gesture. Avoid nested tap/drag/back conflicts.
-- A gesture that changes a durable value must commit once, at release, with a
-  clear state change.
-
-## Common Patterns
-
-| Gesture | Use | Avoid |
+| Input | Try | Observe |
 | --- | --- | --- |
-| Tap | Select, activate, toggle | Double-tap-only actions |
-| Long press | Enter selection mode, reveal secondary action | Destructive action without confirmation |
-| Horizontal drag | Slider, swipe-to-dismiss, paging | Global navigation that conflicts with scroll |
-| Vertical drag | Scroll, sheet dismissal | Dragging a control that also scrolls |
-| Pinch | Zoom, only when the content needs it | Decorative scaling |
+| Tap | Start over glyph, label and padding. Move outside or return after a long drag. | Only a deliberate tap activates, once. Small wobble remains tolerable. |
+| Direct movement | Reverse halfway or re-grab during settlement. | The object responds from its visible position and respects limits. |
+| Precision edit | Touch without moving, make a small correction, travel further, then reverse near a limit. | Fine control stays available while the full range is reachable. Feedback stays visible beyond the fingertip. |
+| Shared axis | Start near a screen edge or over a nested control, then drag diagonally. | Navigation, scrolling and editing have an unambiguous handoff. |
+| Interruption | Lose contact, cancel, navigate away, or change the value through another input. | The correct owner wins. A late preview cannot overwrite newer state. |
 
-## MicroTech Boundaries
+For an absolute scale, divide usable travel by the number of intervals.
+Compare that distance per step with movement during an ordinary tap. If the
+two are close, try a longer path, a separate fine step or relative movement.
+Test a deliberate jump on a marked scale separately from grabbing its thumb.
+On a relative pad, preserve the value at contact and try slow corrections
+after a fast sweep. Check that durable writes follow intent independently
+of pointer sample rate.
 
-- Scroll ownership belongs to `lvgl-ui-layout`.
-- The bottom-sheet and back behavior belong to the App Manager / shared UI
-  layer; do not create a second navigation model.
-- A gesture must not steal input from a child control.
-- If the target is keypad/encoder-only, every gesture-only action needs an
-  explicit button or menu path.
-
-## Motion
-
-- Use the platform's scroll/momentum behavior for scrolling; do not implement a
-  custom spring.
-- A control-center sheet follows the finger; app-private `app_ui_sheet_*`
-  confirm sheets are static. If released, settle with the target's allowed
-  duration, not a spring simulation.
-- Interruptible means the new input reads the current visual value, not the
-  logical target.
-- Do not lock input during a transition.
-- Enter and exit along the same path; do not invent a different direction for
-  dismissal.
-
-## Verification
-
-Use `ui-review` for tap/drag/back scenarios. For each changed gesture, test:
-
-1. press and release inside;
-2. drag off and release (must cancel);
-3. drag beyond the boundary (must resist, not jump);
-4. rapid repeated activation;
-5. back/cancel during an in-flight transition;
-6. reopen after dismissal.
+For non-touch input, test focus, activation, adjustment and escape using the
+available controls.

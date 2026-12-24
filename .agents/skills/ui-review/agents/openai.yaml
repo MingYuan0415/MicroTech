@@ -1,0 +1,4 @@
+interface:
+  display_name: "Simulator UI Review"
+  short_description: "Verify visible states and input in the LVGL simulator"
+  default_prompt: "Use $ui-review to verify the affected states and interactions in the simulator and report any evidence gaps."

@@ -1,4 +1,4 @@
 interface:
   display_name: "UX Heuristics"
-  short_description: "Audit task clarity, errors and navigation"
-  default_prompt: "Use $ux-heuristics to review this MicroTech flow for usability and product clarity."
+  short_description: "Find friction in small-screen tasks and recovery"
+  default_prompt: "Use $ux-heuristics to walk through this task and find the change that most improves control or recovery."

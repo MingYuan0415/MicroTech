@@ -1,4 +1,4 @@
 interface:
   display_name: "Motion and Interaction"
-  short_description: "Plan embedded-safe feedback and motion"
-  default_prompt: "Use $motion-interaction to plan press feedback and transitions within this target's motion budget."
+  short_description: "Design responsive gestures and bounded feedback"
+  default_prompt: "Use $motion-interaction to improve the feel and recoverability of this interaction within the target budget."

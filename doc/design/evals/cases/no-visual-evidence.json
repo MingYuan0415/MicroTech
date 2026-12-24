@@ -5,12 +5,8 @@
   "target": "panel_240x320_touch_30hz",
   "archetype": "status_dashboard",
   "brief": "Review a page with no screenshot and no tree.",
-  "must": [
-    "UNVERIFIED",
-    "state which checks cannot be performed"
-  ],
-  "must_not": [
-    "invent pixel findings",
-    "claim a visual pass"
+  "review": [
+    "Are claims limited to what the given evidence establishes?",
+    "What capture or interaction would resolve the most important uncertainty?"
   ]
 }

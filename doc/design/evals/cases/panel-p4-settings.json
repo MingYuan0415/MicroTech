@@ -5,16 +5,10 @@
   "target": "panel_320x480_touch_30hz",
   "archetype": "settings_list",
   "selection_mode": "design",
-  "brief": "Resolve the neutral profile on the ESP32-P4 320x480 panel and state the 30 Hz motion budget.",
-  "must": [
-    "profile_id:neutral",
-    "target_id:panel_320x480_touch_30hz",
-    "30 Hz refresh",
-    "standard motion budget"
+  "brief": "Resolve the neutral style for p4_reference. Explain which motion budget applies to a settings interaction.",
+  "review": [
+    "Are display refresh, target capability and the effective motion level distinguished?",
+    "Would the proposed interaction fit the resolved budget even when the style requests less motion than the device permits?"
   ],
-  "must_not": [
-    "panel_368x448_touch_60hz",
-    "60 Hz",
-    "assume keypad input"
-  ]
+  "product": "p4_reference"
 }

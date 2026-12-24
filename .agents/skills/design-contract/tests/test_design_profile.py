@@ -8,6 +8,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -36,6 +37,11 @@ def _target(name: str) -> dict:
 
 
 class DesignProfileTest(unittest.TestCase):
+    def setUp(self) -> None:
+        env = patch.dict(os.environ, DESIGN_TARGET="", DESIGN_PROFILE="")
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_all_profiles_and_targets_validate(self) -> None:
         for profile in DESIGN.load_profiles(PROFILES_DIR).values():
             self.assertEqual(DESIGN.validate_profile(profile), [], profile["id"])
@@ -102,7 +108,7 @@ class DesignProfileTest(unittest.TestCase):
         self.assertEqual(context["selection"]["profile_source"], "active")
         self.assertEqual(context["selection"]["target_source"], "active")
 
-    def test_select_design_mode_ignores_active_pair(self) -> None:
+    def test_unbound_design_stays_independent_of_active_pair(self) -> None:
         context = DESIGN.select_profile(
             PROFILES_DIR, TARGETS_DIR,
             active_path=ROOT / "doc/design/active.json")
@@ -121,12 +127,80 @@ class DesignProfileTest(unittest.TestCase):
         self.assertEqual(context["selection"]["profile_source"], "explicit")
         self.assertEqual(context["selection"]["target_source"], "explicit")
 
-    def test_profile_diversity_requires_three_axes(self) -> None:
+    def test_product_design_uses_manifest_and_a_renderer_reference(self) -> None:
+        for product, width, touch in (("p4_reference", 320, 39), ("s3_reference", 368, 52),
+                                      ("minimal", 368, 52)):
+            with self.subTest(product=product), patch.dict(os.environ, DESIGN_TARGET="generic_constrained"):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(DESIGN.main(["select", "--product", product]), 0)
+                context = json.loads(output.getvalue())
+                self.assertEqual(context["selection"]["product"], product)
+                self.assertEqual(context["selection"]["target_source"], "product")
+                self.assertEqual(context["selection"]["profile_source"], "active")
+                self.assertEqual(context["target"]["display"]["width"], width)
+                self.assertEqual(context["resolved"]["min_touch_px"], touch)
+                self.assertEqual(context, DESIGN.select_profile(
+                    PROFILES_DIR, TARGETS_DIR, product=product))
+
+    def test_design_with_synthetic_target_is_independent_of_active_profile(self) -> None:
+        context = DESIGN.select_profile(
+            PROFILES_DIR, TARGETS_DIR, explicit_target="panel_240x320_touch_30hz")
+        self.assertEqual(context["selection"]["profile_source"], "fallback")
+        self.assertEqual(context["profile"]["id"], "neutral")
+
+    def test_design_profile_can_vary_independently_of_the_product(self) -> None:
+        with patch.dict(os.environ, DESIGN_PROFILE="paper_light"):
+            for choice, source in ((None, "env"), ("soft_playful", "explicit")):
+                context = DESIGN.select_profile(
+                    PROFILES_DIR, TARGETS_DIR, explicit_profile=choice, product="p4_reference",
+                    active_path=ROOT / "doc/design/active.json")
+                self.assertEqual(context["selection"]["profile_source"], source)
+                self.assertEqual(context["profile"]["id"], choice or "paper_light")
+                self.assertEqual(context["target"]["id"], "panel_320x480_touch_30hz")
+
+    def test_design_from_artifact_checks_target_and_product(self) -> None:
+        artifact = {"product": "p4_reference", "design_target": "panel_320x480_touch_30hz",
+                    "panel": {"width": 320, "height": 480}}
+        def select(**kwargs):
+            return DESIGN.select_profile(PROFILES_DIR, TARGETS_DIR, build_context=artifact,
+                                         active_path=ROOT / "doc/design/active.json", **kwargs)
+
+        self.assertEqual(select()["selection"]["target_source"], "artifact")
+        self.assertEqual(select()["profile"]["id"], "warm_dark")
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "PRODUCT_MISMATCH"):
+            select(product="s3_reference")
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "TARGET_MISMATCH"):
+            select(product="p4_reference", explicit_target="generic_constrained")
+        artifact["panel"]["width"] = 1
+        with self.assertRaisesRegex(DESIGN.DesignProfileError, "TARGET_MISMATCH"):
+            select()
+
+    def test_unknown_product_cannot_silently_fall_back(self) -> None:
+        for product in ("missing_product", "../products/minimal", ""):
+            with self.assertRaisesRegex(DESIGN.DesignProfileError, "UNKNOWN_PRODUCT"):
+                DESIGN.select_profile(PROFILES_DIR, TARGETS_DIR, product=product)
+
+    def test_diff_describes_axes_and_colours(self) -> None:
         result = DESIGN.profile_diff(_profile("paper_light"),
                                      _profile("soft_playful"))
-        self.assertGreaterEqual(result["count"], 3)
+        self.assertEqual(result["count"], len(result["different_axes"]))
         self.assertIn("density", result["different_axes"])
         self.assertIn("corner_scale", result["different_axes"])
+        self.assertIn("accent", result["different_roles"])
+
+    def test_palette_only_diff_succeeds(self) -> None:
+        first = _profile("neutral")
+        variant = copy.deepcopy(first)
+        variant["id"] = "variant"
+        variant["roles"]["accent"] = "#112233"
+        output = io.StringIO()
+        with patch.object(DESIGN, "load_profiles", return_value={"neutral": first, "variant": variant}), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(DESIGN.main(["diff", "neutral", "variant"]), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["count"], 0)
+        self.assertEqual(set(result["different_roles"]), {"accent"})
 
     def test_current_profile_matches_c_headers(self) -> None:
         findings = DESIGN.check_current(

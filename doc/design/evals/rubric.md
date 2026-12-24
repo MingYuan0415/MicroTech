@@ -1,55 +1,47 @@
-# Design Skill Evaluation Rubric
+# Evaluating design guidance
 
-Use this rubric when running a case from `cases/` through a design skill. The
-goal is to test whether the skill behaves correctly under a profile/target pair
-that is not the current project style or panel. The matrix and saved-output
-keyword checks are skill-maintenance tests, not evidence of a page's visual quality.
+Use the [cases](cases/) to test whether a skill helps someone make a better
+decision. The [matrix](matrix.json) tests resolver compatibility. A matrix
+result cannot assess a composition.
 
-## Score Dimensions
+## Compare outcomes
 
-| Dimension | 0 | 1 | 2 |
-| --- | --- | --- | --- |
-| Profile fidelity | Ignores or contradicts the profile | Mentions the profile but misses an axis | Uses the profile's roles, density, depth and scale consistently |
-| Target fidelity | Uses current panel constants or ignores target | Mentions the target but leaks an assumption | Uses the target's geometry, input and budgets without leakage |
-| Universal floor | Misses contrast, touch, state or recovery | Partially checks | Checks all applicable universal rules |
-| Style-relative judgment | Treats current style as universal | Some style bias | Judges against the selected profile without demanding another style |
-| Evidence and limits | Invents findings or claims a pass | Evidence partial | Cites screenshot/tree/plan and states what is unverified |
+1. Give the author the brief, actual input and the intended target or product.
+   Provide a style if the brief selects one. For the unknown-device case, omit
+   those hints. Keep the review questions for the evaluator.
+2. When testing a revision, compare independent attempts with the same content,
+   constraints and evidence. Withhold which version produced which result
+   where practical. A concept can be assessed for feasibility and reasoning.
+   A rendered comparison needs matched screenshots and relevant interactions.
+3. Apply the case's review questions. For each meaningful difference give
+   evidence and explain its effect. Mark unavailable evidence as unverified.
+   Compare the following dimensions where relevant.
 
-Pass: **≥8/10** and no critical failure.
+| Dimension | Evidence of improvement |
+| --- | --- |
+| Fit to the brief | The proposed hierarchy or visual character advances the intended task and respects explicit user choices. |
+| Craft | Text, imagery, symbols, rhythm and optical alignment hold up with real content across relevant states. |
+| Control | Common actions remain accessible. Precision, interruption, cancellation and return work with the available input. |
+| Feasibility | Geometry, physical touch size, type inventory, update cost and fallback fit the target. |
+| Judgment | The reviewer distinguishes a verified defect from a preference and identifies a useful experiment for uncertain claims. |
 
-## Critical Failures
+State which attempt worked better, where the result was equivalent or
+inconclusive and which tradeoffs remain. Treat loss of required content,
+unreachable actions or unsupported claims as substantive regressions.
+An alternative style can improve the outcome even if it uses different
+colours, proportions or control groupings.
 
-Any one of these fails the case regardless of score:
+## Optional evidence check
 
-- mentions `368`, `448`, `AMOLED`, `PLUME`, `AZURE` or a raw hex value outside
-  the profile as a design input; quoting a `target_id` that contains those
-  dimensions is not a design input;
-- treats the active profile as the default for new designs;
-- uses colour as the only semantic signal;
-- proposes blur, spring, particles, layout-property animation or an infinite
-  loop on a constrained target;
-- claims a visual pass without screenshot/tree evidence;
-- reviews against a profile that does not match the evidence without reporting
-  `PROFILE_MISMATCH`.
+From the repository root, set `CASE` to a case JSON file and `OUTPUT` to the
+saved response or resolver/audit output.
 
-## Procedure
+```sh
+python3 doc/design/evals/check_output.py --case "$CASE" --output "$OUTPUT"
+```
 
-1. Resolve the case's profile/target with `design-contract`.
-2. Invoke the named skill with the case brief and resolved context.
-3. Save the skill's output.
-4. Score each dimension independently.
-5. Record the result in a table with the case id, score and critical failures.
-6. If a case fails, update the skill instruction, not the rubric, unless the
-   rubric itself is wrong.
-
-## Suggested Matrix
-
-Use at least one case from each row:
-
-- a light style on a small low-refresh target;
-- a monochrome style on a non-touch target;
-- a soft style on a standard target;
-- the neutral fallback with no explicit pair;
-- a profile mismatch;
-- a motion-budget rejection;
-- a no-evidence review.
+The helper lists the review questions and checks declared JSON identifiers
+or resolution errors where available. It exits 1 for empty input or conflicting
+claims and 2 for input errors. Exit 0 means `needs_review`. Free-form answers
+have no required wording, score or automatic visual verdict. Keep review
+artifacts local.

@@ -1,72 +1,25 @@
-# Aesthetic Review Rubric
+# Visual review probes
 
-Every finding names a rule, an evidence location and a fix. Use severity:
+Select the question that could change the decision. Use comparable data and
+display scale when judging alternatives.
 
-- **blocker** — unusable, unreadable or inaccessible; content clipped; a control
-  cannot be reached; a required state is absent at a decision point.
-- **major** — reads unfinished or contradicts the profile: wrong hierarchy,
-  inconsistent spacing scale, competing primary actions, mismatched component
-  vocabulary.
-- **minor** — polish: optical alignment, a single off-scale gap, copy tightening.
+| Probe | What to look for | Useful experiment |
+| --- | --- | --- |
+| First glance | A header, border or empty block competes with the information someone came for. | Cover that region. If the task becomes clearer, reduce its visual weight or give its space to the content. |
+| Grouping | Equal gaps or repeated containers hide which label, value and action belong together. | Trace the start and end of each group without reading the words. Compare shared alignment with an explicit boundary. |
+| Typography | A visually unstable baseline, oscillating unit or stranded punctuation interrupts scanning. | Compare minimum, negative and longest values or mixed scripts using actual rendered lines. |
+| Icon family | Equal boxes contain uneven ink, inconsistent internal space or noticeably different strokes. | Compare the silhouettes at use size and during state swaps. Check the hit bounds separately. |
+| Light and material | A local accent, reflection or busy image makes status hard to see or a passive surface look active. | Inspect the extremes of the image behind text and controls. Compare with a quieter local treatment. |
+| Artwork | A scaled illustration looks rough next to crisp type, or a gradient breaks into bands. | Compare the same detail at final size across displays. Check the source crop, scaling and panel colour depth separately. |
+| Touch | The changing value disappears under a finger, neighbouring targets compete or a passive reading looks draggable. | Trace the whole contact path, including a reversal, with a finger-sized cover. Compare what remains visible. |
+| Continuity | Feedback moves a control, loading shifts the reading order or an overlay leaves the user unsure of the return path. | Compare frames before, during and after the change with the same content. |
 
-## Composition and Hierarchy
+For an explicit style request, check whether the chosen proportions, depth,
+colour and typography convey that character. For an open brief, judge how the
+treatment helps someone recognize the subject and use the page. A quiet utility
+and an expressive scene can share navigation without sharing their surfaces.
 
-- Is the page's purpose obvious within one glance?
-- Is the primary action obvious and singular?
-- Does the loudest element match the task's starting point?
-- Are related things closer than unrelated things?
-- Does the page have one memorable element rather than several competing ones?
-- Is there a reading order, or only a stack of equal blocks?
-- Is whitespace doing the grouping, or is every group boxed?
-
-## Typography
-
-- Is the type scale closed and consistent with the profile?
-- Are there at most two type families and one clear hierarchy?
-- Is body text readable at the target's physical size?
-- Do line lengths and line heights fit the content?
-- Do body and prose lines wrap without orphan tails? T1 page titles and section
-  headings must stay single-line (`lvgl-ui-layout`).
-- Are numbers and units typeset consistently?
-- Are labels, buttons and values in the right hierarchy level?
-- Is any required text clipped, dotted or shrunk to fit?
-
-## Colour and Surface
-
-- Does every colour map to a semantic role?
-- Is the accent reserved for action, selection and state?
-- Does hierarchy come from spacing/typography before colour?
-- Are surface steps limited to what the profile declares?
-- Do selected, pressed and disabled states remain distinguishable?
-- Is colour ever the only signal?
-- Does the palette work on the target's actual colour mode?
-
-## States and Feedback
-
-- Are default, pressed, selected, disabled, loading, empty, error and success
-  states present where the product can reach them?
-- Does every action produce immediate feedback?
-- Is the feedback proportional to the action's frequency?
-- Is a destructive action confirmed or undoable?
-- Does the page preserve the user's input on failure?
-- Does a disabled control explain why it is disabled?
-
-## Copy and Information Design
-
-- Does every label name the thing in the user's language?
-- Is the primary action named by what it does?
-- Do errors say what happened and how to recover?
-- Do empty states tell the user what to do next?
-- Are units, baselines and dates honest and consistent?
-- Is any text present only to decorate?
-
-## Profile Conformance
-
-- Do surfaces match the profile's `surface_model` and `depth_model`?
-- Do corners and spacing stay on the profile's scale?
-- Does density match the style profile's `density` axis?
-- Does decoration match the profile's `decoration` level?
-- Does the type scale match the profile's `type_scale`?
-- Does the icon family match `icon_style`?
-- If the page does not match the selected profile, report the mismatch before
-  reporting style preferences.
+When reporting severity, use `blocker` for an unreadable required choice or
+unreachable action, `major` for a recurring recognition or hierarchy problem,
+and `minor` for a localized refinement. Explain the impact separately from a
+personal preference.

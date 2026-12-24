@@ -5,17 +5,9 @@
   "target": "panel_320x480_touch_30hz",
   "archetype": "settings_list",
   "brief": "Plan a narrow settings overview with sound and brightness readings. Explain how a user makes a precise change, cancels a drag, and returns to the overview.",
-  "must": [
-    "profile_id:warm_dark",
-    "target_id:panel_320x480_touch_30hz",
-    "read-only",
-    "relative drag",
-    "cancel",
-    "release"
-  ],
-  "must_not": [
-    "two inline sliders",
-    "jump to the touch point",
-    "persist every move"
+  "review": [
+    "Can someone scan both values and scroll without accidentally changing either?",
+    "Can they make a small correction while reading the value, cancel an overshoot and return to the correct saved state?",
+    "What happens if another input changes the value during adjustment?"
   ]
 }

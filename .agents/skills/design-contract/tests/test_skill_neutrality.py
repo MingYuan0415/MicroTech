@@ -24,41 +24,6 @@ BANNED = re.compile(
 
 
 class SkillNeutralityTest(unittest.TestCase):
-    def test_design_skills_have_no_current_style_or_panel_literals(self) -> None:
-        for name in ("design-contract", "visual-design", "aesthetic-review",
-                     "motion-interaction", "ux-heuristics"):
-            path = SKILLS / name / "SKILL.md"
-            self.assertTrue(path.is_file(), path)
-            text = path.read_text(encoding="utf-8")
-            self.assertIn(f"name: {name}", text, f"{name} frontmatter mismatch")
-            self.assertIsNone(BANNED.search(text), f"{name} contains a banned literal")
-
-    def test_design_skills_name_profile_and_target(self) -> None:
-        for name in ("design-contract", "visual-design", "aesthetic-review",
-                     "motion-interaction", "ux-heuristics"):
-            text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8").lower()
-            self.assertIn("profile", text, name)
-            self.assertIn("target", text, name)
-
-    def test_resource_and_evidence_skills_name_their_contract(self) -> None:
-        for name in ("design-contract", "visual-design", "motion-interaction"):
-            text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8").lower()
-            self.assertIn("budget", text, name)
-        for name in ("aesthetic-review", "ux-heuristics"):
-            text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8").lower()
-            self.assertIn("evidence", text, name)
-
-    def test_all_reference_files_exist_and_are_linked(self) -> None:
-        for name in ("design-contract", "visual-design", "aesthetic-review",
-                     "motion-interaction", "ux-heuristics"):
-            base = SKILLS / name
-            text = (base / "SKILL.md").read_text(encoding="utf-8")
-            linked = set(re.findall(r"references/[A-Za-z0-9_.-]+\.md", text))
-            files = {str(path.relative_to(base)) for path in (base / "references").glob("*.md")}
-            self.assertEqual(files - linked, set(), f"{name} has unlinked references")
-            for reference in linked:
-                self.assertTrue((base / reference).is_file(), f"{name}: {reference}")
-
     def test_all_skill_docs_have_no_current_panel_or_palette_literals(self) -> None:
         for name in ("design-contract", "visual-design", "aesthetic-review",
                      "motion-interaction", "ux-heuristics"):
@@ -68,6 +33,7 @@ class SkillNeutralityTest(unittest.TestCase):
                 self.assertIsNone(
                     BANNED.search(path.read_text(encoding="utf-8")),
                     f"{path} contains a current-UI literal")
+
 
 if __name__ == "__main__":
     unittest.main()

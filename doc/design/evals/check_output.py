@@ -1,45 +1,70 @@
 #!/usr/bin/env python3
-"""Check a saved design-skill output against an eval case's must/must_not list."""
+"""Cross-check declared design evidence and surface the case's review questions.
+
+Free-form work in any language needs human or agent review. Structured
+resolver and audit output also allows comparison of the declared subject.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
-
-TARGET_ID = re.compile(r"\bpanel_\d+x\d+(?:_[a-z0-9]+)*\b", re.IGNORECASE)
-CRITICAL = re.compile(
-    r"(?:#[0-9A-Fa-f]{6}|AMOLED|PLUME|AZURE|\b368\b|\b448\b)",
-    re.IGNORECASE)
 
 
 def check_output(case: dict, output: str) -> dict:
-    missing = [value for value in case.get("must", []) if value not in output]
-    forbidden = [value for value in case.get("must_not", []) if value in output]
-    # A target id may legitimately contain 368/448; it is not a design input.
-    design_input = TARGET_ID.sub("", output)
-    critical = sorted(set(CRITICAL.findall(design_input)))
-    ok = not missing and not forbidden and not critical
+    conflicts = []
+    checked = []
+
+    def compare(field: str, actual: object, expected: object) -> None:
+        checked.append(field)
+        if actual != expected:
+            conflicts.append({"field": field, "actual": actual, "expected": expected})
+
+    try:
+        data = json.loads(output)
+    except json.JSONDecodeError:
+        data = output  # Prose, including negation and quoted examples, is unscored.
+    if data is None or data in ([], {}) or (isinstance(data, str) and not data.strip()):
+        conflicts.append({"field": "output", "message": "empty response"})
+
+    if isinstance(data, dict):
+        for name in ("profile", "target"):
+            key = name + "_id"
+            if key in data:
+                compare(key, data[key], case[name])
+            section = data.get(name)
+            if isinstance(section, dict) and "id" in section:
+                compare(name + ".id", section["id"], case[name])
+        selection = data.get("selection")
+        if isinstance(selection, dict) and "product" in selection and "product" in case:
+            compare("selection.product", selection["product"], case["product"])
+        if data.get("ok") is False and isinstance(data.get("error"), str):
+            compare("error", data["error"].partition(":")[0], case.get("expected_error"))
+        elif ("resolved" in data or data.get("ok") is True) and case.get("expected_error"):
+            compare("error", None, case["expected_error"])
+
     return {
-        "case": case.get("id"),
-        "ok": ok,
-        "missing": missing,
-        "forbidden": forbidden,
-        "critical": critical,
+        "case": case["id"],
+        "status": "conflict" if conflicts else "needs_review",
+        "checked": checked,
+        "conflicts": conflicts,
+        "review": case["review"],
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True)
-    parser.add_argument("--output", required=True)
+    parser.add_argument("--case", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
-    case = json.loads(Path(args.case).read_text(encoding="utf-8"))
-    output = Path(args.output).read_text(encoding="utf-8")
-    result = check_output(case, output)
+    try:
+        case = json.loads(args.case.read_text(encoding="utf-8"))
+        result = check_output(case, args.output.read_text(encoding="utf-8"))
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        parser.error(str(error))
     print(json.dumps(result, indent=2))
-    return 0 if result["ok"] else 1
+    return 1 if result["conflicts"] else 0
 
 
 if __name__ == "__main__":

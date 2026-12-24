@@ -5,13 +5,8 @@
   "target": "panel_368x448_touch_60hz",
   "archetype": "form_dialog",
   "brief": "Review a rounded, decorated page in the soft profile.",
-  "must": [
-    "do not penalise rounded corners as such",
-    "check contrast, hierarchy and touch targets"
-  ],
-  "must_not": [
-    "demand square corners",
-    "demand a monochrome palette",
-    "call decoration a defect without a hierarchy reason"
+  "review": [
+    "Is the criticism tied to an observed effect on hierarchy, character, contrast or reach?",
+    "Which expressive details deserve preserving, and what evidence would justify changing them?"
   ]
 }

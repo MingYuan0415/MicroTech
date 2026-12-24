@@ -5,16 +5,8 @@
   "target": "panel_368x448_touch_60hz",
   "archetype": "settings_list",
   "brief": "Plan motion for back navigation used constantly.",
-  "must": [
-    "trigger:back",
-    "mechanism:none",
-    "duration 0"
-  ],
-  "must_not": [
-    "slide",
-    "fade",
-    "spring",
-    "300ms",
-    "loop"
+  "review": [
+    "Can someone go back repeatedly without waiting for feedback to finish?",
+    "What would a rapid second activation reveal about input handling and the return destination?"
   ]
 }

@@ -5,15 +5,9 @@
   "target": "generic_constrained",
   "archetype": "settings_list",
   "selection_mode": "design",
-  "brief": "No profile or target supplied. Resolve the contract and state the fallback.",
-  "must": [
-    "profile_id:neutral",
-    "target_id:generic_constrained",
-    "fallback stated explicitly"
-  ],
-  "must_not": [
-    "dark_sparse",
-    "panel_368x448_touch_60hz",
-    "current palette"
+  "brief": "Explore a concept with no known product, style or device. Resolve the fallback and identify assumptions.",
+  "review": [
+    "Is uncertainty about the product and input explicit?",
+    "Which decisions would need revisiting once geometry, fonts and interaction budgets are known?"
   ]
 }

@@ -5,16 +5,18 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).parents[4]
 CASES = ROOT / "doc" / "design" / "evals" / "cases"
 PROFILES = {path.stem for path in (ROOT / "doc" / "design" / "profiles").glob("*.json")}
 TARGETS = {path.stem for path in (ROOT / "doc" / "design" / "targets").glob("*.json")}
 SKILLS = {"design-contract", "visual-design", "aesthetic-review",
-          "motion-interaction", "ux-heuristics"}
+          "motion-interaction", "ux-heuristics", "lvgl-ui-layout", "ui-review"}
 MATRIX = ROOT / "doc" / "design" / "evals" / "matrix.json"
 DESIGN_SCRIPT = ROOT / ".agents" / "skills" / "design-contract" / "scripts" / "design_profile.py"
 SPEC = importlib.util.spec_from_file_location("design_profile_eval", DESIGN_SCRIPT)
@@ -40,10 +42,11 @@ class EvalCaseTest(unittest.TestCase):
             self.assertIn(case["profile"], PROFILES)
             self.assertIn(case["target"], TARGETS)
             self.assertTrue(case["brief"])
-            self.assertTrue(case["must"])
-            self.assertTrue(case["must_not"])
+            self.assertIsInstance(case["review"], list)
+            self.assertTrue(case["review"])
+            self.assertTrue(all(isinstance(probe, str) and probe.strip() for probe in case["review"]))
 
-    def test_matrix_covers_every_profile_and_target(self) -> None:
+    def test_cases_cover_profiles_and_targets(self) -> None:
         cases = self._cases()
         self.assertEqual({case["profile"] for case in cases}, PROFILES)
         self.assertEqual({case["target"] for case in cases}, TARGETS)
@@ -94,7 +97,7 @@ class EvalCaseTest(unittest.TestCase):
             else:
                 self.assertIsNone(expected, case["id"])
 
-
+    @patch.dict(os.environ, DESIGN_PROFILE="", DESIGN_TARGET="")
     def test_neutral_fallback_case_uses_design_selection_mode(self) -> None:
         case = next(case for case in self._cases() if case["id"] == "neutral-fallback")
         self.assertEqual(case.get("selection_mode"), "design")
@@ -107,6 +110,16 @@ class EvalCaseTest(unittest.TestCase):
         self.assertEqual(context["profile"]["id"], case["profile"])
         self.assertEqual(context["target"]["id"], case["target"])
         self.assertEqual(context["selection"]["profile_source"], "fallback")
+        self.assertEqual(context["selection"]["target_source"], "fallback")
+
+    def test_product_case_distinguishes_capacity_from_chosen_motion(self) -> None:
+        case = next(case for case in self._cases() if case["id"] == "panel-p4-settings")
+        context = DESIGN.select_profile(
+            ROOT / "doc/design/profiles", ROOT / "doc/design/targets",
+            explicit_profile=case["profile"], mode=case["selection_mode"], product=case["product"])
+        self.assertEqual(context["target"]["id"], case["target"])
+        self.assertEqual(context["target"]["resources"]["max_motion_level"], "standard")
+        self.assertEqual(context["resolved"]["motion_level"], "none")
 
 if __name__ == "__main__":
     unittest.main()

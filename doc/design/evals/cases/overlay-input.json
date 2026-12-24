@@ -1,0 +1,13 @@
+{
+  "id": "overlay-input",
+  "skill": "ui-review",
+  "profile": "warm_dark",
+  "target": "panel_320x480_touch_30hz",
+  "archetype": "form_dialog",
+  "brief": "An overlay and the page behind it use the same close icon. A snapshot shows both layers. Plan how to verify that dismissing the overlay returns to the same page with its draft intact.",
+  "review": [
+    "What distinguishes the visible hit recipient from the underlying icon?",
+    "How would the reviewer detect an event reaching both layers or a draft being reset?",
+    "Does the report distinguish a captured state from an interaction actually exercised?"
+  ]
+}

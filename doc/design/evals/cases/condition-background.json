@@ -1,0 +1,13 @@
+{
+  "id": "condition-background",
+  "skill": "visual-design",
+  "profile": "warm_dark",
+  "target": "panel_320x480_touch_30hz",
+  "archetype": "status_dashboard",
+  "brief": "Give a weather page a sense of place and time. The sky may depart from the system palette. Keep forecast and warning information legible through changing conditions.",
+  "review": [
+    "Does the visual idea communicate the changing condition without obscuring the temperature or alerts?",
+    "How would the reviewer test actual contrast over the lightest, darkest and missing backgrounds?",
+    "Can the treatment fit the display and memory budget without continuous expensive drawing?"
+  ]
+}

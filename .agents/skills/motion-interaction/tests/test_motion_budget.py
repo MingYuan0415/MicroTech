@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -138,7 +140,8 @@ class MotionBudgetTest(unittest.TestCase):
                                "objects": 1, "loop": False,
                                "mechanism": "style_transition"}]}
             result = BUDGET.validate_plan(plan, _context())
-            self.assertIn("HIGH_FREQUENCY_ANIMATION", _codes(result), trigger)
+            self.assertEqual(result["findings"], [], trigger)
+            self.assertEqual(result["advisories"][0]["code"], "HIGH_FREQUENCY_ANIMATION")
 
     def test_layout_property_is_rejected(self) -> None:
         plan = {"items": [{"id": "grow", "trigger": "navigate", "property": "width",
@@ -154,12 +157,59 @@ class MotionBudgetTest(unittest.TestCase):
         result = BUDGET.validate_plan(plan, _context())
         self.assertIn("LOOP_NOT_ALLOWED", _codes(result))
 
-    def test_high_frequency_back_must_be_instant(self) -> None:
+    def test_loading_spinner_counts_against_peak_and_motion_level(self) -> None:
+        spinner = {"id": "progress", "trigger": "loading", "mechanism": "spinner", "loop": True}
+        plan = {"items": [spinner]}
+        result = BUDGET.validate_plan(plan, _context())
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["limits"]["peak_objects"], 1)
+        self.assertEqual(result["advisories"][0]["code"], "VERIFY_SPINNER_LIFETIME")
+        mono = _context("mono_industrial", "panel_128x64_mono_keypad")
+        self.assertIn("MOTION_NOT_ALLOWED", _codes(BUDGET.validate_plan(plan, mono)))
+        plan["items"].append({"mechanism": "lv_anim", "objects": 2, "property": "opacity"})
+        self.assertIn("TOTAL_OBJECTS_EXCEEDS_BUDGET", _codes(BUDGET.validate_plan(plan, _context())))
+
+    def test_spinner_cannot_mask_other_loops_or_skip_object_cost(self) -> None:
+        spinner = {"trigger": "loading", "mechanism": "spinner", "loop": True}
+        for changes, expected in [({"objects": 0}, "INVALID_OBJECT_COUNT"),
+                                  ({"loop": "true"}, "INVALID_LOOP"),
+                                  ({"property": "width"}, "INVALID_SPINNER"),
+                                  ({"trigger": "idle"}, "INVALID_SPINNER"),
+                                  ({"mechanism": "lv_anim", "property": "opacity"}, "LOOP_NOT_ALLOWED")]:
+            result = BUDGET.validate_plan({"items": [dict(spinner, **changes)]}, _context())
+            self.assertIn(expected, _codes(result))
+
+    def test_non_finite_duration_and_invalid_items_are_rejected(self) -> None:
+        for value in (False, float("nan"), float("inf")):
+            plan = {"items": [{"mechanism": "lv_anim", "property": "opacity", "duration_ms": value}]}
+            self.assertIn("INVALID_DURATION", _codes(BUDGET.validate_plan(plan, _context())))
+        self.assertIn("INVALID_PLAN", _codes(BUDGET.validate_plan({"items": {}}, _context())))
+
+    def test_cli_rejects_an_item_passed_as_the_whole_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory, "plan.json")
+            context = Path(directory, "context.json")
+            context.write_text(json.dumps(_context()))
+            spinner = {"mechanism": "spinner", "trigger": "loading", "loop": True}
+            for data, status in ((spinner, 2), ([spinner], 2), ({"items": [spinner]}, 0)):
+                plan.write_text(json.dumps(data))
+                result = subprocess.run([sys.executable, str(BUDGET_SCRIPT), "--check",
+                                         "--plan", str(plan), "--context", str(context)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                if status == 0:
+                    self.assertEqual(json.loads(result.stdout)["limits"]["peak_objects"], 1)
+
+    def test_back_animation_is_advisory_within_budget(self) -> None:
         plan = {"items": [{"id": "back", "trigger": "back", "property": "translate_x",
                            "duration_ms": 100, "objects": 1, "loop": False,
                            "mechanism": "lv_anim"}]}
         result = BUDGET.validate_plan(plan, _context())
-        self.assertIn("HIGH_FREQUENCY_ANIMATION", _codes(result))
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["advisories"][0]["code"], "HIGH_FREQUENCY_ANIMATION")
+        plan["items"][0]["duration_ms"] = 1000
+        self.assertIn("DURATION_EXCEEDS_BUDGET", _codes(BUDGET.validate_plan(plan, _context())))
 
     def test_blur_and_shadow_properties_are_rejected(self) -> None:
         for prop in ("blur", "shadow"):

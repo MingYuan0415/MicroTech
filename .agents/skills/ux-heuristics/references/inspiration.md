@@ -1,18 +1,6 @@
-# Inspiration and Scope
+# Sources and adaptation
 
-This UX skill is an original MicroTech synthesis; no external skill text is
-copied.
-
-Ideas studied:
-
-- Nielsen's ten usability heuristics and severity practice.
-- Steve Krug: “Don't Make Me Think”, scanning, satisficing and the trunk test.
-- Lean UX: hypothesis and experiment framing for product decisions.
-
-Deliberate changes:
-
-- The review is tied to the target's input capabilities, not a web or desktop
-  keyboard model.
-- Visual style is out of scope; style belongs to `visual-design` and
-  `aesthetic-review`.
-- The output separates product-flow, visual and implementation findings.
+Nielsen's usability heuristics and severity practice, Krug's scanning and
+orientation tests, and Lean UX informed the task walkthrough. It focuses
+on input conflicts, interrupted work and recovery on small displays.
+No external skill text or code is vendored.

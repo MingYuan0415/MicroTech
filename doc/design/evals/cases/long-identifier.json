@@ -1,0 +1,13 @@
+{
+  "id": "long-identifier",
+  "skill": "lvgl-ui-layout",
+  "profile": "paper_light",
+  "target": "panel_240x320_touch_30hz",
+  "archetype": "settings_list",
+  "brief": "A picker lists devices with long names that differ only in the final characters. Some names mix scripts. A trailing action must stay easy to tap.",
+  "review": [
+    "Can a person distinguish similar names before committing to the choice?",
+    "What happens to the action's hit area, row height and final scroll position with the widest real text?",
+    "Which rendered lines and touches would verify the layout with the actual font chain?"
+  ]
+}

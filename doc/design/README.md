@@ -1,136 +1,113 @@
-# Design Contract
+# Design contract
 
-This directory holds the style profiles, target capability profiles and
-evaluation fixtures used by the project design skills. It is not a runtime
-theme engine: it gives agents a stable way to describe a visual language and
-the hardware/use target it must fit before they design or review a page.
+This directory owns design references, target budgets and evaluation cases.
+The [product manifests](../../products/README.md) bind products to targets.
+The [colour mapping](../color-language.md) and the renderer own the shipped
+appearance. Resolving a profile has no effect on running firmware.
 
-## Three Layers
+## What each input means
 
-| Layer | What it owns | Where it lives |
-| --- | --- | --- |
-| Universal floor | Contrast, readable text, touch targets, state clarity, error recovery | `design-contract` skill rules |
-| Style profile | Surface model, depth model, density, corner scale, type scale, decoration, motion level | `profiles/*.json` |
-| Target profile | Display geometry, DPI, colour mode, refresh rate, input, CPU/RAM class, motion and asset budgets | `targets/*.json` |
-
-A page is always evaluated against a resolved `(style profile, target profile)`
-pair. Neither a panel size nor the current project palette is a universal
-design truth.
-
-## Selection Order
-
-`design-contract` has two selection modes:
-
-**Design mode** (`select --mode design`, default):
-
-1. explicit `--profile` / `--target`;
-2. `DESIGN_PROFILE` / `DESIGN_TARGET`;
-3. `neutral` profile and `generic_constrained` target.
-
-Design mode never reads `active.json`. The fallback is intentionally neutral
-and constrained; a new page must not inherit the current UI by accident.
-
-**Current-review mode** (`select --mode current`):
-
-1. explicit `--profile` / `--target`;
-2. `DESIGN_PROFILE` / `DESIGN_TARGET`;
-3. `active.json`;
-4. `neutral` profile and `generic_constrained` target.
-
-`active.json` identifies the current UI under review. It is not a design
-baseline, and the current palette/dimensions must not be copied into a new
-profile or page.
-
-## Profiles
-
-| Profile | Intent | Production use |
-| --- | --- | --- |
-| `neutral.json` | Style-neutral accessible baseline used as fallback | Contract only |
-| `warm_dark.json` | Warm tonal surfaces, clear task focus and restrained motion | Active renderer mapping |
-| `dark_sparse.json` | Sparse dark surfaces and cool violet accents | Reference fixture |
-| `paper_light.json` | Light paper surfaces, border-led depth, warm accent | Validation fixture |
-| `mono_industrial.json` | Monochrome, compact, square, high-contrast operations UI | Validation fixture |
-| `soft_playful.json` | Soft, spacious, rounded, expressive consumer UI | Validation fixture |
-
-`warm_dark.json` maps semantic roles and scales to `app_theme_colors.h`
-and `app_ui_theme.h`. The remaining profiles exercise the resolver and its
-capability checks.
-
-## Targets
-
-| Target | Class | Production use |
-| --- | --- | --- |
-| `panel_368x448_touch_60hz.json` | Current panel, touch, RGB565 | Supported renderer |
-| `panel_320x480_touch_30hz.json` | ESP32-P4 3.5-inch IPS, touch, RGB565 | Supported renderer |
-| `generic_constrained.json` | Unknown constrained touch target | Fallback fixture |
-| `panel_240x320_touch_30hz.json` | Small, low-refresh touch target | Validation fixture |
-| `panel_480x480_touch_60hz.json` | Larger, standard-refresh touch target | Validation fixture |
-| `panel_128x64_mono_keypad.json` | Monochrome, non-touch, keypad target | Validation fixture |
-
-Synthetic targets exist to prove that skills do not depend on the current
-panel parameters. They do not authorize hardware changes. Both supported panels specify a 6.0 mm touch floor. The absolute universal
-floor is 4.5 mm. [Current UI review guidance](current-ui-findings.md) maps
-representative surfaces to their implementation and interaction checks.
-
-## Using the Skills
-
-| Task | Skill |
+| Input | Role |
 | --- | --- |
-| Create, validate, select or switch a design profile | `design-contract` |
-| Plan a new page or restyle within a profile | `visual-design` |
-| Review visible UI against a profile | `aesthetic-review` |
-| Plan or audit press feedback, transitions and gestures | `motion-interaction` |
-| Review task clarity, labels, errors and navigation | `ux-heuristics` |
+| User brief | Intended experience, identity and any explicit style choices |
+| [Style profiles](profiles/) | Reusable roles, scales and defaults for surfaces, density, decoration and motion |
+| [Target profiles](targets/) | Geometry, input, colour mode, refresh, font inventory and resource ceilings |
+| [Resolver](../../.agents/skills/design-contract/scripts/design_profile.py) | Schema, compatibility, minimum contrast and touch checks, effective scales and motion limits |
 
-`visual-design` and `aesthetic-review` do not own LVGL layout mechanics. Use
-`lvgl-ui-layout` for Fit/Grid, wrapping, clipping and scroll ownership.
-`aesthetic-review` consumes the existing `ui-review` evidence; it does not
-replace the simulator harness.
+Profiles coordinate recurring elements. A scene, artwork or data display can
+use local colours and proportions. Check legibility, focus, state recognition
+and resource use in context. Reusable roles and changes to the shared
+language belong in the profile and its renderer mapping.
 
-## Validation
+## Selection order
+
+Use the product that owns the page when planning, and the verified build
+manifest when reviewing a capture. For shared work compare the distinct
+affected target profiles. For example, from the repository root run
 
 ```sh
-python3 .agents/skills/design-contract/scripts/design_profile.py validate \
-    --profiles-dir doc/design/profiles --targets-dir doc/design/targets
+python3 .agents/skills/design-contract/scripts/design_profile.py select --product p4_reference
+python3 .agents/skills/design-contract/scripts/design_profile.py select --product s3_reference --profile paper_light
+python3 .agents/skills/design-contract/scripts/design_profile.py select --mode current \
+    --build-context build/sim-gate/p4-fake/build-context.json
+```
+
+The last example requires that simulator artifact. Both `design` (default)
+and `current` accept `--product`, `--build-context`, `--target` and `--profile`.
+Use `--output PATH` to save a local JSON context. `selection` records the
+mode, sources and product when known.
+
+1. An artifact binds the product, design target and panel geometry. An
+   explicit product reads `MT_PRODUCT_DESIGN_TARGET` from its manifest.
+   Conflicting bindings or explicit targets fail. For an older artifact
+   missing a target, supply `--target` from the matching product revision.
+2. Without a binding, target precedence is `--target`, `DESIGN_TARGET`, then
+   the [active selection](active.json) for `current` mode. Unknown geometry
+   falls back to `generic_constrained`.
+3. Style precedence is `--profile`, `DESIGN_PROFILE`, then the active profile
+   for a supported target or `current` mode. An unbound design or synthetic
+   design target otherwise uses `neutral`. The active style supplies a
+   renderer reference for planning. Review the style actually captured.
+4. The resolver checks applicable active version pins. It rejects unknown IDs,
+   incompatible colour modes and insufficient refresh. Inspect `findings`
+   for unsupported typography or downgrades.
+
+## Profiles and targets
+
+| Style | Use |
+| --- | --- |
+| `warm_dark` | Active renderer mapping |
+| `neutral` | Fallback for independent exploration |
+| `dark_sparse`, `paper_light`, `mono_industrial`, `soft_playful` | Comparison and compatibility fixtures |
+
+| Target | Use |
+| --- | --- |
+| `panel_368x448_touch_60hz`, `panel_320x480_touch_30hz` | Supported renderers |
+| `generic_constrained` | Unknown-device fallback |
+| `panel_240x320_touch_30hz`, `panel_480x480_touch_60hz`, `panel_128x64_mono_keypad` | Synthetic test targets |
+
+A supported renderer identifies what can be rendered. Visual quality needs
+its own evidence. [Current UI review guidance](current-ui-findings.md) links
+representative surfaces to their implementations and tests.
+
+`target.resources` describes target capability. `resolved` gives the effective
+values for the chosen combination. The touch minimum uses the larger of the
+style and target requirements converted with the target DPI, rounded up.
+Non-touch targets have no touch minimum. Motion uses the lower level and
+the smaller duration and object limits. Live effects require both the style
+and target to allow them. Distinguish live rendering work from colour already
+in an image. Check the memory, update frequency and fallback of any rasterized
+scene separately. An image can still exceed the target budget.
+
+## Checks and evidence
+
+```sh
+python3 .agents/skills/design-contract/scripts/design_profile.py validate
 python3 .agents/skills/design-contract/scripts/design_profile.py check-current
 python3 tests/run_python_tests.py design-skills docs skill-tools
 ```
 
-`check-current` checks the active profile version and compares the selected
-profile with the C headers that own the colours and metrics. An explicit
-`--profile` path checks a particular mapping.
-
-Behavioural evaluation cases live in `evals/cases/`; their scoring rubric is
-`evals/rubric.md`, and the complete style/target matrix is
-`evals/matrix.json`. Each run declares `expect` as `ok`, `warning`, or an
-expected error code, plus `expect_codes` for warning runs. Warnings are
-capability downgrades, not harness failures. `evals/check_output.py` checks a
-saved skill output against a case's `must`/`must_not` lists and rejects raw
-colours, current-hardware literals, and bare panel dimensions; target ids are
-masked before that dimension check.
-
-## Current Implementation Limits
-
-- `app_ui.c` provides a shared page shell and task layouts for overviews,
-  focused controls, selection and status. Body height follows the header
-  and any fixed footer. The supported renderers are
-  `panel_368x448_touch_60hz` and `panel_320x480_touch_30hz`.
-- `app_theme` exposes seven semantic font roles and one font asset. A profile
-  whose type scale cannot be mapped to those roles reports
-  `TYPOGRAPHY_UNSUPPORTED` in the resolved context.
-- `style_audit` checks palette roles (including visible border colours),
-  contrast, radius, spacing, touch targets, distinct known image ids and opaque
-  accent-colour count. It skips hidden/off-screen nodes; palette, contrast,
-  radius and spacing checks still run on non-clickable nodes, while touch checks
-  require `flags.clickable`. It reports unknown images separately, uses
-  `styles.ext_click_pad` plus clickable-row bounds for composite controls, and
-  audits `overlays` when a wrapper includes them. `--check` fails on any
-  finding; `--no-spacing` skips computed padding when theme defaults or optical
-  exceptions make token comparison unreliable.
-  `max_image_bytes`, shadow and gradient provenance remain review budgets; the
-  tree does not expose enough provenance to prove them automatically.
-- Runtime theme switching is not implemented. The skills work at design-time
-  and review-time.
-- `supported: true` means the implementation can render the target; it does
-  not mean the current pages are visually compliant. `style_audit` findings on
-  current pages are review evidence, not exceptions to the universal floor.
+- `validate` checks the schema and all profile/target pairs. The
+  [matrix](evals/matrix.json) records expected successes, downgrades and
+  incompatibilities. `diff` reports changed style axes and colours for any
+  two profile IDs. `check-current` compares the active version, mapped roles,
+  aliases and metrics with the owning C headers.
+- [Style audit](../../.agents/skills/aesthetic-review/scripts/style_audit.py)
+  checks a composed `sim.tree` and its context. It skips hidden or off-screen
+  subtrees and estimates clickable bounds with extended padding. A toggle
+  may share its row's tap action. Check that in the simulator. Sliders and
+  rollers use their own bounds. Flat-fill contrast uses the resolved heading
+  size as a line-height estimate for large text. Other findings cover image
+  counts, unknown images and declared identity mismatches. Composed captures
+  also expose the screen dimensions for comparison with the target. A raw
+  tree lacks profile metadata. Verify the capture independently.
+- `--check` exits 2 on findings or malformed input. Grouped `advisories` give
+  a sample node and count for palette, radius, padding and accent differences,
+  composite toggles or text over artwork. `--no-spacing` suppresses padding
+  advice. Inspect actual pixels over changing images and translucent surfaces. The tree
+  cannot prove custom drawing, glyph contrast, physical reach, clipping by
+  every ancestor, resource bytes or interaction quality.
+- [Motion checks](../../.agents/skills/motion-interaction/references/motion-budget.md)
+  validate the modeled plan. [Design evaluation](evals/rubric.md) compares
+  outcomes against the task and evidence. Neither tool scores appearance
+  from prose.

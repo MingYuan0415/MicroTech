@@ -1,44 +1,20 @@
-# Severity
+# Severity and requested scoring
 
-Use one scale across all UX findings.
+Prioritize by consequence, frequency and persistence. Give each finding a
+task step, the input, observed evidence, a remedy and a way to retest it.
+Mark unobserved behaviour as unverified.
 
-| Severity | Meaning | Priority |
-| --- | --- | --- |
-| 0 | Not a problem / preference | Ignore |
-| 1 | Cosmetic | Fix if time |
-| 2 | Minor delay or frustration | Schedule |
-| 3 | Major task failure | Fix soon |
-| 4 | Catastrophic; task cannot complete | Fix immediately |
+| Severity | Effect |
+| --- | --- |
+| 4 | Task blocked, data lost or an irreversible action without protection |
+| 3 | Recurring failure, wrong choice or difficult recovery |
+| 2 | Avoidable effort, delay or confusion |
+| 1 | Local polish with little effect on completion |
+| 0 | Preference or no demonstrated issue |
 
-Weigh:
-
-- **frequency** — how often the path is used;
-- **impact** — what happens when it fails;
-- **persistence** — one-time or every time.
-
-## Promotion Rules
-
-Promote to blocker/4 when:
-
-- a destructive action lacks confirmation or undo;
-- a required value cannot be read or changed;
-- back/cancel traps the user;
-- a failure loses submitted data silently;
-- a control is unreachable on the target input;
-- colour is the only signal for a required decision.
-
-Do not promote a visual preference to a usability blocker.
-
-## Report Shape
-
-```json
-{
-  "task": "...",
-  "target": "...",
-  "heuristics": [{"id": 1, "score": 3, "issue": "..."}],
-  "findings": [
-    {"severity": 3, "area": "error-recovery", "node": "...", "message": "...", "fix": "..."}
-  ],
-  "limitations": ["..."]
-}
-```
+For a requested Nielsen score, assess status, language, control, consistency,
+prevention, recognition, flexibility, relevance, recovery and help. Rate
+quality from 0 (unusable) to 4 (excellent), separately from issue severity.
+Explain material scores, mark inapplicable items and identify missing evidence.
+Normalize assessed scores to 40 with `10 × sum / assessed_count`. Report
+coverage alongside the score and omit a total when nothing was assessed.

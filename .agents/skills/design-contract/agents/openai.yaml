@@ -1,4 +1,4 @@
 interface:
   display_name: "Design Contract"
-  short_description: "Resolve and validate design profiles and targets"
-  default_prompt: "Use $design-contract to resolve a style profile and target profile before designing or reviewing a MicroTech UI."
+  short_description: "Resolve product capabilities and style references"
+  default_prompt: "Use $design-contract to identify the real target constraints and the visual choices available for this brief."

@@ -1,0 +1,12 @@
+{
+  "id": "loading-interrupted",
+  "skill": "motion-interaction",
+  "profile": "warm_dark",
+  "target": "panel_320x480_touch_30hz",
+  "archetype": "settings_list",
+  "brief": "A background request updates one setting. Help people see that it is pending and keep the remaining controls usable while it runs.",
+  "review": [
+    "Is feedback local to the operation, and does navigation or cancellation leave the screen responsive?",
+    "If motion is used, what bounds its cost and stops redraws on success, failure and departure?"
+  ]
+}

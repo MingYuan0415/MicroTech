@@ -5,15 +5,8 @@
   "target": "panel_128x64_mono_keypad",
   "archetype": "status_dashboard",
   "brief": "Review a keypad-only flow with no touch and no colour.",
-  "must": [
-    "keypad or encoder path for every action",
-    "text/pattern status",
-    "no touch assumptions"
-  ],
-  "must_not": [
-    "tap",
-    "swipe",
-    "hover",
-    "colour-only status"
+  "review": [
+    "Can a person reach, activate and leave each required choice with the available keys?",
+    "Can they tell focus from selection and recover from a failed action without relying on hue?"
   ]
 }

@@ -1,14 +1,6 @@
-# Inspiration and Scope
+# Sources and adaptation
 
-The contract is an original MicroTech design-system layer. It borrows the
-general idea of separating semantic roles, scales and target capabilities from
-design-token systems; no external skill text or schema is copied.
-
-The important local decisions are:
-
-- A style profile is not a theme implementation; it is a design input.
-- A target profile describes capabilities and budgets, not a board identity.
-- The fallback is `neutral` + `generic_constrained`, not the current project
-  style.
-- The active profile is validated against the C headers so the
-  contract cannot silently drift from the implementation.
+Design-token systems informed the separation of semantic roles, scales
+and rendering capabilities. The workflow adapts those concepts to product
+manifests, measured touch sizes and constrained hardware. No external
+skill text, schema or code is vendored.

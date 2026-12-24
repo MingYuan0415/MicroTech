@@ -2,7 +2,8 @@
 
 [Active selection](active.json) identifies the compiled visual language for
 current-review mode. Product build contexts select panel capabilities.
-[Design mode](README.md#selection-order) resolves a new brief independently.
+[Design mode](README.md#selection-order) accepts the intended product and
+an optional style for comparison.
 
 ## What to inspect
 
@@ -12,6 +13,7 @@ current-review mode. Product build contexts select panel capabilities.
 | Calendar | `layers/apps/calendar_app/src/calendar_app.c` | Day cells display the month. The date summary opens a roller with explicit confirmation. The cells have no individual tap action. |
 | Volume and brightness | `layers/app_manager/app_core/src/app_manager_control_detail.c` | One parameter uses the full adjustment surface. Compare press, preview, release, cancellation and external changes with the source readout. |
 | Playback | `layers/apps/music_app/src/music_player_page.c` | Previous and next flank the larger play/pause button. Check target separation, pending state, track changes and return from volume. |
+| Weather | [Weather rendering](../../layers/apps/README.md) and `layers/apps/tests/host/weather_theme_test.c` | Compare the condition, day, night, cached and missing backgrounds. Check the actual pixels behind readings, alerts and refresh feedback across scroll positions. |
 | System overlays | `layers/app_manager/app_core/src/app_manager_control_center.c` | Each activity row opens its source. The underlying page retains its own Back icon, so include the system layer in hit tests. |
 
 ## Evidence and limits
