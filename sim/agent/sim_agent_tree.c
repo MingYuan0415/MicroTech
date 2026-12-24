@@ -251,6 +251,11 @@ static void _add_style(cJSON *node, lv_obj_t *obj)
     cJSON_AddNumberToObject(styles, "ext_click_pad",
                             obj->spec_attr != NULL
                             ? (double)obj->spec_attr->ext_click_pad : 0.0);
+    if (lv_obj_is_overflow_visible(obj))
+    {
+        cJSON_AddNumberToObject(styles, "ext_draw_size",
+                                obj->spec_attr != NULL ? (double)obj->spec_attr->ext_draw_size : 0.0);
+    }
     const lv_font_t *font = lv_obj_get_style_text_font(obj, LV_PART_MAIN);
     if (font != NULL)
     {
@@ -404,6 +409,7 @@ static cJSON *_dump_obj(lv_obj_t *obj, const image_alias_t *aliases,
         cJSON_AddBoolToObject(flags, "scrollable",
                               lv_obj_is_scrollable(obj));
         cJSON_AddBoolToObject(flags, "floating", lv_obj_is_floating(obj));
+        cJSON_AddBoolToObject(flags, "overflow_visible", lv_obj_is_overflow_visible(obj));
     }
     cJSON *states = cJSON_AddObjectToObject(node, "state");
     if (states != NULL)

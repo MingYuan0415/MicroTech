@@ -633,9 +633,77 @@ class ReviewPagesTest(unittest.TestCase):
         parent['scroll'] = {'dir': 3}
         self.assertTrue(any('clipped by parent' in v
                             for v in review._lint(tree, {}, {}, 368, VH)))
-        parent['scroll']['dir'] = 12
+        parent['scroll'] = {'dir': 12, 'bottom': 72}
         self.assertFalse(any('clipped by parent' in v
                              for v in review._lint(tree, {}, {}, 368, VH)))
+
+    def test_horizontal_clip_uses_both_edges_and_the_scroll_axis(self):
+        label = self._label('下一页', ['下一页'], h=23, y=104)
+        label['coords'].update(x=36, w=60)
+        label['lines'][0]['w'] = 60
+        parent = {'type': 'lv_button', 'coords': {'x': 20, 'y': 100, 'w': 72, 'h': 32},
+                  'flags': {'scrollable': True}, 'scroll': {'dir': 12}, 'children': [label]}
+        for x in (16, 36):
+            label['coords']['x'] = x
+            self.assertIn('label x', review._lint_labels(parent, {})[0])
+        parent['scroll']['dir'] = 3
+        self.assertIn('label x', review._lint_labels(parent, {})[0])
+        parent['scroll']['right'] = 4
+        self.assertFalse(review._lint_labels(parent, {}))
+        label['flags']['floating'] = True
+        self.assertIn('label x', review._lint_labels(parent, {})[0])
+        label['flags']['floating'] = False
+        parent['scroll']['dir'] = 12
+        parent['flags']['overflow_visible'] = True
+        self.assertFalse(review._lint_labels(parent, {}))
+        parent['styles'] = {'ext_draw_size': 0}
+        self.assertIn('label x', review._lint_labels(parent, {})[0])
+        parent['styles']['ext_draw_size'] = 4
+        self.assertFalse(review._lint_labels(parent, {}))
+        parent['flags']['overflow_visible'] = False
+        label['long_mode'] = 3
+        label['coords'].update(x=20, w=72)
+        label['lines'][0]['w'] = 128
+        self.assertFalse(review._lint_labels(parent, {}))
+
+    def test_long_label_can_be_read_in_parts_but_each_end_needs_travel(self):
+        label = self._label('上\n中\n下', ['上', '中', '下'], h=96, y=80)
+        parent = {'coords': {'x': 0, 'y': 100, 'w': 368, 'h': 56},
+                  'flags': {'scrollable': True}, 'scroll': {'dir': 12, 'top': 20, 'bottom': 20},
+                  'children': [label]}
+        self.assertFalse(review._lint_labels(parent, {}))
+        for key in ('top', 'bottom'):
+            parent['scroll'][key] = 10
+            self.assertIn('label y', review._lint_labels(parent, {})[0])
+            parent['scroll'][key] = 20
+
+    def test_row_requires_exact_labels_on_the_same_visible_action(self):
+        label = {'type': 'lv_label', 'text': '蓝牙', 'flags': {'visible': True}}
+        value = {'type': 'lv_label', 'text': '未绑定', 'flags': {'visible': True}}
+        row = {'type': 'lv_button', 'children': [label]}
+        other = {'type': 'lv_button', 'children': [value]}
+        tree = {'type': 'lv_obj', 'children': [row, other]}
+        state = {'expect_rows': [['蓝牙', '未绑定']]}
+        self.assertTrue(review._lint_scoped_text(tree, state, 368, VH))
+        row['children'].append(other['children'].pop())
+        self.assertFalse(review._lint_scoped_text(tree, state, 368, VH))
+        value['text'] = '未绑定设备'
+        self.assertTrue(review._lint_scoped_text(tree, state, 368, VH))
+        value['text'] = '未绑定'
+        value['flags']['visible'] = False
+        self.assertTrue(review._lint_scoped_text(tree, state, 368, VH))
+
+    def test_modal_identity_cannot_come_from_page_or_previous_sheet(self):
+        label = {'type': 'lv_label', 'text': '记录二', 'flags': {'visible': True}}
+        tree = {'type': 'lv_obj', 'children': [label]}
+        state = {'expect_modal': ['记录二']}
+        self.assertTrue(review._lint_scoped_text(tree, state, 368, VH))
+        sheet = {'type': 'lv_obj', 'flags': {'clickable': True, 'floating': True},
+                 'coords': {'w': 368, 'h': VH}, 'children': [label]}
+        tree['children'].append(sheet)
+        self.assertFalse(review._lint_scoped_text(tree, state, 368, VH))
+        tree['overlays'] = [dict(sheet, children=[dict(label, text='记录一')])]
+        self.assertTrue(review._lint_scoped_text(tree, state, 368, VH))
 
     def test_dots_truncation_is_reported(self):
         label = self._label('a very long neigh...', ['a very long neigh...'],

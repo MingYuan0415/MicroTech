@@ -363,9 +363,9 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
 | --- | --- |
 | `type` | `lv_obj_class` 的名称（如 `lv_label`） |
 | `coords` | 绝对屏幕坐标 `x,y,w,h` |
-| `flags` | `visible` / `hidden` / `clickable` / `scrollable` / `floating` |
+| `flags` | `visible` / `hidden` / `clickable` / `scrollable` / `floating` / `overflow_visible` |
 | `state` | `pressed` / `checked` / `focused` / `disabled` |
-| `styles` | `LV_PART_MAIN` 的颜色、透明度、边框颜色/宽度/透明度、圆角、padding、行列间距、行高、`ext_click_pad` |
+| `styles` | `LV_PART_MAIN` 的颜色、透明度、边框颜色/宽度/透明度、圆角、padding、行列间距、行高、`ext_click_pad`，以及允许溢出时的 `ext_draw_size` |
 | `children` | 子节点数组 |
 
 label 额外提供 `long_mode`（`0 WRAP / 1 DOTS / 2 SCROLL / 3 SCROLL_CIRCULAR /
@@ -449,10 +449,16 @@ sim/ci/run_ci.sh build/sim          # 构建自定义模拟器目录
 `_walk_on_screen`（只跳过 `flags.hidden` 子树），`single_line`、`expect_visible`、
 `expect_image` 和快照都覆盖折叠线以下的行。
 
+`expect_rows` 在初始视口内逐组检查完整标签文字。每组文字都要出现在同一个
+可见的 `lv_button` 中。例如 `"expect_rows": [["蓝牙", "未绑定"]]` 检查蓝牙行的状态。
+`expect_modal` 检查最上层全屏模态界面内可见标签的完整文字。有模态界面时，两项检查均
+忽略其后的页面。在 `seed` 步骤中执行 `tree_assert` 可以检查操作过程中的中间状态。
+
 label 的显示规则直接读 `sim.tree` 的渲染结构（`long_mode`、`lines`），不看原始
 字符串：`single_line` 要求 `len(lines) == 1`；WRAP 文本所需行高超过 `content_h + 2`
-报 `clipped text`，行证据缺失或不完整时报 lint 错误；被未纵向滚动的祖先截断报
-`clipped by parent`，文本以 `...` 结尾报 `truncated text`（状态可用 `allow_truncation`
+报 `clipped text`，行证据缺失或不完整时报 lint 错误。若 WRAP 标签的任一边缘在
+实际横向或纵向滚动行程内始终无法显示，则报 `clipped by parent`。各边可以在不同滚动
+位置显示，检查会考虑浮动子项和溢出绘制范围。文本以 `...` 结尾报 `truncated text`（状态可用 `allow_truncation`
 前缀放行）；`balanced_prose` 命中的多行段落末行不得少于 3 簇，且不得以收尾标点
 开行、以起首标点收行。
 

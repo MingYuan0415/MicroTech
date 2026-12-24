@@ -8,11 +8,14 @@
           "name": "bluetooth_revoke",
           "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "revoke_pending": true, "active": false}],
           "seed": [],
+          "expect_rows": [["蓝牙", "解绑中"]],
           "expect_visible": ["解绑中"],
           "expect_absent": ["已绑定"]
         },
         {
           "name": "hub",
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": false, "revoke_pending": false, "active": false}],
+          "expect_rows": [["蓝牙", "未绑定"]],
           "seed": [],
           "expect_visible": [
             "系统设置",
@@ -38,6 +41,8 @@
         },
         {
           "name": "full_battery",
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": false, "revoke_pending": false, "active": false}],
+          "expect_rows": [["蓝牙", "未绑定"]],
           "seed": [
             {"cmd": "set_power", "voltage": 4150, "pct": 100, "charging": false},
             {"cmd": "wait_text", "text": "电量 100%", "timeout_ms": 10000}
@@ -571,7 +576,7 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 28,
-              "y_from_bottom": 66
+              "y_from_bottom": 78
             },
             {
               "cmd": "step",
@@ -581,7 +586,7 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 28,
-              "y_from_bottom": 66
+              "y_from_bottom": 78
             },
             {
               "cmd": "step",
@@ -591,7 +596,7 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 20,
-              "y_from_bottom": 154
+              "y_from_bottom": 182
             },
             {
               "cmd": "step",
@@ -601,21 +606,17 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 20,
-              "y_from_bottom": 154
+              "y_from_bottom": 182
             },
             {
               "cmd": "step",
               "ms": 330
-            }
+            },
+            {"cmd": "tree_assert", "contains": {"text": "Q"}}
           ],
           "expect_visible": [
             "连接网络"
           ],
-          "tree_assert": {
-            "contains": {
-              "text": "Q"
-            }
-          },
           "expect_absent": [
             "完成"
           ],
@@ -629,7 +630,7 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 28,
-              "y_from_bottom": 66
+              "y_from_bottom": 53
             },
             {
               "cmd": "step",
@@ -639,7 +640,7 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 28,
-              "y_from_bottom": 66
+              "y_from_bottom": 53
             },
             {
               "cmd": "step",
@@ -668,16 +669,16 @@
             {
               "cmd": "wait_idle",
               "timeout_ms": 2000
-            }
+            },
+            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 182},
+            {"cmd": "step", "ms": 66},
+            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 182},
+            {"cmd": "step", "ms": 330},
+            {"cmd": "tree_assert", "contains": {"text": "Q"}}
           ],
           "expect_visible": [
             "连接网络"
           ],
-          "tree_assert": {
-            "contains": {
-              "text": "Q"
-            }
-          },
           "expect_absent": [
             "完成"
           ],
@@ -998,6 +999,10 @@
               "cmd": "tap_text",
               "text": "…"
             },
+            {"cmd": "tree_assert", "contains": {"text": "pan", "flags.visible": true}},
+            {"cmd": "tap_text", "text": "…"},
+            {"cmd": "tree_assert", "contains": {"text": "pao", "flags.visible": true}},
+            {"cmd": "tap_text", "text": "pao"},
             {
               "cmd": "step",
               "ms": 330
@@ -1097,30 +1102,13 @@
               "cmd": "step",
               "ms": 330
             },
-            {
-              "cmd": "touch_bottom",
-              "action": "down",
-              "x_pct": 66.0,
-              "y_from_bottom": 26
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch_bottom",
-              "action": "up",
-              "x_pct": 66.0,
-              "y_from_bottom": 26
-            },
-            {
-              "cmd": "step",
-              "ms": 660
-            },
+            {"cmd": "tree_assert", "contains": {"text": "ABC", "flags.visible": true}},
+            {"cmd": "tap_text", "text": "ABC"},
             {
               "cmd": "wait_idle",
               "timeout_ms": 2000
-            }
+            },
+            {"cmd": "tree_assert", "contains": {"type": "lv_keyboard", "flags.visible": true, "coords.h": 260}}
           ],
           "expect_visible": [
             "连接网络"
@@ -1129,14 +1117,7 @@
             "完成"
           ],
           "single_line": [],
-          "allow_disabled": [],
-          "tree_assert": {
-            "contains": {
-              "type": "lv_keyboard",
-              "flags.visible": true,
-              "coords.h": 220
-            }
-          }
+          "allow_disabled": []
         },
         {
           "name": "candidate_expand",
@@ -1212,18 +1193,16 @@
             {
               "cmd": "wait_idle",
               "timeout_ms": 2000
-            }
+            },
+            {"cmd": "tree_assert", "contains": {"text": "1/2", "flags.visible": true}},
+            {"cmd": "tap_text", "text": "\uf054", "index": 0},
+            {"cmd": "tree_assert", "contains": {"text": "2/2", "flags.visible": true}},
+            {"cmd": "tree_assert", "contains": {"text": "擦", "flags.visible": true}, "absent": {"text": "吧", "flags.visible": true}},
+            {"cmd": "tap_text", "text": "\uf053", "index": 0}
           ],
-          "expect_visible": [
-            "连接网络",
-            "下一页"
-          ],
-          "expect_absent": [
-            "中",
-            "完成"
-          ],
-          "single_line": [],
-          "allow_disabled": []
+          "expect_visible": ["连接网络", "吧", "扒", "1/2"],
+          "expect_absent": ["中", "完成", "擦", "2/2"],
+          "single_line": ["1/2"]
         },
         {
           "name": "number_page",
@@ -1261,7 +1240,7 @@
               "contains": {
                 "type": "lv_keyboard",
                 "flags.visible": true,
-                "coords.h": 220
+                "coords.h": 260
               }
             },
             {
@@ -3495,8 +3474,9 @@
               "times": 80
             }
           ],
+          "expect_rows": [["逐小时", "最高降水率 0%"]],
           "expect_visible": [
-            "内蒙古自治区",
+            "内蒙古自治区呼伦贝尔市鄂温克族自治旗巴彦·鄂温克族自治旗巴彦托海镇",
             "6553.5 mm",
             "1000 km/h",
             "已截断", "-100°", "雷阵雨伴有冰雹和大风"
@@ -4743,15 +4723,17 @@
             {"cmd": "step", "ms": 330},
             {"cmd": "sd", "action": "clear"},
             {"cmd": "sd", "action": "write", "name": "REC_20261019_215000.wav", "seconds": 2},
+            {"cmd": "sd", "action": "write", "name": "REC_20261019_215013.wav", "seconds": 2},
             {"cmd": "navigate", "app": "recorder", "page": "root"},
             {"cmd": "step", "ms": 990},
             {"cmd": "navigate", "app": "recorder", "page": "files"},
             {"cmd": "step", "ms": 990},
-            {"cmd": "tap_text", "text": "0:02"},
+            {"cmd": "tap_text", "text": "#215013"},
             {"cmd": "step", "ms": 660},
             {"cmd": "tap_image", "semantic": "0x5783"},
             {"cmd": "step", "ms": 660}
           ],
+          "expect_modal": ["删除录音", "REC_20261019_215013.wav", "此操作无法撤销", "取消"],
           "expect_visible": ["录音详情", "删除录音", "取消"],
           "single_line": [],
           "allow_disabled": []
@@ -5136,8 +5118,9 @@
             {"cmd": "tap_text", "text": "当前目录详情"},
             {"cmd": "tap_image", "semantic": "0x5783"}
           ],
+          "expect_modal": ["删除空目录", "审查目录/空目录", "仅可删除空目录，无法撤销", "取消"],
           "expect_visible": ["文件详情", "删除空目录", "取消"],
-          "single_line": [],
+          "single_line": ["仅可删除空目录，无法撤销"],
           "allow_disabled": []
         },
         {
@@ -5362,6 +5345,19 @@
           "expect_visible": ["错误", "除数不能为零"],
           "single_line": ["除数不能为零"],
           "allow_disabled": []
+        },
+        {
+          "name": "cleared_operand",
+          "seed": [
+            {"cmd": "tap_text", "text": "C"},
+            {"cmd": "tap_text", "text": "2"},
+            {"cmd": "tap_text", "text": "+"},
+            {"cmd": "tap_text", "text": "3"},
+            {"cmd": "tap_text", "text": "\uf55a"},
+            {"cmd": "tap_text", "text": "="}
+          ],
+          "expect_visible": ["2 + 0 ="],
+          "expect_absent": ["2 + 2 ="]
         },
         {
           "name": "wide_value",
@@ -7048,15 +7044,17 @@
             {
               "cmd": "seed_notes",
               "records": [
-                {"id": 1, "flags": 0, "text": "测试笔记\n笔记摘要"}
+                {"id": 1, "flags": 0, "text": "项目会议记录\n第一阶段"},
+                {"id": 2, "flags": 0, "text": "项目会议记录\n第二阶段"}
               ]
             }
           ],
           "seed": [
-            {"cmd": "tap_image", "semantic": "0x5790"},
+            {"cmd": "tap_image", "semantic": "0x5790", "index": 0},
             {"cmd": "tap_text", "text": "删除"},
             {"cmd": "step", "ms": 330}
           ],
+          "expect_modal": ["项目会议记录\n第二阶段", "删除后无法恢复", "删除", "取消"],
           "expect_visible": ["删除这条备忘录？", "删除后无法恢复", "删除", "取消"],
           "single_line": ["删除这条备忘录？"]
         },
@@ -7197,8 +7195,9 @@
             },
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": ["删除这条备忘录？", "内容已清空，返回将删除备忘录", "删除并返回", "继续编辑"],
-          "single_line": ["删除这条备忘录？", "删除并返回", "继续编辑"]
+          "expect_modal": ["测", "内容已清空，返回将删除", "删除并返回", "继续编辑"],
+          "expect_visible": ["删除这条备忘录？", "内容已清空，返回将删除", "删除并返回", "继续编辑"],
+          "single_line": ["删除这条备忘录？", "内容已清空，返回将删除", "删除并返回", "继续编辑"]
         },
         {
           "name": "chinese_commit_newline",
@@ -7271,8 +7270,8 @@
             },
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": ["保存失败", "无法写入设备存储，内容仍保留", "重试", "放弃并返回"],
-          "single_line": ["保存失败", "放弃并返回"]
+          "expect_visible": ["保存失败", "无法写入存储，内容仍保留", "重试", "放弃并返回"],
+          "single_line": ["保存失败", "无法写入存储，内容仍保留", "放弃并返回"]
         },
         {
           "name": "save_retry",
@@ -7303,7 +7302,7 @@
             {"cmd": "step", "ms": 990}
           ],
           "expect_visible": ["笔记", "已保存", "啊"],
-          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "备忘录操作"],
+          "expect_absent": ["保存失败", "无法写入存储，内容仍保留", "备忘录操作"],
           "single_line": ["笔记", "已保存"]
         },
         {
@@ -7399,7 +7398,7 @@
             {"cmd": "step", "ms": 660}
           ],
           "expect_visible": ["备忘录", "0 条", "还没有备忘录"],
-          "expect_absent": ["保存失败", "无法写入设备存储，内容仍保留", "放弃并返回", "1 条损坏，原文件已保留"],
+          "expect_absent": ["保存失败", "无法写入存储，内容仍保留", "放弃并返回", "1 条损坏，原文件已保留"],
           "single_line": ["备忘录", "0 条", "还没有备忘录"]
         }
       ]

@@ -22,6 +22,8 @@ Spec schema (JSON):
           "seed": [ {"cmd": "set_power", ...}, ... ],   # run_scenarios cmds
           "expect_visible": ["Wi-Fi 开关", "忘记网络"],
           "expect_absent": ["已删除"],  # forbidden stale/false-success copy
+          "expect_rows": [["Wi-Fi", "已连接"]],  # exact labels in one visible button
+          "expect_modal": ["忘记网络", "取消"],  # exact labels on the active sheet
           "single_line":    ["IP 地址", "状态"],   # must render as one line
           "balanced_prose": ["预计未来6小时内"],   # multi-line: no orphan tail
           "allow_truncation": ["SSID: "],          # deliberate DOTS prefixes
@@ -247,6 +249,7 @@ def _modal_scope(tree, vw, vh):
     modal surface: dragging the page behind the scrim cannot move the visible
     surface and would truncate the capture.
     """
+    modal = None
     for node, _ancestors, in_hidden in _walk_annotated(tree):
         if in_hidden:
             continue
@@ -254,8 +257,8 @@ def _modal_scope(tree, vw, vh):
         box = node.get('coords') or {}
         if (flags.get('floating') and flags.get('clickable') and
                 box.get('w', 0) >= vw and box.get('h', 0) >= vh):
-            return node
-    return None
+            modal = node
+    return modal
 
 
 def _review_tree(runner):
@@ -529,26 +532,43 @@ def _walk_annotated(node, ancestors=(), in_hidden=False):
         yield from _walk_annotated(child, ancestors + (node,), hidden)
 
 
+_AXES = (('x', 'w', 'left', 'right', 3), ('y', 'h', 'top', 'bottom', 12))
+
+
+def _fit_axis(node, ancestors, axis, start, extent):
+    """Possible starts for a span after scroll travel and ancestor clips."""
+    coord, size, before, after, direction = axis
+    low = high = start
+    child = node
+    for parent in reversed(ancestors):
+        flags = parent.get('flags') or {}
+        scroll = parent.get('scroll') or {}
+        if (flags.get('scrollable') and scroll.get('dir', 0) & direction
+                and not (child.get('flags') or {}).get('floating')):
+            low -= max(0, scroll.get(after, 0))
+            high += max(0, scroll.get(before, 0))
+        child = parent
+        box = parent.get('coords') or {}
+        extra = 0
+        if flags.get('overflow_visible'):
+            extra = (parent.get('styles') or {}).get('ext_draw_size')
+        if size not in box or extra is None:
+            continue
+        low = max(low, box.get(coord, 0) - extra - 2)
+        high = min(high, box.get(coord, 0) + box[size] + extra - extent + 2)
+        if low > high:
+            break
+    return low, high
+
+
 def _reachable(node, ancestors, vw, vh):
-    """Fit each axis through ancestor clips using only available scroll travel."""
+    """A control must fit intact in each axis at an attainable position."""
     coords = node.get('coords') or {}
-    for axis, size, limit, before, after, direction in (
-            ('x', 'w', vw, 'left', 'right', 3),
-            ('y', 'h', vh, 'top', 'bottom', 12)):
-        low = high = coords.get(axis, 0)
-        extent = coords.get(size, 0)
-        for parent in reversed(ancestors):
-            scroll = parent.get('scroll') or {}
-            if ((parent.get('flags') or {}).get('scrollable')
-                    and scroll.get('dir', 0) & direction):
-                low -= max(0, scroll.get(after, 0))
-                high += max(0, scroll.get(before, 0))
-            box = parent.get('coords') or {}
-            low = max(low, box.get(axis, 0) - 2)
-            high = min(high, box.get(axis, 0) + box.get(size, limit) - extent + 2)
-            if low > high:
-                return False
-        if high < -2 or low + extent > limit + 2:
+    for axis, limit in zip(_AXES, (vw, vh)):
+        start = coords.get(axis[0], 0)
+        extent = coords.get(axis[1], 0)
+        low, high = _fit_axis(node, ancestors, axis, start, extent)
+        if max(low, -2) > min(high, limit - extent + 2):
             return False
     return True
 
@@ -667,20 +687,17 @@ def _lint_labels(tree, state):
                     v.append('clipped text %r: %d lines need %d px, content is %d px'
                              % (text, len(lines), need, content_h))
             coords = node.get('coords') or {}
-            for parent in reversed(ancestors):
-                flags = parent.get('flags') or {}
-                scroll = parent.get('scroll') or {}
-                if flags.get('scrollable') and scroll.get('dir', 0) & 12:
-                    break
-                box = parent.get('coords') or {}
-                if (box.get('y', 0) + box.get('h', 0)
-                        < coords.get('y', 0) + coords.get('h', 0) - 2):
-                    v.append('clipped by parent %r: label ends at %d, parent '
-                             'ends at %d'
-                             % (text,
-                                coords.get('y', 0) + coords.get('h', 0),
-                                box.get('y', 0) + box.get('h', 0)))
-                    break
+            # Long prose can be read in several scroll positions. Each
+            # edge needs to be reachable, even when both cannot fit at once.
+            for axis in _AXES:
+                start = coords.get(axis[0], 0)
+                end = start + coords.get(axis[1], 0)
+                for edge in (start, end):
+                    low, high = _fit_axis(node, ancestors, axis, edge, 0)
+                    if low > high:
+                        v.append('clipped by parent %r: label %s [%d, %d), '
+                                 'edge %d unreachable' % (text, axis[0], start, end, edge))
+                        break
         if text.endswith('...') and not text.startswith(allow_truncation):
             v.append('truncated text %r' % text)
 
@@ -698,6 +715,33 @@ def _lint_labels(tree, state):
     return v
 
 
+def _lint_scoped_text(tree, state, vw, vh):
+    """Check exact labels visible together, excluding folded and covered rows."""
+    if not (state.get('expect_rows') or state.get('expect_modal')):
+        return []
+    modal = _modal_scope(tree, vw, vh)
+    labels = set()
+    rows = {}
+    for node, ancestors, hidden in _walk_annotated(modal or tree):
+        if (hidden or node.get('type') != 'lv_label' or
+                not (node.get('flags') or {}).get('visible')):
+            continue
+        text = node.get('text')
+        labels.add(text)
+        for owner in reversed(ancestors):
+            if owner.get('type') == 'lv_button':
+                rows.setdefault(id(owner), set()).add(text)
+                break
+    errors = []
+    for expected in state.get('expect_modal', []):
+        if modal is None or expected not in labels:
+            errors.append('missing exact modal text %r' % expected)
+    for expected in state.get('expect_rows', []):
+        if not any(set(expected) <= row for row in rows.values()):
+            errors.append('missing exact row %r' % expected)
+    return errors
+
+
 def _lint(tree, page, state, vw, vh):
     v = []
     labels = _visible_labels(tree)
@@ -710,6 +754,7 @@ def _lint(tree, page, state, vw, vh):
         if forbidden in joined:
             v.append('unexpected text %r' % forbidden)
 
+    v.extend(_lint_scoped_text(tree, state, vw, vh))
     v.extend(_lint_labels(tree, state))
 
     allow_disabled = state.get('allow_disabled', [])

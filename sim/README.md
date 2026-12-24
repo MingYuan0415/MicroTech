@@ -479,9 +479,9 @@ fields:
 | --- | --- |
 | `type` | the name of the `lv_obj_class` (e.g. `lv_label`) |
 | `coords` | absolute screen coordinates `x,y,w,h` |
-| `flags` | `visible` / `hidden` / `clickable` / `scrollable` / `floating` |
+| `flags` | `visible` / `hidden` / `clickable` / `scrollable` / `floating` / `overflow_visible` |
 | `state` | `pressed` / `checked` / `focused` / `disabled` |
-| `styles` | `LV_PART_MAIN` color, opacity, border color/width/opacity, radius, padding, row/column gap, line height, `ext_click_pad` |
+| `styles` | `LV_PART_MAIN` color, opacity, border color/width/opacity, radius, padding, row/column gap, line height, `ext_click_pad`, and `ext_draw_size` when overflow is visible |
 | `children` | child node array |
 
 Labels additionally provide `long_mode` (`0 WRAP / 1 DOTS / 2 SCROLL / 3
@@ -596,12 +596,21 @@ well: lint uses `_walk_on_screen` (skipping only `flags.hidden` subtrees), and
 `single_line`, `expect_visible`, `expect_image`, and the snapshots all cover
 rows below the fold.
 
+For the initial viewport, `expect_rows` takes groups of exact label texts.
+Each group must occur together in one visible `lv_button`. For example,
+`"expect_rows": [["蓝牙", "未绑定"]]` checks the state on the Bluetooth row.
+`expect_modal` takes exact label texts visible on the topmost full-screen
+modal surface. When a modal is open, both checks ignore the page behind it.
+Use a `tree_assert` command in the `seed` steps to check an intermediate state.
+
 Label display rules read the rendering structure from `sim.tree` directly
 (`long_mode`, `lines`) rather than the raw string: `single_line` requires
 `len(lines) == 1`; WRAP text whose required line height exceeds `content_h + 2`
 reports `clipped text`, and missing or incomplete line evidence reports a lint
-error; clipping by a non-vertically-scrolled ancestor reports
-`clipped by parent`, and text ending in `...` reports `truncated text` (a state
+error. A WRAP label edge that cannot be exposed within the available
+horizontal or vertical scroll travel reports `clipped by parent`. Each
+edge can be reached separately. The check accounts for floating children
+and overflow drawing margins. Text ending in `...` reports `truncated text` (a state
 can allow it with an `allow_truncation` prefix); a multi-line paragraph matched
 by
 `balanced_prose` must not have fewer than 3 clusters on its last line, and must

@@ -330,6 +330,7 @@ typedef int lv_flex_align_t;
 #define LV_LABEL_LONG_WRAP            1
 #define LV_LABEL_LONG_SCROLL_CIRCULAR 2
 #define LV_LABEL_LONG_CLIP            3
+#define LV_LABEL_LONG_SCROLL          4
 #define LV_BORDER_SIDE_TOP            0x02
 #define LV_ROLLER_MODE_NORMAL         0
 #define LV_ROLLER_MODE_INFINITE       1
@@ -1049,6 +1050,7 @@ void lv_obj_stop_scroll_anim(const lv_obj_t *object);
 /** @brief Return whether the fake object has a pending scroll animation. */
 bool lv_obj_is_scrolling(const lv_obj_t *object);
 HOST_LV_NOOP_2(lv_obj_set_scrollbar_mode, lv_obj_t *, int)
+HOST_LV_NOOP_2(lv_textarea_set_password_bullet, lv_obj_t *, const char *)
 HOST_LV_NOOP_3(lv_obj_set_style_bg_color, lv_obj_t *, lv_color_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_border_color, lv_obj_t *, lv_color_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_border_post, lv_obj_t *, bool, int)
