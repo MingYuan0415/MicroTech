@@ -2,156 +2,192 @@
 
 # MicroTech
 
-MicroTech is ESP32 touchscreen firmware built with ESP-IDF and LVGL. Open an
-hourly forecast from the watch face, check your calendar while recording a voice
-memo, then pause the recording from Control Center. The same apps run on two
-Waveshare boards and in a desktop simulator.
+MicroTech is ESP-IDF firmware for two Waveshare touchscreen boards based on
+the ESP32-S3 and ESP32-P4. From the watch face, you can check the forecast,
+start a timer or open a favorite app. The boards and the
+[desktop simulator](sim/README.md) run the same LVGL pages. A
+[product manifest](products/README.md) selects the board, screen layout and
+apps for each build.
 
-[Design](#how-it-works) · [Boards](#hardware-support) · [Setup](#quick-start) · [Code](#explore-the-code)
+[Boards](#boards) · [Build](#build) · [Desktop simulator](#desktop-simulator) · [First boot](#first-boot) · [Source map](#source-map)
 
-## In Action
+## Using MicroTech
 
-*These desktop simulator screenshots use sample data. Select an image to view it at native resolution.*
+The interface is in Simplified Chinese. The simulator screenshots below use
+sample data. Select an image to see it at native resolution.
 
-| Watch face · S3 | Hourly view · S3 |
-| :---: | :---: |
-| [![Watch face with the time, current temperature and hourly forecast shortcut](assets/readme/s3-home.png)](assets/readme/s3-home.png) | [![Hourly temperature curve and chance of rain for each time slot](assets/readme/s3-hourly.png)](assets/readme/s3-hourly.png) |
+**S3** · Watch face, weather and music
 
-**Check the weather from the watch face.** The seconds ring fills once a minute.
-Tap the date for the calendar, the time for the clock, or “逐小时” (hourly) for
-the temperature curve and chance of rain. Swipe left for your favorite apps.
+<p align="center">
+  <a href="assets/readme/s3-home.png"><img src="assets/readme/s3-home.png" width="32%" alt="Watch face with a seconds ring, battery level and a cloudy forecast"></a>
+  <a href="assets/readme/s3-weather.png"><img src="assets/readme/s3-weather.png" width="32%" alt="Cloudy sky behind the current temperature, hourly outlook and seven-day forecast"></a>
+  <a href="assets/readme/s3-music.png"><img src="assets/readme/s3-music.png" width="32%" alt="Player with synchronized lyrics and previous, pause and next buttons"></a>
+</p>
 
-| Recorder · P4 | Recorder card · P4 |
-| :---: | :---: |
-| [![Recorder ready to start, with available storage and a playback library](assets/readme/p4-recorder.png)](assets/readme/p4-recorder.png) | [![Control Center showing four seconds recorded and controls to pause or stop](assets/readme/p4-recorder-card.png)](assets/readme/p4-recorder-card.png) |
+**On the watch face**, tap the time to open Clock or the date to open Calendar.
+Swipe left to see up to four favorite apps. Tap the weather summary for current
+conditions or “逐小时” for the [temperature curve and hourly chance of rain](assets/readme/s3-hourly.png).
+The sky in Weather reflects local conditions and the time of day. The app
+labels cached and expired readings.
 
-**Keep recording while you switch apps.** Tap “开始” (start), return to the watch
-face, then swipe down from the top and scroll to the recorder card. You can pause,
-resume or stop there. The recorder saves WAV files to the SD card for playback
-from the library.
+**Navigation.** Swipe inward from either side to go back. By default, HOME
+opens the app list from the watch face and returns to the watch face from an
+app. Double-press HOME for recent tasks. In “系统设置” → “按键设置”, you can
+assign actions to single, double and long presses of HOME and POWER.
 
-| Music · S3 | Bubble level · S3 |
-| :---: | :---: |
-| [![Music player showing the track, synchronized lyrics, progress and queue position](assets/readme/s3-music.png)](assets/readme/s3-music.png) | [![Bubble level showing the direction of tilt and angles on two axes](assets/readme/s3-level.png)](assets/readme/s3-level.png) |
+**P4** · Recorder, Control Center and volume
 
-**Music.** Connect to Wi-Fi and scan a QR code to sign in to QQ Music. Browse
-playlists, edit the queue and follow synchronized lyrics.
+<p align="center">
+  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="Voice recorder four seconds into a recording, with a stop and save button"></a>
+  <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="Control Center shows the recording at seven seconds above brightness and volume"></a>
+  <a href="assets/readme/p4-volume.png"><img src="assets/readme/p4-volume.png" width="32%" alt="Volume at 60 percent above a large horizontal drag area"></a>
+</p>
 
-**Bubble level.** The S3 board's inertial sensor (IMU) drives the bubble and
-angle readings. You can set the current position as the zero reference.
+**Record in the background.** With an SD card mounted, start a voice memo and
+switch apps. Swipe down from the middle of the top edge to open Control Center.
+The “语音备忘录” card shows elapsed time. Tap it to return to the recorder,
+where the ellipsis menu lets you pause or resume. Tap the square to stop and
+save a WAV file.
 
-Both boards also include a timer, stopwatch, focus sessions, notes and to-do
-lists, a calculator, an SD file browser and the game “飞鸟” (Flybirds).
+**Brightness and volume.** Tap either value in Control Center to open a
+dedicated adjustment screen. Drag a short distance left or right for fine
+control, or farther for larger changes. Release inside the pad to apply the
+change or outside to cancel. If the speaker is muted, it stays muted.
 
-## How It Works
+Both reference builds include a stopwatch, countdown and focus timers, notes
+and to-dos with nine-key Pinyin input, a calculator, an SD file browser and
+“飞鸟” (Flybirds). The timer picker and calculator keep unfinished edits
+when the screen turns off.
 
-At build time, a [product manifest](products/README.md) pairs a board and a
-display design target with a set of apps. The level app requires an IMU.
-Only the S3 board provides one, so the P4 build omits the app and its assets.
+## Boards
 
-[![The product manifest selects LVGL apps and assets. App Manager and background services use shared hardware interfaces backed by board drivers or simulator adapters.](assets/readme/architecture.svg)](assets/readme/architecture.svg)
+- [`s3_reference`](products/s3_reference/product.cmake) · Waveshare ESP32-S3-Touch-AMOLED-1.8
+- [`p4_reference`](products/p4_reference/product.cmake) · Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5
 
-**Navigation and app lifetime.** Each app declares its entry point, page routes
-and optional Control Center card. The launcher builds its list from the app
-registry. Double-press HOME to see recent tasks. When you switch back, App
-Manager runs the page lifecycle callbacks that restore the UI and subscriptions.
-
-**One weather feed, two views.** The `weather_service` background worker resolves
-the location, fetches forecasts and manages the cache. The watch face and the
-weather app read immutable snapshots. Neither waits for a network request or
-parses JSON while drawing. When readings go stale, the UI flags them and shows
-the last known update time.
-
-**A recording outlives its page.** The recorder page and the Control Center card
-both send commands to `recorder_service` and read the same recording state. A
-dedicated worker holds the audio session and writes to the SD card. Returning to
-the watch face leaves that session running.
-
-## Hardware Support
-
-The default builds target two Waveshare boards:
-
-- `s3_reference` — ESP32-S3-Touch-AMOLED-1.8
-- `p4_reference` — ESP32-P4-WIFI6-Touch-LCD-3.5
-
-| Feature | ESP32-S3 | ESP32-P4 |
+| Item | ESP32-S3 | ESP32-P4 |
 | --- | --- | --- |
-| Display | 368 × 448 AMOLED touch | 320 × 480 LCD touch |
-| Wi-Fi / BLE | Native | Onboard ESP32-C6 over SDIO |
-| Power | Screen off, CPU standby and wake, RTC | Screen off only; CPU stays awake |
+| Panel | 368×448 AMOLED | 320×480 IPS LCD |
+| Wi-Fi / BLE | Built in | ESP32-C6 over SDIO |
 | Audio | ES8311 | ES8311 |
 | SD card | SPI | SDMMC |
-| Level | Onboard IMU | No IMU |
+| Power | Screen off and CPU standby | Screen off only |
+| IMU / RTC | Yes | No |
 
-Wireless connectivity on the P4 requires a separate
-[ESP32-C6 firmware image](firmware/c6-cp/README.md). If the ESP-Hosted link
-fails to start, the display and local services remain available offline.
+The S3 includes a [bubble level](assets/readme/s3-level.png) that uses the
+onboard IMU. The P4 build leaves out the app and its assets.
 
-## Desktop Simulator
+**Check the P4 chip revision before building.** With ESP-IDF 6.1, the
+[P4 defaults](sdkconfig.defaults.esp32p4) target ESP32-P4 revision **1.x**.
+Wi-Fi and BLE require compatible [firmware for the onboard ESP32-C6](firmware/c6-cp/README.md).
+The C6 has its own build and flash procedure. Local apps still work offline
+if the ESP-Hosted link fails to start.
 
-The simulator builds the same apps, theme and App Manager for the selected
-product's screen size. Inject weather, music and orientation data, then use
-JSON-RPC to simulate touches, inspect the widget tree and capture the screen.
-You can test the forecast shortcut on the watch face or check what the user
-sees when the network goes offline.
+## Build
 
-Radio connections, physical audio input and output, display timing and standby
-power consumption need hardware checks. See the [simulator guide](sim/README.md).
-
-## Quick Start
-
-Use a shell with **ESP-IDF 6.1.x** activated, CMake 3.22+ and Ninja. This example
-builds for the S3. For the P4, replace `esp32s3` with `esp32p4`.
+Start in a shell with ESP-IDF 6.1 activated, CMake 3.22 or newer and Ninja.
+The [S3](dependencies.lock.esp32s3) and [P4](dependencies.lock.esp32p4)
+dependency locks both select LVGL 9.6.1.
 
 ```sh
 git clone --recurse-submodules https://github.com/MingYuan0415/MicroTech.git
 cd MicroTech
 python -m pip install -r requirements-asset-pipeline.txt
+```
+
+For an existing checkout, run `git submodule update --init --recursive` from
+the repository root, then run the Python install command above.
+
+Choose one target. The example builds the S3 reference product. For P4,
+use `idf.py set-target esp32p4` on the first line. Switching targets replaces
+the local `sdkconfig`, so save any private settings you need first.
+
+```sh
 idf.py set-target esp32s3
 idf.py build
 ```
 
-For an existing checkout, run `git submodule update --init --recursive` from
-the repository root instead of cloning. The first build also prepares the
-managed components and configuration the simulator needs.
+The first build prepares the managed components and `build/config/sdkconfig.h`
+used by the simulator. You can do this without connecting a board.
 
-**Reproduce the watch face.** After the first build, install the host dependencies
-in the [simulator guide](sim/README.md). This command loads sample weather for
-the selected product and prints the screenshot directory. It requires no board,
-graphical session or weather account.
+## Desktop simulator
+
+After the first build, install the [host dependencies](sim/README.md#prerequisites-wsl2--debian--ubuntu).
+The simulator uses the selected product's panel dimensions.
+
+**Capture the watch face.** This command loads the
+[`current_weather` sample](sim/ci/review/spec.json) and prints the screenshot
+directory. It works without a display or a weather service account.
 
 ```sh
 python3 tools/agent/mt.py ui --pages home/root --state current_weather
 ```
 
-**Try the controls.** In a graphical session, launch the simulator with the
-simulated music backend. Choose `1` to start, select `home` and choose `2` for
-offline mode. The interactive session starts without the sample weather.
+**Try the controls.** In a graphical session, start the simulator with the
+simulated music backend.
 
 ```sh
 SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 ```
 
-**Run on a board.** Connect the board and run `idf.py flash monitor` from the
-repository root. The first-run wizard lets you provision Wi-Fi from a phone
-or enter the network details on the device.
+Choose `1` to launch, `1` for `home`, then `2` for offline mode. Click and drag
+to simulate touch. **F1** acts as HOME and **F2** as POWER. This session starts
+without the sample forecast. Choose `0` in the terminal to stop the simulator.
 
-**Enable live weather (optional).** Run `idf.py menuconfig` after selecting
-the target. Under `MicroTech product integration`, set `Weather server base URL`
-to the HTTPS origin of your `mt-server` instance and `Weather device token` to
-the token it issued, without the `Bearer ` prefix. Rebuild and flash the board.
-If either field is empty, the weather page shows “服务未配置” (service not configured).
-The token is stored in plaintext in `sdkconfig` and compiled into the firmware.
+## First boot
 
-## Explore the Code
+Connect the board that matches the build. Run the following command from the
+repository root to flash the firmware and resources, then open the serial
+monitor. Press `Ctrl+]` to exit the monitor.
 
-- [Firmware entry point](main/) and [product manifests](products/README.md): service startup and app selection.
-- [Built-in apps](https://github.com/MingYuan0415/apps/blob/main/README.md) and [App Manager](https://github.com/MingYuan0415/app_manager/blob/main/README.md): pages, navigation, task switching and Control Center.
-- [Middleware](https://github.com/MingYuan0415/middleware/blob/main/README.md) and [board support](https://github.com/MingYuan0415/bsp/blob/main/README.md): networking, audio, storage and power management.
-- [Device Link protocol](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README.md): Wi-Fi provisioning and location sharing over BLE.
-- [Development guide](AGENTS.md) and [build and test guide](doc/verification.md): project conventions and checks for each type of change.
+```sh
+idf.py flash monitor
+```
 
-## Disclaimer and License
+On the “欢迎使用 MicroTech” screen, choose “在设备上配网” to enter Wi-Fi
+credentials on the board or “手机配网” to use a
+[Device Link](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README.md)
+client over BLE. Once connected, tap “进入主页”. To start offline, choose
+“稍后设置”. You can reopen the wizard from “系统设置” → “连接向导”.
 
-MicroTech is a personal hobby project with no warranty, maintenance commitment
-or technical support. It is licensed under the [MIT License](LICENSE).
+### Optional online services
+
+- **Live weather.** Run `idf.py menuconfig` and open `MicroTech product integration`.
+  Set `Weather server base URL` to the HTTPS origin of your `mt-server`
+  instance, without a path, query or fragment. Set `Weather device token`
+  to the token it issued, without the `Bearer` prefix. Rebuild and flash.
+  If either field is empty, Weather shows “服务未配置” (service not configured).
+  The token is stored in plaintext in `sdkconfig` and compiled into the firmware.
+- **QQ Music.** Connect to Wi-Fi, open “音乐”, choose a sign-in method and scan
+  the QR code. You can browse playlists, edit the queue and follow synced lyrics.
+
+## Source map
+
+The [architecture diagram](assets/readme/architecture.svg) shows how apps
+and services connect to the board or simulator. App Manager handles
+navigation and page lifecycles. The watch face and Weather share a forecast
+from `weather_service`. A separate `recorder_service` keeps writing audio
+to the SD card when you switch apps.
+
+Each build packages the selected fonts and images in `res`. Notes use the
+separate `data` partition in the [16 MB partition table](partitions_16m_single_app_res_data.csv).
+For a compact example, see [`minimal`](products/minimal/product.cmake).
+This S3 test product includes only Home, Menu and Settings, with the radio
+disabled.
+
+| Task | Start here |
+| --- | --- |
+| Follow startup and service initialization | [Firmware entry](main/app_main.c) and [runtime](main/app_runtime.c) |
+| Choose apps and resources | [Products](products/README.md) and [built-in apps](https://github.com/MingYuan0415/apps/blob/main/README.md) |
+| Trace navigation, screen wake and Control Center | [App Manager](https://github.com/MingYuan0415/app_manager/blob/main/README.md) and [service bridge](main/app_runtime_control.c) |
+| Follow audio, networking, storage and sensors | [Middleware](https://github.com/MingYuan0415/middleware/blob/main/README.md) and [board support](https://github.com/MingYuan0415/bsp/blob/main/README.md) |
+| Reproduce a page or interaction | [Simulator guide](sim/README.md), [page states](sim/ci/review/spec.json) and [scenarios](sim/ci/scenarios/) |
+
+See the [development guide](AGENTS.md) and [verification guide](doc/verification.md)
+for build and test workflows. The simulator exercises layout and interaction.
+Radio behavior, audio quality, display timing and power consumption need
+hardware checks.
+
+## License
+
+MicroTech is a personal project under the [MIT License](LICENSE), with no
+warranty or commitment to maintenance or support.

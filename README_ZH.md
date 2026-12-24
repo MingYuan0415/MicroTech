@@ -2,110 +2,128 @@
 
 # MicroTech
 
-MicroTech 是一套基于 ESP-IDF 和 LVGL 的 ESP32 触屏固件。你可以从表盘打开逐小时预报，录音时切到日历查看日期，再从控制中心暂停录音。同一套应用代码运行在两款 Waveshare 开发板和桌面模拟器上。
+MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）的 ESP32-S3 和 ESP32-P4 开发板。从表盘可以查看天气预报、设置倒计时或打开常用应用。开发板和[桌面模拟器](sim/README_ZH.md)运行同一套 LVGL 页面，[产品清单](products/README_ZH.md)决定每个版本使用的板卡、屏幕布局和应用。
 
-[架构](#设计与实现) · [硬件](#硬件支持) · [快速开始](#快速开始) · [源码](#源码导览)
+[支持的开发板](#支持的开发板) · [构建固件](#构建固件) · [桌面模拟器](#桌面模拟器) · [首次启动](#首次启动) · [源码导览](#源码导览)
 
-## 运行体验
+## 界面与操作
 
-*以下截图来自桌面模拟器，使用示例数据。点击图片可查看原图。*
+界面使用简体中文。以下截图由模拟器载入示例数据后生成，点击可查看原图。
 
-| 表盘 · S3 | 逐小时预报 · S3 |
-| :---: | :---: |
-| [![表盘显示时间、当前气温和逐小时预报入口](assets/readme/s3-home.png)](assets/readme/s3-home.png) | [![逐小时气温曲线和各时段的降水概率](assets/readme/s3-hourly.png)](assets/readme/s3-hourly.png) |
+**S3** · 表盘、天气与音乐
 
-**从表盘看天气。** 秒环每分钟走完一圈。点日期打开日历，点时间进入时钟，点「逐小时」直接查看气温曲线和降水概率。向左滑动表盘，可以打开自己选的常用应用。
+<p align="center">
+  <a href="assets/readme/s3-home.png"><img src="assets/readme/s3-home.png" width="32%" alt="表盘显示秒环、电量和多云天气"></a>
+  <a href="assets/readme/s3-weather.png"><img src="assets/readme/s3-weather.png" width="32%" alt="多云天空下显示当前气温、逐小时预报和七天预报"></a>
+  <a href="assets/readme/s3-music.png"><img src="assets/readme/s3-music.png" width="32%" alt="播放器显示同步歌词，暂停键两侧是上一首和下一首"></a>
+</p>
 
-| 开始录音 · P4 | 控制中心 · P4 |
-| :---: | :---: |
-| [![录音页显示开始按钮、可用空间与播放库](assets/readme/p4-recorder.png)](assets/readme/p4-recorder.png) | [![控制中心的录音卡片显示已录制四秒，可暂停或停止](assets/readme/p4-recorder-card.png)](assets/readme/p4-recorder-card.png) |
+**表盘快捷操作。** 点时间打开时钟，点日期打开日历，左滑查看最多四个常用应用。点天气摘要查看实况，点「逐小时」查看[气温曲线和每小时降水概率](assets/readme/s3-hourly.png)。天气页的天空背景随当地天气和昼夜变化，使用缓存或数据过期时会显示提示。
 
-**离开录音页，录音继续。** 点「开始」后回到表盘，从屏幕顶部下拉打开控制中心，滑到录音卡片就能暂停、继续或停止。录音以 WAV 文件保存在 SD 卡上，可在播放库回听。
+**返回与切换应用。** 从屏幕左侧或右侧边缘向内滑动即可返回。默认情况下，单击 HOME 键可从表盘打开应用列表，或从应用回到表盘。双击 HOME 键可查看最近任务。在「系统设置」→「按键设置」中，可以分别设置主页键和电源键的单击、双击和长按动作。
 
-| 音乐播放 · S3 | 气泡水平仪 · S3 |
-| :---: | :---: |
-| [![播放器显示当前曲目、同步歌词、播放进度和队列位置](assets/readme/s3-music.png)](assets/readme/s3-music.png) | [![水平仪用气泡和两个方向的角度显示倾斜程度](assets/readme/s3-level.png)](assets/readme/s3-level.png) |
+**P4** · 录音、控制中心与音量调节
 
-**音乐播放。** 联网并扫码登录 QQ 音乐后，可以浏览歌单、编辑播放队列、查看同步歌词。
+<p align="center">
+  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="录音进行到第 4 秒，中央是停止并保存按钮"></a>
+  <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="控制中心显示录音已进行 7 秒，下方是亮度和音量"></a>
+  <a href="assets/readme/p4-volume.png"><img src="assets/readme/p4-volume.png" width="32%" alt="音量为 60%，读数下方是大面积左右滑动区"></a>
+</p>
 
-**气泡水平仪。** 水平仪读取 S3 板载惯性传感器（IMU），用气泡和角度显示倾斜方向与幅度，也可以把当前位置校准为水平。
+**后台录音。** 挂载 SD 卡并开始录音后，可以切到其他应用。从屏幕顶部中央下拉打开控制中心，「语音备忘录」卡片会显示已录时长。点卡片回到录音页，从右上角的省略号菜单中选择暂停或继续。点中央的方形按钮可停止录音并保存为 WAV 文件。
 
-两款开发板的默认固件还提供倒计时、秒表、专注计时、备忘录与待办清单、计算器、SD 卡文件浏览器和「飞鸟」小游戏。
+**调节亮度或音量。** 在控制中心点对应的读数，进入独立调节页。左右短拖可以微调，拖得更远可以快速调节。在滑动区内松手保留改动，移出后松手取消。静音时调节音量不会解除静音。
 
-## 设计与实现
+两款默认固件还提供秒表、倒计时、专注计时、支持九键拼音的备忘录与待办清单、计算器、SD 卡文件浏览器和「飞鸟」小游戏。设置倒计时或输入算式时遇到熄屏，唤醒后可以接着操作。
 
-构建时，[产品清单](products/README_ZH.md)决定采用哪块开发板、哪种屏幕设计目标，以及编入哪些应用。例如，水平仪需要 IMU，只有 S3 板卡具备这项能力，因此 P4 固件不包含水平仪的代码和资源。
+## 支持的开发板
 
-[![产品清单选择 LVGL 应用与资源。应用管理器和后台服务通过统一的硬件接口对接板级驱动或桌面模拟器。](assets/readme/architecture-zh.svg)](assets/readme/architecture-zh.svg)
+- [`s3_reference`](products/s3_reference/product.cmake) · Waveshare ESP32-S3-Touch-AMOLED-1.8
+- [`p4_reference`](products/p4_reference/product.cmake) · Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5
 
-**应用切换与页面生命周期。** 每个应用声明入口、页面路由和可选的控制中心卡片。应用目录从注册表生成，应用管理器负责导航。双击 HOME 键可以查看最近任务；切回应用时，应用管理器通过生命周期回调让页面恢复界面和订阅。
-
-**表盘和天气页共享一份数据。** `weather_service` 在后台定位、请求预报并管理缓存。两个页面读取服务发布的只读快照，绘制界面时无需等待网络或解析 JSON。数据过期时，界面会标出状态和已知的更新时间。
-
-**录音任务独立于页面。** 录音页和控制中心卡片向同一个 `recorder_service` 发送命令，读取同一份录音状态。服务在独立任务中持有音频会话并写入 SD 卡，因此回到表盘后录音仍在继续。
-
-## 硬件支持
-
-两款默认产品分别对应以下 Waveshare 开发板：
-
-- `s3_reference` — ESP32-S3-Touch-AMOLED-1.8
-- `p4_reference` — ESP32-P4-WIFI6-Touch-LCD-3.5
-
-| 能力 | ESP32-S3 | ESP32-P4 |
+| 项目 | ESP32-S3 | ESP32-P4 |
 | --- | --- | --- |
-| 屏幕 | 368 × 448 AMOLED 触摸屏 | 320 × 480 LCD 触摸屏 |
-| 无线 | 原生 Wi-Fi 与 BLE | 通过 SDIO 使用板载 ESP32-C6 的 Wi-Fi 与 BLE |
-| 电源 | 熄屏、CPU 待机与唤醒、RTC | 仅熄屏，CPU 保持运行 |
+| 屏幕 | 368×448 AMOLED | 320×480 IPS LCD |
+| Wi-Fi / BLE | 原生支持 | 通过 SDIO 连接 ESP32-C6 |
 | 音频 | ES8311 | ES8311 |
 | SD 卡 | SPI | SDMMC |
-| 姿态 | 板载 IMU，支持水平仪 | 无 IMU |
+| 电源 | 熄屏、CPU 待机 | 仅熄屏 |
+| IMU / RTC | 均支持 | 均不支持 |
 
-P4 的无线功能需要单独烧录 [ESP32-C6 协处理器固件](firmware/c6-cp/README_ZH.md)。如果启动时无法建立 ESP-Hosted 链路，显示和本地服务仍可离线运行。
+S3 的[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。P4 固件不包含该应用及其资源。
 
-## 桌面模拟器
+**为 P4 构建前请核对芯片版本。** 使用 ESP-IDF 6.1 时，[P4 默认配置](sdkconfig.defaults.esp32p4)生成的固件适用于 **ESP32-P4 1.x**。Wi-Fi 和 BLE 依赖板载 ESP32-C6，其[配套固件](firmware/c6-cp/README_ZH.md)需要单独构建和烧录。若启动时无法建立 ESP-Hosted 链路，P4 仍能离线运行本地应用。
 
-模拟器按产品清单编译同一套应用、主题和应用管理器，按所选屏幕尺寸显示。它可以注入天气、音乐和姿态数据，还能通过 JSON-RPC 模拟触摸、读取控件树和截图。这样就能在桌面上复现从表盘打开预报的过程，或检查离线时的提示。
+## 构建固件
 
-无线连接、真实音频输入输出、屏幕传输时序和待机功耗需要在硬件上验证。详见[模拟器指南](sim/README_ZH.md)。
-
-## 快速开始
-
-先进入已激活 **ESP-IDF 6.1.x** 的终端，准备 CMake 3.22+ 和 Ninja。以下以 S3 为例，P4 请将目标改为 `esp32p4`。
+在已激活 ESP-IDF 6.1 的终端中操作，并准备好 CMake 3.22 或更高版本和 Ninja。[S3](dependencies.lock.esp32s3) 和 [P4](dependencies.lock.esp32p4) 的依赖锁文件都指定了 LVGL 9.6.1。
 
 ```sh
 git clone --recurse-submodules https://github.com/MingYuan0415/MicroTech.git
 cd MicroTech
 python -m pip install -r requirements-asset-pipeline.txt
+```
+
+如果已有本地仓库，先在根目录执行 `git submodule update --init --recursive`，再执行上面的 Python 依赖安装命令。
+
+下面以 S3 默认产品为例，使用 P4 时将第一行换成 `idf.py set-target esp32p4`。切换目标会替换本地 `sdkconfig`，请先备份需要保留的配置。
+
+```sh
 idf.py set-target esp32s3
 idf.py build
 ```
 
-已有检出目录时，在仓库根目录执行 `git submodule update --init --recursive` 代替克隆。首次构建也会准备模拟器需要的托管组件和配置文件。
+首次构建会准备模拟器所需的托管组件并生成 `build/config/sdkconfig.h`。这一步无需连接开发板。
 
-**复现表盘截图**：首次构建后，按[模拟器指南](sim/README_ZH.md)安装宿主依赖。以下命令为所选产品载入示例天气，并输出截图目录，无需开发板、图形桌面或天气服务账号。
+## 桌面模拟器
+
+完成首次构建后，按[模拟器指南](sim/README_ZH.md#前置条件wsl2--debian--ubuntu)安装宿主机依赖。模拟器使用所选产品的屏幕尺寸。
+
+**生成表盘示例图。** 下面的命令载入 [`current_weather` 示例数据](sim/ci/review/spec.json)，并在终端输出截图目录。无需图形桌面或天气服务账号。
 
 ```sh
 python3 tools/agent/mt.py ui --pages home/root --state current_weather
 ```
 
-**体验交互**：在图形桌面运行以下命令，使用模拟音乐服务。选择 `1` 启动窗口，选择 `home` 页面，再选 `2` 离线运行。交互模式不会自动载入上面的示例天气。
+**操作模拟器。** 在图形桌面的终端中运行以下命令，使用模拟音乐服务。
 
 ```sh
 SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 ```
 
-**在开发板上运行**：连接目标板，在仓库根目录执行 `idf.py flash monitor`。首次启动可在连接向导中选择手机配网或在设备上输入 Wi-Fi 信息。
+依次输入 `1` 启动、`1` 选择 `home`、`2` 离线运行。用鼠标点击和拖动模拟触摸，**F1** 对应主页键，**F2** 对应电源键。交互窗口不会自动载入上面的示例天气。在终端选择 `0` 退出并停止模拟器。
 
-**启用实时天气（可选）**：选定目标后执行 `idf.py menuconfig`，在 `MicroTech product integration` 中配置 `Weather server base URL`（`mt-server` 的 HTTPS 地址，不含接口路径）和 `Weather device token`（该服务签发的设备令牌，不含 `Bearer ` 前缀），然后重新构建并烧录。缺少任一项时，天气页显示「服务未配置」。令牌以明文保存在 `sdkconfig` 中，也会编入固件。
+## 首次启动
+
+连接与构建目标匹配的开发板，在仓库根目录运行以下命令，烧录固件和资源并打开串口监视器。按 `Ctrl+]` 退出监视器。
+
+```sh
+idf.py flash monitor
+```
+
+在「欢迎使用 MicroTech」页面，选择「在设备上配网」直接输入 Wi-Fi 信息，或选择「手机配网」，用支持 [Device Link](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README_ZH.md) 的手机客户端通过 BLE 配网。连接成功后点「进入主页」。也可以选择「稍后设置」先离线使用，之后从「系统设置」→「连接向导」重新配网。
+
+### 可选的在线服务
+
+- **实时天气。** 运行 `idf.py menuconfig`，进入 `MicroTech product integration`。将 `Weather server base URL` 设为 `mt-server` 实例的 HTTPS 地址，不含路径、查询参数或片段。将 `Weather device token` 设为该服务签发的设备令牌，不含 `Bearer` 前缀。重新构建并烧录后生效。缺少任一项时，天气页显示「服务未配置」。令牌以明文保存在 `sdkconfig` 中，也会编入固件。
+- **QQ 音乐。** 连接 Wi-Fi 后打开「音乐」，选择登录方式并扫码，即可浏览歌单、编辑播放队列和查看同步歌词。
 
 ## 源码导览
 
-- [固件入口](main/)与[产品清单](products/README_ZH.md)：查看启动时如何装配服务，以及构建时如何选择应用。
-- [内置应用](https://github.com/MingYuan0415/apps/blob/main/README_ZH.md)与[应用管理器](https://github.com/MingYuan0415/app_manager/blob/main/README_ZH.md)：从页面实现追踪到导航、任务切换和控制中心。
-- [中间件](https://github.com/MingYuan0415/middleware/blob/main/README_ZH.md)与[板级支持](https://github.com/MingYuan0415/bsp/blob/main/README_ZH.md)：查看网络、音频、存储和电源服务如何使用硬件。
-- [Device Link 协议](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README_ZH.md)：了解 BLE 配网与位置共享。
-- [开发指南](AGENTS.md)与[构建及测试](doc/verification.md)：查阅工程约定，按改动范围选择验证命令。
+[架构图](assets/readme/architecture-zh.svg)展示了应用和服务如何连接开发板或模拟器。应用管理器负责导航和页面生命周期。表盘和天气应用从 `weather_service` 读取同一份天气数据。录音由 `recorder_service` 负责，切换应用后仍会继续写入 SD 卡。
 
-## 声明与许可
+构建时，所选字体和图片会打包进 `res` 分区。备忘录保存在独立的 `data` 分区，详见 [16 MB 分区表](partitions_16m_single_app_res_data.csv)。想了解如何裁剪应用，可以参考 S3 的测试产品 [`minimal`](products/minimal/product.cmake)。它只包含表盘、应用列表和设置，关闭了无线功能。
 
-MicroTech 是个人兴趣项目，不提供任何形式的保证、维护承诺或技术支持。项目采用 [MIT 许可证](LICENSE)。
+| 想了解的内容 | 阅读入口 |
+| --- | --- |
+| 启动流程与服务初始化 | [固件入口](main/app_main.c)和[运行时](main/app_runtime.c) |
+| 应用选择与资源打包 | [产品清单](products/README_ZH.md)和[内置应用](https://github.com/MingYuan0415/apps/blob/main/README_ZH.md) |
+| 页面导航、亮屏恢复和控制中心 | [应用管理器](https://github.com/MingYuan0415/app_manager/blob/main/README_ZH.md)和[服务适配](main/app_runtime_control.c) |
+| 音频、网络、存储和传感器 | [中间件](https://github.com/MingYuan0415/middleware/blob/main/README_ZH.md)和[板级支持](https://github.com/MingYuan0415/bsp/blob/main/README_ZH.md) |
+| 复现页面与交互 | [模拟器指南](sim/README_ZH.md)、[页面状态](sim/ci/review/spec.json)和[场景用例](sim/ci/scenarios/) |
+
+开发和验证流程见[开发指南](AGENTS.md)与[构建及测试指南](doc/verification.md)。模拟器可以验证页面布局和交互，实际无线连接、音频质量、屏幕传输时序和功耗仍需真机验证。
+
+## 许可
+
+MicroTech 是个人兴趣项目，采用 [MIT 许可证](LICENSE)，不提供任何形式的保证、维护承诺或技术支持。
