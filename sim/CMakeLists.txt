@@ -365,12 +365,21 @@ set(SIM_PORT_SOURCES
 
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     list(APPEND SIM_APP_SOURCES "ports/fakes/sim_fakes_camera.c")
+    list(APPEND SIM_LAYER_SOURCES
+        "${MIDDLEWARE}/camera_service/src/camera_photo.c"
+        "${MIDDLEWARE}/camera_service/src/photo_store.c"
+        "${MIDDLEWARE}/camera_service/src/photo_codec.c")
+endif()
+
+if(SIM_MUSIC_BACKEND STREQUAL "real" OR "camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    list(APPEND SIM_PORT_SOURCES "ports/sim_jpeg_dec.c")
+    set_source_files_properties("ports/sim_jpeg_dec.c"
+        PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
 endif()
 
 if(SIM_MUSIC_BACKEND STREQUAL "real")
     list(APPEND SIM_PORT_SOURCES
         "ports/sim_music_stream.c"
-        "ports/sim_jpeg_dec.c"
         "ports/sim_base64.c")
 else()
     list(APPEND SIM_PORT_SOURCES
@@ -381,11 +390,6 @@ add_executable(microtech_sim
     ${SIM_PORT_SOURCES}
     ${SIM_LAYER_SOURCES}
     ${SIM_APP_SOURCES})
-
-if(SIM_MUSIC_BACKEND STREQUAL "real")
-    set_source_files_properties("ports/sim_jpeg_dec.c"
-        PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
-endif()
 
 target_include_directories(microtech_sim PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/gen_inc"

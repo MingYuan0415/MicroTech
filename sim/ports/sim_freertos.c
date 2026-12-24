@@ -744,11 +744,14 @@ static BaseType_t _task_create_dynamic(
     bool with_caps, UBaseType_t memory_caps, BaseType_t core_id)
 {
     (void)stack_depth;
-    if ((entry == NULL) || (out_task == NULL))
+    if (entry == NULL)
     {
         return pdFAIL;
     }
-    *out_task = NULL;
+    if (out_task != NULL)
+    {
+        *out_task = NULL;
+    }
     TaskHandle_t task = calloc(1, sizeof(*task));
     if (task == NULL)
     {
@@ -762,7 +765,10 @@ static BaseType_t _task_create_dynamic(
         free(task);
         return pdFAIL;
     }
-    *out_task = task;
+    if (out_task != NULL)
+    {
+        *out_task = task;
+    }
     return pdPASS;
 }
 

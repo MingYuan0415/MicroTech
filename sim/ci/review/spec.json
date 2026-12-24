@@ -7531,6 +7531,71 @@
           ],
           "expect_absent": ["预览中断", "重试"],
           "expect_image": ["0x5792"]
+        },
+        {
+          "name": "no_card",
+          "fresh": true,
+          "animated": true,
+          "pre_seed": [
+            {"cmd": "sd", "action": "umount"}
+          ],
+          "seed": [
+            {"cmd": "wait_text", "text": "请先挂载 SD 卡"},
+            {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 1},
+            {"cmd": "tree_assert", "contains": {"type": "lv_button", "coords.w": 72, "state.disabled": true}}
+          ],
+          "allow_disabled_types": ["lv_button"],
+          "expect_visible": ["相册", "请先挂载 SD 卡"]
+        }
+      ]
+    },
+    {
+      "app": "camera",
+      "page": "album",
+      "root_page": "preview",
+      "states": [
+        {
+          "name": "empty",
+          "settle_navigation": true,
+          "seed": [
+            {"cmd": "wait_text", "text": "暂无照片"},
+            {"cmd": "camera", "active": false, "borrowed": false}
+          ],
+          "expect_visible": ["相册", "暂无照片", "SD / DCIM"],
+          "expect_image": ["0x5792"]
+        },
+        {
+          "name": "no_card",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {"cmd": "sd", "action": "umount"}
+          ],
+          "seed": [
+            {"cmd": "wait_text", "text": "请先挂载 SD 卡"}
+          ],
+          "expect_visible": ["相册", "请先挂载 SD 卡"],
+          "expect_absent": ["暂无照片"]
+        },
+        {
+          "name": "photos",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [
+            {"cmd": "navigate", "app": "camera", "page": "preview"},
+            {"cmd": "step", "times": 40},
+            {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
+            {"cmd": "drag", "x0": 160, "y0": 422, "x1": 160, "y1": 422, "steps": 1, "hold_steps": 2},
+            {"cmd": "wait_text", "text": "已保存"},
+            {"cmd": "drag", "x0": 160, "y0": 422, "x1": 160, "y1": 422, "steps": 1, "hold_steps": 2}
+          ],
+          "seed": [
+            {"cmd": "wait_text", "text": "IMG00002.PNG"},
+            {"cmd": "camera", "active": false, "borrowed": false},
+            {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true, "coords.w": 320, "coords.h": 480}}
+          ],
+          "expect_visible": ["相册", "IMG00002.PNG"],
+          "expect_image": ["0x5792"]
         }
       ]
     }
@@ -7553,12 +7618,14 @@
     },
     "s3_reference": {
       "skip_pages": [
-        "camera/preview"
+        "camera/preview",
+        "camera/album"
       ]
     },
     "minimal": {
       "skip_pages": [
-        "camera/preview"
+        "camera/preview",
+        "camera/album"
       ]
     }
   }

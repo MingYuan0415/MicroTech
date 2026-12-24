@@ -16,6 +16,9 @@
 #include "nvs.h"
 #include "power_service.h"
 #include "sd_storage_service.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "camera_photo.h"
+#endif
 #include "time_service.h"
 #include "weather_service.h"
 
@@ -1422,6 +1425,40 @@ const char *sd_storage_service_get_mount_path(void)
 {
     return "/sdcard";
 }
+
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+/* Real file I/O and image decoding are exercised by camera-service and the simulator. */
+uint32_t camera_photo_generation(void)
+{
+    return sd_storage_service_is_mounted() ? 1U : 0U;
+}
+
+esp_err_t camera_photo_save(camera_photo_t **job, const uint16_t *pixels)
+{
+    (void)job;
+    (void)pixels;
+    return ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t camera_photo_load(camera_photo_t **job, const char *cursor, int direction)
+{
+    (void)job;
+    (void)cursor;
+    (void)direction;
+    return ESP_ERR_INVALID_STATE;
+}
+
+const camera_photo_result_t *camera_photo_poll(const camera_photo_t *job)
+{
+    (void)job;
+    return NULL;
+}
+
+void camera_photo_release(camera_photo_t **job)
+{
+    assert(*job == NULL);
+}
+#endif
 
 esp_err_t esp_vfs_fat_info(const char *base_path, uint64_t *total_bytes,
                            uint64_t *free_bytes)

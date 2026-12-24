@@ -7511,6 +7511,16 @@ static void _test_camera_display_hold(void)
     assert(_wait_for_active(APP_MANAGER_ID_CAMERA));
     assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
 
+    assert(_navigate(APP_MANAGER_NAV_OP_OPEN_PAGE, APP_MANAGER_ID_CAMERA, "album") == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_CAMERA, "album"));
+    assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_CAMERA, "preview"));
+
     assert(app_manager_ui_call(_screen_pause_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(host_pm_display_hold_ms() == 0U);
