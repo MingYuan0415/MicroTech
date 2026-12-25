@@ -19,10 +19,9 @@ for sessions, seeds, tree fields and capture commands, and
 | New page or restyle | Full affected-page protocol and relevant entry, return and gesture paths |
 | Shared widget, font, viewport or navigation | Actual consumers and distinct target constraints. Use full coverage where impact cannot be bounded. |
 
-Choose states that could reveal a wrong outcome. For shared state, compare
-a case run alone and after a conflicting case. Seed the values that should
-be independent. Keep an intended transition and its assertions in one flow.
-Keep analysis-only reviews read-only.
+For shared state, compare a case run alone and after a conflicting case.
+Seed independent values. Use `fresh` when a state needs a clean simulator
+within a page. Keep an intended transition and its assertions in one flow.
 
 ## Compare matched evidence
 
@@ -33,7 +32,9 @@ Keep analysis-only reviews read-only.
 - Use `python3 tools/agent/mt.py ui --pages "$PAGES"` with a comma-separated
   selection. Use `--state` for focused debugging and the full selected pages
   for acceptance. Use `python3 tools/agent/mt.py sim --scenario "$SCENARIO"`
-  for relevant flows. Check the compiled product and actual state counts.
+  for relevant flows. Check state counts and both `target` and `config_target`.
+  A product's board and the SDK configuration mirrored by the simulator can
+  differ. Match both when evaluating a target-specific setting.
 - Inspect the native first frame as well as any stitched full-page view.
   Judge imagery, visual order and state recognition from pixels. Use
   `sim.tree` coordinates and rendered lines for geometry. Check long external
@@ -42,6 +43,9 @@ Keep analysis-only reviews read-only.
   row, below the fold or behind a sheet? Scope the check to the decision
   surface, using `expect_rows` or `expect_modal` where suitable. Put
   intermediate checks in the executed steps and confirm they see the change.
+- For an unexpected disabled row, inspect its label, selection state and the
+  active product's catalog. Scope `allow_disabled` to the expected controls in
+  that state and check the same input on the baseline.
 - For overlays, request `include_layers: true`. Locate icons by semantic ID.
   Check the topmost recipient with `sim.hit_test` and the click area with
   `sim.query_geometry`. Probe both sides of a shared edge and check the

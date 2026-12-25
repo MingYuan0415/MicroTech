@@ -131,6 +131,24 @@ class ReviewPagesTest(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', port))
 
+    def test_launch_sim_derives_nvs_from_shots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / 'build'
+            shots = Path(tmp) / 'shots'
+            stale = shots / 'review_nvs' / 'value'
+            sentinel = build / 'review_nvs' / 'keep'
+            for path in (stale, sentinel):
+                path.parent.mkdir(parents=True)
+                path.touch()
+            with patch.object(review.subprocess, 'Popen') as popen, \
+                    patch.object(review, '_port_open', return_value=True):
+                popen.return_value.poll.return_value = None
+                review._launch_sim(str(build), 5002, str(shots), str(Path(tmp) / 'sd'))
+            argv = popen.call_args[0][0]
+            self.assertEqual(argv[argv.index('--nvs-dir') + 1], str(stale.parent))
+            self.assertFalse(stale.exists())
+            self.assertTrue(sentinel.exists())
+
     def _fake_page(self, travel, **kwargs):
         runner = FakePageRunner(travel, **kwargs)
         self.addCleanup(runner.dir.cleanup)

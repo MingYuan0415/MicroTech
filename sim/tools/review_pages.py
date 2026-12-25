@@ -74,9 +74,6 @@ def _port_open(host, port):
         return False
 
 
-_launched = []
-
-
 def _stop_sim(proc, runner):
     """Retire one headless session so the next page starts from boot."""
     if runner is not None:
@@ -89,8 +86,9 @@ def _stop_sim(proc, runner):
         proc.terminate()
         try:
             proc.wait(timeout=5)
-        except Exception:
+        except subprocess.TimeoutExpired:
             proc.kill()
+            proc.wait()
 
 
 _PORT_ALLOCATOR_LOCK = None
@@ -133,36 +131,36 @@ def _release_port_allocator():
 
 
 
-def _launch_sim(build, port, nvs, shots, sd):
+def _launch_sim(build, port, shots, sd):
+    # Concurrent reviews share the binary. Keep NVS and data private on
+    # every boot, including page and fresh-state restarts.
+    nvs = os.path.join(shots, 'review_nvs')
+    data = os.path.join(shots, 'review_data')
     shutil.rmtree(nvs, ignore_errors=True)
     shutil.rmtree(sd, ignore_errors=True)
-    os.makedirs(shots, exist_ok=True)
-    log = open(os.path.join(shots, 'review_sim.log'), 'wb')
-    # 模拟存储根同样按会话隔离：残留的天气快照会让本次会话一启动就带着
-    # 上一次的实况，空态断言随之失真。
-    data = os.path.join(shots, 'review_data')
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data, exist_ok=True)
     environment = dict(os.environ)
     environment['SIM_DATA_DIR'] = data
-    proc = subprocess.Popen(
-        [os.path.join(build, 'microtech_sim'), '--headless', '--ci', '--setup-complete',
-         '--res-dir', os.path.join(build, 'sim_res_fs'),
-         '--nvs-dir', nvs, '--sd-dir', sd, '--out-dir', shots,
-         '--agent-port', str(port)], stdout=log, stderr=subprocess.STDOUT,
-        env=environment)
-    for _ in range(60):
-        if _port_open('127.0.0.1', port):
-            _release_port_allocator()
-            _launched.append(proc)
-            return proc
-        if proc.poll() is not None:
-            _release_port_allocator()
-            raise RuntimeError('sim exited during launch; see %s' % log.name)
-        time.sleep(1)
-    _release_port_allocator()
-    proc.terminate()
-    raise RuntimeError('sim agent did not come up on port %d' % port)
+    try:
+        with open(os.path.join(shots, 'review_sim.log'), 'wb') as log:
+            proc = subprocess.Popen(
+                [os.path.join(build, 'microtech_sim'), '--headless', '--ci', '--setup-complete',
+                 '--res-dir', os.path.join(build, 'sim_res_fs'),
+                 '--nvs-dir', nvs, '--sd-dir', sd, '--out-dir', shots,
+                 '--agent-port', str(port)], stdout=log, stderr=subprocess.STDOUT,
+                env=environment)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError('sim exited during launch; see %s' % log.name)
+            if _port_open('127.0.0.1', port):
+                return proc
+            time.sleep(0.05)
+        _stop_sim(proc, None)
+        raise RuntimeError('sim agent did not come up on port %d' % port)
+    finally:
+        _release_port_allocator()
 
 
 def _descendant_texts(node):
@@ -863,24 +861,28 @@ def main():
         ap.error(str(error))
     if owns_sim and args.data_dir is not None:
         ap.error('--data-dir is only used with --no-launch')
-    sd_dir = None
-    if owns_sim:
-        # sd_storage_service keeps its mount path in a 64-byte buffer, so the
-        # review's long screenshot/NVS tree cannot be used as the card root.
-        sd_dir = tempfile.mkdtemp(prefix='mt-review-sd-')
-        proc = _launch_sim(args.build, args.port,
-                           os.path.join(args.shots, 'review_nvs'), args.shots,
-                           sd_dir)
     runner = Runner('127.0.0.1', args.port, args.shots)
     runner.data_dir = (os.path.join(args.shots, 'review_data') if owns_sim
                        else (args.data_dir or os.environ.get('SIM_DATA_DIR')))
+    # sd_storage_service keeps its mount path in a 64-byte buffer.
+    sd_dir = tempfile.mkdtemp(prefix='mt-review-sd-') if owns_sim else None
+
+    def boot():
+        nonlocal proc
+        if proc is not None:
+            _stop_sim(proc, runner)
+        proc = _launch_sim(args.build, args.port, args.shots, sd_dir)
+        runner.connect()
+
     try:
-        _run_spec(runner, spec, args, proc, owns_sim, sd_dir)
+        if owns_sim:
+            boot()
+        else:
+            runner.connect()
+        _run_spec(runner, spec, args, boot if owns_sim else None)
     finally:
         if not args.keep_sim:
-            for live in _launched:
-                _stop_sim(live, None)
-            _launched[:] = []
+            _stop_sim(proc, None)
             if sd_dir:
                 shutil.rmtree(sd_dir, ignore_errors=True)
         runner.close()
@@ -1065,8 +1067,7 @@ def _report_review(args, checked, snapshots, hardware_only, failures,
     return 1 if failures or not checked else 0
 
 
-def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
-    runner.connect()
+def _run_spec(runner, spec, args, boot):
     ping = runner.call('sim.ping')
     vw, vh = _viewport_from_ping(ping)
     os.makedirs(args.shots, exist_ok=True)
@@ -1101,49 +1102,20 @@ def _run_spec(runner, spec, args, proc, owns_sim=False, sd_dir=None):
         sys.exit(_report_review(
             args, checked, snapshots, hardware_only, failures,
             vw, vh, build_context, build_context_error))
-    page_index = 0
     for page in spec['pages']:
         key = '%s/%s' % (page['app'], page.get('page', 'root'))
-        # One sim process per page. States seed the medium, run recordings and
-        # leave services in whatever mode they were testing; a state that ends
-        # faulted or unmounted would otherwise be inherited by the next page,
-        # whose capture then carries the previous page's state and no longer
-        # describes its own page. This mirrors the per-scenario process model
-        # in sim/ci/run_ci.sh.
-        #
-        # The external --no-launch path keeps a single session: that mode
-        # exists to drive a sim the operator already controls.
-        if owns_sim and page_index > 0 and proc is not None:
-            _stop_sim(proc, runner)
-            proc = _launch_sim(args.build, args.port,
-                               os.path.join(args.build, 'review_nvs'),
-                               args.shots, sd_dir or '/tmp/mrsd')
-            runner = Runner('127.0.0.1', args.port, args.shots)
-            runner.data_dir = os.path.join(args.shots, 'review_data')
-            runner.connect()
-        if owns_sim:
-            # A fresh process starts with an empty card. States whose seeds
-            # only navigate (files/detail, the settings pages) relied on a
-            # sibling page creating this tree first; recreate it here so a
-            # page never depends on another page having run before it. The
-            # first session needs the same seed as a relaunched one: a subset
-            # run (`--pages`) starts at page_index 0, and its files states
-            # reach for this tree without any sibling page having created it.
-            runner.call('sim.sd', {'action': 'fixture'})
-        page_index += 1
+        first_state = True
         for state in page.get('states', []):
             if state.get('hardware_only'):
                 hardware_only.append(key + '/' + state['name'])
                 continue
-            if state.get('fresh') and owns_sim and proc is not None:
-                _stop_sim(proc, runner)
-                proc = _launch_sim(args.build, args.port,
-                                   os.path.join(args.build, 'review_nvs'),
-                                   args.shots, sd_dir or '/tmp/mrsd')
-                runner = Runner('127.0.0.1', args.port, args.shots)
-                runner.data_dir = os.path.join(args.shots, 'review_data')
-                runner.connect()
+            # One clean boot per page or fresh state. The identity probe
+            # already started the first session. External sessions stay live.
+            if boot and (first_state or state.get('fresh')):
+                if checked:
+                    boot()
                 runner.call('sim.sd', {'action': 'fixture'})
+            first_state = False
             checked += 1
             name = '%s__%s__%s' % (page['app'], page.get('page', 'root'),
                                    state['name'])

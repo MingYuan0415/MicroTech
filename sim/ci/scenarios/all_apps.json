@@ -133,7 +133,14 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "共 11 个"
+    "text": "共 12 个"
+   }
+  },
+  {
+   "cmd": "tree_assert",
+   "contains": {
+    "type": "lv_label",
+    "text": "相册"
    }
   },
   {
