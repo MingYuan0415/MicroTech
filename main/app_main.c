@@ -1,5 +1,8 @@
 #define DBG_TAG "main"
 #include "mt_log.h"
+#ifdef MT_CAMERA_PROBE
+    #include "camera_probe.h"
+#endif
 
 #include "app_runtime.h"
 
@@ -72,6 +75,12 @@ void app_main(void)
 {
     _log_boot_identity();
     const esp_err_t result = app_runtime_start();
+#ifdef MT_CAMERA_PROBE
+    if (result == ESP_OK)
+    {
+        camera_probe_start();
+    }
+#endif
     if (result != ESP_OK)
     {
         LOG_E("runtime startup failed: %s", esp_err_to_name(result));

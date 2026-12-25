@@ -41,4 +41,12 @@ config MAIN_WEATHER_DEVICE_TOKEN
         Device token issued by mt-server, without the Bearer prefix. This
         value is stored as plaintext in sdkconfig and compiled into firmware.
 
+config MAIN_CAMERA_PROBE
+    bool "P4 camera capture console for lab measurements"
+    depends on IDF_TARGET_ESP32P4
+    default n
+    help
+        Enable serial control and one-shot export of ISP, preview, panel and
+        photo samples on the reference product. Use only on a trusted test LAN.
+
 endmenu

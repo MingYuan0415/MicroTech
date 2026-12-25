@@ -51,6 +51,18 @@ idf_component_register(
         ${MT_PRODUCT_FIRMWARE_REQUIRES}
 )
 
+if(CONFIG_MAIN_CAMERA_PROBE AND MT_PRODUCT_ID STREQUAL "p4_reference")
+    set(probe_dir "${PROJECT_DIR}/tools/camera_probe")
+    target_sources(${COMPONENT_LIB} PRIVATE "${probe_dir}/camera_probe.c")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${probe_dir}")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MT_CAMERA_PROBE=1)
+    foreach(owner IN ITEMS apps camera_service photo_service app_core bsp)
+        idf_component_get_property(owner_lib ${owner} COMPONENT_LIB)
+        target_include_directories(${owner_lib} PRIVATE "${probe_dir}")
+        target_compile_definitions(${owner_lib} PRIVATE MT_CAMERA_PROBE=1)
+    endforeach()
+endif()
+
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_BINARY_DIR}")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
     MT_PRODUCT_NAME="${MT_PRODUCT_ID}")
