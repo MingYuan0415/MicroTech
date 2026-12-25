@@ -40,6 +40,7 @@ python3 tools/agent/mt.py doctor --json
 python3 tools/agent/mt.py inspect --last
 python3 tools/agent/mt.py build idf
 python3 tools/agent/mt.py build idf --coredump
+python3 tools/agent/mt.py build idf --display-diagnostics
 python3 tools/agent/mt.py device status
 python3 tools/agent/mt.py device logs --snapshot --seconds 10
 python3 tools/agent/mt.py device monitor --expect 'boot id=' --timeout 20
@@ -51,29 +52,44 @@ python3 tools/agent/mt.py device smoke
 canonical simulator product and derives each configuration's panel geometry
 from its product's board manifest. `build idf` compiles the active ESP-IDF
 target and product into `build/`; [`doc/verification.md`](verification.md)
-defines when the firmware build gate applies. `build idf --coredump` optionally
-applies `sdkconfig.coredump.defaults` for crash capture; it is not part of the
-committed baseline and keeps its
-generated configuration in `build/sdkconfig.coredump` so a later plain build is
-unaffected.
+defines when the firmware build gate applies. A plain build uses the local
+`sdkconfig`. Each combination of debug overlays gets a separate generated
+configuration under `build/`. On each `--display-diagnostics` build, the wrapper
+regenerates that comparison configuration from the defaults and overlays.
+For comparisons on the active target, it loads the local `sdkconfig` when
+available before applying the overlays. An explicit `--idf-target` or a
+coredump-only overlay uses repository defaults.
+
+| Option | Overlay | Purpose |
+| --- | --- | --- |
+| `--coredump` | `sdkconfig.coredump.defaults` | Flash coredump capture |
+| `--display-diagnostics` | `sdkconfig.display-diagnostics.defaults` | Periodic FPS, heap and display benchmark instrumentation |
 
 Use `python3 tools/agent/mt.py build idf --idf-target esp32p4 --clean --size`
 to build the default product from the target defaults and include a size
 summary. The explicit targets `esp32p4` and `esp32s3` use
-`build/sdkconfig.<target>` (with a further `.coredump` suffix for the overlay)
-and preserve the repository-local `sdkconfig`. Use `--clean` when switching
-targets or regenerating defaults. It clears the entire shared `build/`
-directory, including simulator and host builds. The full size report is in
-the build log. For maps containing ESP-Hosted's `eh_host_feat_descs` input
+`build/sdkconfig.<target>`. The wrapper appends `.coredump` and
+`.display-diagnostics` in that order for the selected overlays. For example,
+`build idf --display-diagnostics` uses `build/sdkconfig.display-diagnostics`.
+Use `--clean` when switching targets or regenerating defaults. It clears the
+shared `build/` directory, including simulator and host builds. The full size
+report is in the build log. For maps containing ESP-Hosted's `eh_host_feat_descs` input
 section, `--size` prefixes its name with a dot in a temporary copy so
 `esp-idf-size` accounts for the descriptors. The report uses the original
 ELF and configuration. Direct `idf.py size` reads the original map and can
 still warn about the address of the next input section.
 
-`test` builds
-first, then runs CTest. `test --no-build` reuses the existing suite build and
-runs CTest only; it requires a prior `build` or `test` for the same suite and
-profile. The suite lock covers cleanup, configure, build, reuse checks, and CTest
+ESP-IDF 6.1 can retain an earlier Kconfig default in the local `sdkconfig`
+even after a clean build. Check the relevant symbol in
+`build/config/sdkconfig.h`. To adopt changed Kconfig defaults for the
+currently configured build, back up its configuration and run
+`KCONFIG_DEFAULTS_POLICY=kconfig idf.py -B build reconfigure` before rebuilding.
+Review the affected symbols locally because the policy covers all changed
+defaults in that configuration.
+
+`test` builds first, then runs CTest. `test --no-build` runs CTest against a
+prior `build` or `test` for the same suite and profile.
+The suite lock covers cleanup, configure, build, reuse checks, and CTest
 result collection, so a concurrent `--clean` cannot replace an artifact under test.
 `--profile none|address|thread` selects the sanitizer profile supported by that
 suite; each profile uses a separate build directory.
@@ -93,12 +109,15 @@ simulator manifest. For an older build, run the same command once without
 Simulator summaries distinguish the product board (`target`) from the compiled
 configuration mirror (`config_target`). Older schema-2 manifests without
 `config_target` display `unknown` and are not restamped.
-Set `SIM_PRODUCT` when reusing a non-default product build. `sim --jobs N`
-runs up to eight scenarios concurrently and `sim --keep-going` continues after
-read-only assertion failures for diagnosis, stopping before the next
-side-effect step; with `--jobs`, a hard failure prevents queued
-scenarios from starting while already-running scenarios finish. These are
-development-loop options: `sim` and `ui` each build only their selected product.
+Set `SIM_PRODUCT` when reusing a non-default product build. To run scenarios
+and page reviews concurrently, prepare the selected product once and pass
+`--no-build` to both commands. A rebuilding `sim` holds the exclusive lock
+through its last scenario.
+
+`sim --jobs N` runs up to eight scenarios concurrently. A hard failure stops
+queued scenarios while running scenarios finish. `sim --keep-going` continues
+after read-only assertion failures for diagnosis and stops before the next
+step with side effects. Both `sim` and `ui` build only their selected product.
 `ui --state` restricts a page review to named states for targeted debugging.
 `ui --save-trees` writes a `*.tree.json` file for each reviewed state in the
 shots directory. It records the composed first viewport before any stitching.
@@ -130,10 +149,11 @@ across agent turns. `MT_BUILD_ROOT` overrides the host build root.
 
 ## Output Contract
 
-Successful commands print one `[PASS]` line, optional warning counts, and the
-log path. Failures print `[FAIL]` or `[TIMEOUT]`, the extracted diagnostics, and
-the log path. Summaries are capped at 40 lines / 4 KiB. A compiler line is
-capped at 2 KiB; the complete line stays in the log.
+Successful commands print a `[PASS]` summary and the log path. Build summaries
+count distinct compiler warning lines and CMake warning headers. The log
+retains each occurrence and its details. Failures print `[FAIL]` or `[TIMEOUT]`,
+the extracted diagnostics and the log path. Summaries are capped at 40 lines
+or 4 KiB. Compiler lines are capped at 2 KiB. The full text stays in the log.
 
 When a failing command repeats the same normalized failure for the same command
 and suite, the summary also prints `[LOOP] same failure xN for <command>
@@ -155,8 +175,12 @@ Exit codes:
 
 ## Logs and Statistics
 
-Complete output is written to `.cache/agent/logs/` (ignored by Git). Logs are
-created with mode `0600`; do not commit or paste them. `stats.jsonl` records
+Complete output is written to `.cache/agent/logs/` (ignored by Git). Logs use
+mode `0600`. Rotation keeps the latest 40 serial captures (logs, monitor,
+crash, smoke and flash monitor) and 40 other logs independently. Active
+writers and files modified within the last minute are protected. Copy logs
+needed for longer comparisons to a private directory outside the rotation.
+`stats.jsonl` records
 output byte counts, duration, the exit code, and on failure `failure_signature`,
 `failure_label`, and `repeat_count`;
 passing entries store `null` signature/label and `0` repeats.
@@ -234,18 +258,24 @@ match count. Text and `--json` (`category`, `first_error`, `diagnostics`,
 ## Device Commands
 
 `device status` reads the local build identity and coredump partition without
-touching the board. `device logs --snapshot` captures a bounded monitor session
-and fails when no serial output was captured; `--follow` streams until
-interrupted. `device monitor --expect REGEX` uses the monitor's non-interactive
-stdin command stream and returns `124` on timeout. `device crash` decodes the
-flash coredump; build the firmware with `build idf --coredump` first so
-`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` is enabled. `device flash` requires
-`--yes` and is never run automatically; `--monitor` verifies the boot identity
-after writing and reports a verification failure as `verify (image written)`.
-`device smoke` resets the board and waits for the boot banner. The banner's
-`elf=` field is the configured short prefix of the ELF SHA-256; compare it as a
-prefix of the full `ELF file SHA256` from `device status`. See
-`device-operations` for the triage order.
+touching the board. Text output shows 16 hex characters of the ELF SHA-256.
+Use `device status --json` for the full `app.elf_sha256` and match the boot
+banner's `elf=` field against its prefix. The `display` object reports the
+compiled diagnostics flag, partial draw buffer height and glyph cache count.
+These are local build settings. The TE display path uses full-height buffers.
+After a diagnostic run, use a plain `build idf` and check `display.diagnostics`
+and the new ELF hash before flashing the regular image.
+
+`device logs --snapshot` captures a bounded monitor session and fails on empty
+output. Use `--follow` to stream until interrupted. `device monitor --expect REGEX`
+uses the monitor's non-interactive stdin command stream and returns `124` on
+timeout. `device crash` decodes the flash coredump. Build the firmware with
+`build idf --coredump` first to enable `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`.
+
+`device flash` requires `--yes` and runs only on explicit request. Add
+`--monitor` to verify the boot identity after writing. A failure at this step
+is reported as `verify (image written)`. `device smoke` resets the board and
+waits for the boot banner. See `device-operations` for the triage order.
 
 ## Adding a Suite
 

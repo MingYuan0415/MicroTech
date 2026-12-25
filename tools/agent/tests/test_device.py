@@ -416,11 +416,22 @@ class BuildIdfTest(unittest.TestCase):
             self.assertEqual(source.read_bytes(), original)
             self.assertFalse(list(build.glob(".size-*")))
 
-    def _run_build(self, coredump, clean=False, **options):
+    def _run_build(self, coredump, clean=False, local_sdkconfig=False,
+                   **options):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "build").mkdir()
             (root / "build/microtech.map").write_bytes(b" .rodata\n")
+            if local_sdkconfig:
+                (root / "sdkconfig").write_text("CONFIG_LOCAL=y\n")
+            previous = root / "build/sdkconfig.display-diagnostics"
+            previous.write_text("CONFIG_STALE=y\n")
+            if options.get("display_diagnostics"):
+                config = root / "build/config"
+                config.mkdir()
+                (config / "sdkconfig.h").write_text(
+                    "#define CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS 1\n",
+                    encoding="utf-8")
             log = root / "build.log"
             log.write_text("", encoding="utf-8")
             with mock.patch.object(mt, "ROOT", root), \
@@ -438,6 +449,11 @@ class BuildIdfTest(unittest.TestCase):
                     mock.patch.object(mt, "_device_coredump_enabled",
                                       return_value=coredump):
                 result = mt._build_idf(clean, 10, coredump=coredump, **options)
+                if local_sdkconfig:
+                    self.assertEqual((root / "sdkconfig").read_text(), "CONFIG_LOCAL=y\n")
+                refresh = options.get("display_diagnostics") and not (
+                    coredump or options.get("idf_target"))
+                self.assertEqual(previous.exists(), not refresh)
                 self.assertEqual(run.call_count, 1 + clean + bool(options.get("size")))
                 if clean:
                     self.assertEqual(run.call_args_list[0].args[0][-1], "fullclean")
@@ -459,16 +475,69 @@ class BuildIdfTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("SDKCONFIG=" + str(root / "sdkconfig"), argv)
         self.assertNotIn("sdkconfig.coredump", " ".join(argv))
+        self.assertNotIn("display-diagnostics", " ".join(argv))
+
+    def test_display_diagnostics_build_uses_isolated_sdkconfig(self):
+        rc, argv, root = self._run_build(False, display_diagnostics=True)
+        self.assertEqual(rc, 0)
+        self.assertIn(
+            "SDKCONFIG=" + str(root / "build" / "sdkconfig.display-diagnostics"),
+            argv)
+        self.assertIn("SDKCONFIG_DEFAULTS=sdkconfig.defaults;"
+                      "sdkconfig.display-diagnostics.defaults", argv)
+
+    def test_coredump_display_diagnostics_build_combines_defaults(self):
+        rc, argv, root = self._run_build(
+            True, idf_target="esp32s3", display_diagnostics=True, local_sdkconfig=True)
+        self.assertEqual(rc, 0)
+        self.assertIn(
+            "SDKCONFIG=" + str(root / "build" /
+                               "sdkconfig.esp32s3.coredump.display-diagnostics"),
+            argv)
+        self.assertIn("SDKCONFIG_DEFAULTS=sdkconfig.defaults;"
+                      "sdkconfig.coredump.defaults;"
+                      "sdkconfig.display-diagnostics.defaults", argv)
+
+    def test_display_diagnostics_with_local_sdkconfig_appends_defaults(self):
+        rc, argv, root = self._run_build(
+            False, display_diagnostics=True, local_sdkconfig=True)
+        self.assertEqual(rc, 0)
+        self.assertIn(
+            "SDKCONFIG=" + str(root / "build" / "sdkconfig.display-diagnostics"),
+            argv)
+        self.assertIn("SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig;"
+                      "sdkconfig.display-diagnostics.defaults", argv)
 
     def test_explicit_target_uses_defaults_and_isolated_config(self):
         for target in ("esp32s3", "esp32p4"):
-            rc, argv, root = self._run_build(False, idf_target=target, clean=True, size=True)
+            rc, argv, root = self._run_build(
+                False, idf_target=target, clean=True, size=True,
+                local_sdkconfig=True)
             self.assertEqual(rc, 0)
             self.assertIn(f"IDF_TARGET={target}", argv)
             config = root / "build" / f"sdkconfig.{target}"
             self.assertIn(f"SDKCONFIG={config}", argv)
+            self.assertIn("SDKCONFIG_DEFAULTS=sdkconfig.defaults", argv)
             self.assertIn("MT_PRODUCT=", argv)
             self.assertEqual(argv[-1], "build")
+
+    def test_device_display_config_returns_only_diagnostics_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            config = build / "config"
+            config.mkdir()
+            (config / "sdkconfig.h").write_text(
+                "#define CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS 1\n"
+                "#define CONFIG_APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT 88\n"
+                "#define CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT 256\n"
+                '#define CONFIG_PRIVATE_STRING "never-return-this"\n',
+                encoding="utf-8")
+            result = mt._device_display_config(build)
+        self.assertEqual(result, {
+            "diagnostics": True,
+            "partial_buffer_height": 88,
+            "glyph_count": 256,
+        })
 
 
 class DeviceLogsRegressionTest(unittest.TestCase):

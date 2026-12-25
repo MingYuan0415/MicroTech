@@ -1,10 +1,12 @@
 """Regression tests for diagnostic privacy and host build ownership."""
 import fcntl
 import multiprocessing
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -112,3 +114,27 @@ class BuildSafetyTest(unittest.TestCase):
                 self.assertEqual((test.exitcode, clean.exitcode), (0, 0))
                 self.assertEqual(acquisitions.value, 1)
                 self.assertFalse(marker.exists())
+
+    def test_new_log_rotates_general_and_serial_capture_logs_independently(self):
+        general = ("-device-probe.log", "-device-probe-chip.log", "-build-idf.log")
+        captures = ("-device-monitor.log", "-device-logs.log", "-device-crash.log",
+                    "-device-smoke.log", "-device-flash-monitor.log")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            now = time.time()
+            expected = set()
+            for suffixes in (general, captures):
+                for i in range(45):
+                    path = root / f"20260101-000000-{i:06d}{suffixes[i % len(suffixes)]}"
+                    path.touch()
+                    mtime = now - 3600 + i
+                    os.utime(path, (mtime, mtime))
+                    if i >= 5:
+                        expected.add(path)
+            with mock.patch.object(mt, "LOG_ROOT", root):
+                active = root / "active-device-monitor.log"
+                with mt._open_log(active):
+                    os.utime(active, (now - 7200, now - 7200))
+                    mt._new_log("device-probe")
+                    self.assertEqual(set(root.glob("*.log")), expected | {active})
+                self.assertGreaterEqual(active.stat().st_mtime, now - 1)

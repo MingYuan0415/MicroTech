@@ -62,7 +62,26 @@ class BuildParserTest(unittest.TestCase):
     def test_success_counts_warnings(self):
         lines = self._summary("demo.c:1: warning: unused\n", 0)
         self.assertTrue(lines[0].startswith("[PASS] build demo"))
-        self.assertIn("1 warnings", lines[0])
+        self.assertIn("1 warning,", lines[0])
+
+    def test_success_counts_cmake_warning_headers(self):
+        text = (
+            "CMake Warning at /idf/tools/cmake/component_validation.cmake:106 (message):\n"
+            "  secret-config-value\n"
+            "CMake Warning at /idf/tools/cmake/component_validation.cmake:106 (message):\n"
+            "CMake Warning (dev) at /demo repo/CMakeLists.txt:12 (message):\n"
+            "CMake Deprecation Warning at /repo/cmake/deps.cmake:4 (message):\n"
+            "demo.c:1: warning: unused\n"
+            "warning status text without a colon\n"
+        )
+        lines = self._summary(text, 0)
+        joined = "\n".join(lines)
+        self.assertTrue(lines[0].startswith("[PASS] build demo"))
+        self.assertIn("4 warnings", lines[0])
+        self.assertIn("component_validation.cmake:106", joined)
+        self.assertIn("CMake Warning (dev) at", joined)
+        self.assertIn("CMake Deprecation Warning at", joined)
+        self.assertNotIn("secret-config-value", joined)
 
     def test_compile_error_keeps_location_and_context(self):
         lines = self._summary(GCC_ERROR, 1)

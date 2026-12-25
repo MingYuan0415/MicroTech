@@ -51,6 +51,10 @@ from tools import format_sources
 BUILD_ROOT = Path(os.environ.get("MT_BUILD_ROOT", ROOT / "build" / "agent"))
 LOG_ROOT = Path(os.environ.get("MT_LOG_ROOT", ROOT / ".cache" / "agent" / "logs"))
 STATS_PATH = Path(os.environ.get("MT_STATS_PATH", ROOT / ".cache" / "agent" / "stats.jsonl"))
+CAPTURE_LOG_SUFFIXES = (
+    "-device-monitor.log", "-device-logs.log", "-device-crash.log",
+    "-device-smoke.log", "-device-flash-monitor.log",
+)
 
 SUMMARY_MAX_LINES = 40
 SUMMARY_MAX_BYTES = 4096
@@ -70,7 +74,11 @@ ERROR_RE = re.compile(
     r"CMake Error|ninja: error|collect2: error|ld: cannot find|^(?:ModuleNotFoundError|ImportError):",
     re.IGNORECASE,
 )
-WARNING_RE = re.compile(r"(?:^|\s)warning:", re.IGNORECASE)
+WARNING_RE = re.compile(
+    r"(?:^|\s)warning:|"
+    r"^\s*CMake (?:Deprecation )?Warning(?: \(dev\))? at .+:\d+",
+    re.IGNORECASE,
+)
 CONTEXT_RE = re.compile(
     r"In file included from|In function|instantiated from|required from|note:|^\s+from\s"
 )
@@ -274,13 +282,34 @@ def _prune_run_dirs(pattern: str, keep: int) -> None:
 
 def _new_log(name: str) -> Path:
     LOG_ROOT.mkdir(parents=True, exist_ok=True)
-    logs = sorted(LOG_ROOT.glob("*.log"), key=_mtime)
-    now = time.time()
-    for old in logs[:-40]:
-        if now - _mtime(old) > 60:
-            with contextlib.suppress(OSError):
-                old.unlink()
+    # A single flash produces several probe logs. Rotate serial captures
+    # independently so that build and probe traffic cannot evict them.
+    captures, general = [], []
+    for path in LOG_ROOT.glob("*.log"):
+        group = captures if path.name.endswith(CAPTURE_LOG_SUFFIXES) else general
+        group.append(path)
+    cutoff = time.time() - 60
+    for group in (captures, general):
+        for old in sorted(group, key=_mtime)[:-40]:
+            with contextlib.suppress(OSError), old.open("rb") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if os.fstat(handle.fileno()).st_mtime < cutoff:
+                    old.unlink()
     return LOG_ROOT / f"{_timestamp()}-{name}.log"
+
+
+@contextlib.contextmanager
+def _open_log(path: Path, append: bool = False):
+    LOG_ROOT.mkdir(parents=True, exist_ok=True)
+    with path.open("a" if append else "w", encoding="utf-8", errors="replace") as fh:
+        fcntl.flock(fh, fcntl.LOCK_SH)
+        with contextlib.suppress(OSError):
+            os.fchmod(fh.fileno(), 0o600)
+        try:
+            yield fh
+        finally:
+            # A long-running command can be silent until the summary is read.
+            os.utime(fh.fileno())
 
 
 def _append_stats(payload: dict[str, object]) -> None:
@@ -338,12 +367,8 @@ def _run(cmd: list[str], log_path: Path, timeout: int,
     Returns (returncode, seconds, raw_log_bytes). The process gets its own
     session so a timeout can terminate a whole build/scenario tree.
     """
-    LOG_ROOT.mkdir(parents=True, exist_ok=True)
-    mode = "a" if append else "w"
     started = time.monotonic()
-    with log_path.open(mode, encoding="utf-8", errors="replace") as fh:
-        with contextlib.suppress(OSError):
-            os.chmod(log_path, 0o600)
+    with _open_log(log_path, append) as fh:
         if not append:
             fh.write(f"# command: {' '.join(cmd)}\n")
             fh.write(f"# cwd: {cwd or ROOT}\n")
@@ -604,8 +629,9 @@ def _build_summary(alias: str, rc: int, seconds: float,
     text = _read_body(log_path)
     warnings = _warning_lines(text)
     if rc == 0:
+        label = "warning" if len(warnings) == 1 else "warnings"
         lines = [
-            f"[PASS] build {alias} ({len(warnings)} warnings, {seconds:.1f}s)"
+            f"[PASS] build {alias} ({len(warnings)} {label}, {seconds:.1f}s)"
         ]
         lines.extend(f"  {line[:300]}" for line in warnings[:5])
         if len(warnings) > 5:
@@ -862,7 +888,8 @@ def _idf_size(build: Path, log: Path, timeout: int) -> tuple[int, float, int]:
 
 def _build_idf(clean: bool, timeout: int, coredump: bool = False,
                idf_target: str | None = None,
-               size: bool = False) -> tuple[int, list[str], Path, float]:
+               size: bool = False,
+               display_diagnostics: bool = False) -> tuple[int, list[str], Path, float]:
     if not shutil.which("idf.py") or not os.environ.get("IDF_PATH"):
         raise UsageError("idf.py/IDF_PATH is unavailable; source the export script first")
     log = _new_log("build-idf")
@@ -872,29 +899,44 @@ def _build_idf(clean: bool, timeout: int, coredump: bool = False,
         rc, seconds, _ = _run([*base, "fullclean"], log, timeout)
         if rc != 0:
             return rc, _build_summary("idf", rc, seconds, log), log, seconds
-    # A coredump build gets its own SDKCONFIG file.  Otherwise the overlay
-    # values would be saved back into the developer's local sdkconfig and a
-    # later plain build would silently keep coredump enabled.
-    sdkconfig = build / "sdkconfig.coredump" if coredump else ROOT / "sdkconfig"
+    # IDF preserves values in SDKCONFIG after overlays leave SDKCONFIG_DEFAULTS.
+    # Use one generated config per target and overlay combination.
+    overlays = []
+    if coredump:
+        overlays.append("coredump")
+    if display_diagnostics:
+        overlays.append("display-diagnostics")
     if idf_target:
-        suffix = ".coredump" if coredump else ""
-        sdkconfig = build / f"sdkconfig.{idf_target}{suffix}"
         base.extend(["-D", f"IDF_TARGET={idf_target}", "-D", "MT_BOARD=",
                      "-D", "MT_PRODUCT="])
+    sdkconfig = ROOT / "sdkconfig"
+    defaults = ["sdkconfig.defaults"]
+    if display_diagnostics and not idf_target and sdkconfig.is_file():
+        # Match the local firmware's settings for an on-device comparison.
+        defaults.append("sdkconfig")
+    if idf_target or overlays:
+        suffixes = ([idf_target] if idf_target else []) + overlays
+        sdkconfig = build / ".".join(["sdkconfig", *suffixes])
+    if display_diagnostics:
+        # An existing generated SDKCONFIG wins over even a changed local
+        # baseline. Recreate just this comparison config from its inputs.
+        sdkconfig.unlink(missing_ok=True)
+    defaults.extend(f"sdkconfig.{name}.defaults" for name in overlays)
     base.extend(["-D", f"SDKCONFIG={sdkconfig}"])
-    if coredump:
-        base.extend([
-            "-D",
-            "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.coredump.defaults",
-        ])
-    else:
-        base.extend(["-D", "SDKCONFIG_DEFAULTS=sdkconfig.defaults"])
+    base.extend(["-D", "SDKCONFIG_DEFAULTS=" + ";".join(defaults)])
     rc, seconds, _ = _run([*base, "build"], log, max(timeout, 1800))
     if rc == 0 and size:
         rc, size_seconds, _ = _idf_size(build, log, timeout)
         seconds += size_seconds
     if rc == 0:
         actual_coredump = _device_coredump_enabled(build)
+        actual_display = _device_display_config(build)["diagnostics"]
+        if display_diagnostics and not actual_display:
+            return 1, [
+                "[FAIL] build idf display diagnostics configuration missing",
+                f"  config: {_rel(sdkconfig)}",
+                f"  log: {_rel(log)}",
+            ], log, seconds
         if coredump and not actual_coredump:
             return 1, [
                 "[FAIL] build idf coredump configuration missing",
@@ -933,6 +975,8 @@ def _build_idf(clean: bool, timeout: int, coredump: bool = False,
             lines.append(
                 "  [WARN] coredump is still enabled by the local sdkconfig; "
                 "use `build idf --coredump` or reset that local setting")
+        if actual_display:
+            lines.append(f"  display diagnostics: enabled ({_rel(sdkconfig)})")
         return 0, lines, log, seconds
     return rc, _build_summary("idf", rc, seconds, log), log, seconds
 
@@ -1504,18 +1548,32 @@ def _device_partition_info(build_dir: Path | None = None) -> dict[str, str]:
     return {}
 
 
-def _device_coredump_enabled(build_dir: Path | None = None) -> bool:
-    build_dir = build_dir or ROOT / "build"
+def _device_config_header(build_dir: Path) -> str:
     sdkconfig = build_dir / "config/sdkconfig.h"
     if not sdkconfig.is_file():
         sdkconfig = build_dir / "gen_inc/sdkconfig.h"
     if not sdkconfig.is_file():
-        return False
-    return bool(re.search(
-        r"^#define CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH 1$",
-        sdkconfig.read_text(encoding="utf-8", errors="replace"),
-        re.MULTILINE,
-    ))
+        return ""
+    return sdkconfig.read_text(encoding="utf-8", errors="replace")
+
+
+def _device_display_config(build_dir: Path) -> dict[str, int | bool | None]:
+    header = _device_config_header(build_dir)
+
+    def number(symbol: str) -> int | None:
+        match = re.search(rf"^#define {symbol} (\d+)$", header, re.MULTILINE)
+        return int(match[1]) if match else None
+
+    return {
+        "diagnostics": number("CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS") == 1,
+        "partial_buffer_height": number("CONFIG_APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT"),
+        "glyph_count": number("CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT"),
+    }
+
+
+def _device_coredump_enabled(build_dir: Path | None = None) -> bool:
+    header = _device_config_header(build_dir or ROOT / "build")
+    return "#define CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH 1" in header.splitlines()
 
 
 def _device_monitor_command(port: str, reset: bool, elf: Path,
@@ -1538,11 +1596,8 @@ def _device_monitor_command(port: str, reset: bool, elf: Path,
 
 def _run_with_input(cmd: list[str], log_path: Path, timeout: float | None,
                     script: str | None) -> tuple[int, float, int]:
-    LOG_ROOT.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    with log_path.open("w", encoding="utf-8", errors="replace") as fh:
-        with contextlib.suppress(OSError):
-            os.chmod(log_path, 0o600)
+    with _open_log(log_path) as fh:
         fh.write(f"# command: {' '.join(cmd)}\n")
         fh.write(f"# cwd: {ROOT}\n\n")
         fh.flush()
@@ -1579,11 +1634,8 @@ def _run_with_input(cmd: list[str], log_path: Path, timeout: float | None,
 def _run_streaming(cmd: list[str], log_path: Path,
                    timeout: float | None = None) -> tuple[int, float, int]:
     """Run a monitor in the foreground while mirroring output to its log."""
-    LOG_ROOT.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    with log_path.open("w", encoding="utf-8", errors="replace") as fh:
-        with contextlib.suppress(OSError):
-            os.chmod(log_path, 0o600)
+    with _open_log(log_path) as fh:
         fh.write(f"# command: {' '.join(cmd)}\n")
         fh.write(f"# cwd: {ROOT}\n\n")
         fh.flush()
@@ -1654,6 +1706,7 @@ def _run_streaming(cmd: list[str], log_path: Path,
 
 def _device_status_data(args: argparse.Namespace) -> dict[str, object]:
     meta = _device_build_meta()
+    build = Path(str(meta.get("build_dir") or ROOT / "build"))
     ports = _device_serial_ports()
     port = _device_port(args.port, required=bool(args.probe))
     data: dict[str, object] = {
@@ -1668,11 +1721,10 @@ def _device_status_data(args: argparse.Namespace) -> dict[str, object]:
             "bin": meta.get("app_bin", ""),
             "elf": meta.get("app_elf", ""),
         },
+        "display": _device_display_config(build),
         "coredump": {
-            "enabled": _device_coredump_enabled(
-                Path(str(meta.get("build_dir") or ROOT / "build"))),
-            **_device_partition_info(
-                Path(str(meta.get("build_dir") or ROOT / "build"))),
+            "enabled": _device_coredump_enabled(build),
+            **_device_partition_info(build),
         },
     }
     app = data["app"]
@@ -2347,12 +2399,15 @@ def _cmd_build(args: argparse.Namespace) -> int:
     started = time.monotonic()
     if args.coredump and args.target != "idf":
         raise UsageError("--coredump is only valid with `build idf`")
+    if args.display_diagnostics and args.target != "idf":
+        raise UsageError("--display-diagnostics is only valid with `build idf`")
     if (args.idf_target or args.size) and args.target != "idf":
         raise UsageError("--idf-target and --size are only valid with `build idf`")
     if args.target == "idf":
         with _exclusive_lock(LOG_ROOT / ".idf-build.lock"):
             rc, lines, log, _ = _build_idf(args.clean, args.timeout,
                                            coredump=args.coredump,
+                                           display_diagnostics=args.display_diagnostics,
                                            idf_target=args.idf_target, size=args.size)
     elif args.target == "sim":
         rc, lines, log, _ = _build_sim_gate(args.clean, args.timeout)
@@ -2727,6 +2782,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="include the IDF firmware size report")
     build.add_argument("--coredump", action="store_true",
                        help="build idf with sdkconfig.coredump.defaults overlay")
+    build.add_argument("--display-diagnostics", action="store_true",
+                       help="build idf with display timing and heap diagnostics")
     _add_common(build)
     build.set_defaults(func=_cmd_build)
 

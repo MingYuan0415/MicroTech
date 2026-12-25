@@ -1,0 +1,2 @@
+# Optional overlay for mt.py build idf --display-diagnostics.
+CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS=y
