@@ -4356,25 +4356,59 @@ bool host_lv_sys_layer_page_snapshot(
     return true;
 }
 
-static lv_obj_t *_host_lv_find_action_button(const char *title)
+static bool _host_lv_has_descendant_text_prefix(const lv_obj_t *object,
+        const char *text)
 {
-    /* Prefer a direct child label match so a nested control (for example a
-     * card close button) wins over its interactive parent container. */
-    for (size_t pass = 0U; pass < 2U; ++pass)
+    if (object == NULL || text == NULL)
     {
-        const bool direct_only = pass == 0U;
+        return false;
+    }
+    const size_t length = strnlen(text, 64);
+    for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
+    {
+        const lv_obj_t *candidate = &s_objects[index];
+        if (candidate->live && candidate->kind == HOST_LV_OBJECT_LABEL &&
+                _host_lv_is_descendant(candidate, object) &&
+                strncmp(candidate->text, text, length) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static lv_obj_t *_host_lv_find_action_button(const char *title, bool prefix)
+{
+    /* Match the touch layer order even when the covered page has an
+     * identically named button in an earlier object slot. */
+    const lv_obj_t *layers[] = { &s_sys_layer, &s_top_layer, s_active_screen };
+    for (size_t layer = 0U; layer < sizeof(layers) / sizeof(layers[0]); ++layer)
+    {
+        lv_obj_t *match = NULL;
         for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
         {
             lv_obj_t *object = &s_objects[index];
-            if (object->live && _host_lv_is_visible(object) &&
-                    object->kind == HOST_LV_OBJECT_BUTTON &&
-                    (object->state & LV_STATE_DISABLED) == 0U &&
-                    (direct_only ?
-                     _host_lv_has_direct_label_text(object, title) :
-                     _host_lv_has_descendant_text(object, title)))
+            if (!object->live || object->kind != HOST_LV_OBJECT_BUTTON ||
+                    (object->state & LV_STATE_DISABLED) != 0U ||
+                    !_host_lv_is_descendant(object, layers[layer]) ||
+                    !_host_lv_is_visible(object))
+            {
+                continue;
+            }
+            /* A direct label identifies a nested control before its parent. */
+            if (prefix ? _host_lv_has_descendant_text_prefix(object, title) :
+                    _host_lv_has_direct_label_text(object, title))
             {
                 return object;
             }
+            if (!prefix && match == NULL && _host_lv_has_descendant_text(object, title))
+            {
+                match = object;
+            }
+        }
+        if (match != NULL)
+        {
+            return match;
         }
     }
     return NULL;
@@ -4386,7 +4420,7 @@ bool host_lv_click_action(const char *title)
     {
         return false;
     }
-    lv_obj_t *object = _host_lv_find_action_button(title);
+    lv_obj_t *object = _host_lv_find_action_button(title, false);
     return object != NULL && _host_lv_emit(object, LV_EVENT_CLICKED);
 }
 
@@ -4396,7 +4430,7 @@ bool host_lv_tap_action(const char *title)
     {
         return false;
     }
-    lv_obj_t *object = _host_lv_find_action_button(title);
+    lv_obj_t *object = _host_lv_find_action_button(title, false);
     if (object == NULL)
     {
         return false;
@@ -4443,27 +4477,6 @@ bool host_lv_tap_action(const char *title)
     return true;
 }
 
-static bool _host_lv_has_descendant_text_prefix(const lv_obj_t *object,
-        const char *text)
-{
-    if (object == NULL || text == NULL)
-    {
-        return false;
-    }
-    const size_t length = strnlen(text, 64);
-    for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
-    {
-        const lv_obj_t *candidate = &s_objects[index];
-        if (candidate->live && candidate->kind == HOST_LV_OBJECT_LABEL &&
-                _host_lv_is_descendant(candidate, object) &&
-                strncmp(candidate->text, text, length) == 0)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool host_lv_scroll_snapshot_by_title(const char *title,
                                       int32_t *scroll_x,
                                       int32_t *target_x,
@@ -4495,70 +4508,64 @@ static bool _host_lv_swipe_sequence(const char *title,
     {
         return false;
     }
-    for (size_t index = 0; index < HOST_LV_OBJECT_CAPACITY; ++index)
+    lv_obj_t *object = _host_lv_find_action_button(title, true);
+    if (object == NULL)
     {
-        lv_obj_t *object = &s_objects[index];
-        if (object->live && _host_lv_is_visible(object) &&
-                object->kind == HOST_LV_OBJECT_BUTTON &&
-                (object->state & LV_STATE_DISABLED) == 0U &&
-                _host_lv_has_descendant_text_prefix(object, title))
+        return false;
+    }
+    s_pointer_indev.point = points[0];
+    s_pointer_indev.state = LV_INDEV_STATE_PRESSED;
+    s_pointer_indev.active_object = object;
+    s_pointer_indev.sequence_active = true;
+    s_pointer_indev.wait_release = false;
+    s_pointer_indev.moved = false;
+    s_pointer_indev.scroll_object = NULL;
+    s_pointer_indev.scroll_sum = (lv_point_t)
+    {
+        .x = 0,
+        .y = 0,
+    };
+    s_pointer_indev.vect = (lv_point_t)
+    {
+        .x = 0,
+        .y = 0,
+    };
+    s_pointer_indev.last_point = points[0];
+    s_pointer_indev.scroll_begin_sent = false;
+    (void)_host_lv_emit_with_input(object, LV_EVENT_PRESSED,
+                                   &s_pointer_indev, NULL);
+    for (size_t step = 1U; step < count; step++)
+    {
+        s_pointer_indev.last_point = s_pointer_indev.point;
+        s_pointer_indev.point = points[step];
+        s_pointer_indev.vect = (lv_point_t)
         {
-            s_pointer_indev.point = points[0];
-            s_pointer_indev.state = LV_INDEV_STATE_PRESSED;
-            s_pointer_indev.active_object = object;
-            s_pointer_indev.sequence_active = true;
-            s_pointer_indev.wait_release = false;
-            s_pointer_indev.moved = false;
-            s_pointer_indev.scroll_object = NULL;
-            s_pointer_indev.scroll_sum = (lv_point_t)
-            {
-                .x = 0,
-                .y = 0,
-            };
-            s_pointer_indev.vect = (lv_point_t)
-            {
-                .x = 0,
-                .y = 0,
-            };
-            s_pointer_indev.last_point = points[0];
-            s_pointer_indev.scroll_begin_sent = false;
-            (void)_host_lv_emit_with_input(object, LV_EVENT_PRESSED,
-                                           &s_pointer_indev, NULL);
-            for (size_t step = 1U; step < count; step++)
-            {
-                s_pointer_indev.last_point = s_pointer_indev.point;
-                s_pointer_indev.point = points[step];
-                s_pointer_indev.vect = (lv_point_t)
-                {
-                    .x = points[step].x - s_pointer_indev.last_point.x,
-                    .y = points[step].y - s_pointer_indev.last_point.y,
-                };
-                s_pointer_indev.moved = true;
-                (void)_host_lv_emit_with_input(object, LV_EVENT_PRESSING,
-                                               &s_pointer_indev, NULL);
-                _host_lv_scroll_takeover(&s_pointer_indev);
-                if (!s_pointer_indev.sequence_active)
-                {
-                    return true;
-                }
-            }
-            const bool was_scrolling =
-                s_pointer_indev.scroll_object != NULL;
-            s_pointer_indev.sequence_active = false;
-            s_pointer_indev.state = LV_INDEV_STATE_RELEASED;
-            (void)_host_lv_emit_with_input(object, LV_EVENT_RELEASED,
-                                           &s_pointer_indev, NULL);
-            const bool stopped = s_last_emit_stopped;
-            s_pointer_indev.active_object = NULL;
-            if (!was_scrolling && !stopped)
-            {
-                (void)_host_lv_emit_with_input(object, LV_EVENT_CLICKED,
-                                               &s_pointer_indev, NULL);
-            }
+            .x = points[step].x - s_pointer_indev.last_point.x,
+            .y = points[step].y - s_pointer_indev.last_point.y,
+        };
+        s_pointer_indev.moved = true;
+        (void)_host_lv_emit_with_input(object, LV_EVENT_PRESSING,
+                                       &s_pointer_indev, NULL);
+        _host_lv_scroll_takeover(&s_pointer_indev);
+        if (!s_pointer_indev.sequence_active)
+        {
             return true;
         }
     }
-    return false;
+    const bool was_scrolling =
+        s_pointer_indev.scroll_object != NULL;
+    s_pointer_indev.sequence_active = false;
+    s_pointer_indev.state = LV_INDEV_STATE_RELEASED;
+    (void)_host_lv_emit_with_input(object, LV_EVENT_RELEASED,
+                                   &s_pointer_indev, NULL);
+    const bool stopped = s_last_emit_stopped;
+    s_pointer_indev.active_object = NULL;
+    if (!was_scrolling && !stopped)
+    {
+        (void)_host_lv_emit_with_input(object, LV_EVENT_CLICKED,
+                                       &s_pointer_indev, NULL);
+    }
+    return true;
 }
 
 bool host_lv_swipe_up_action(const char *title)

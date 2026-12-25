@@ -127,6 +127,16 @@ static void _delete_screen_on_load(lv_event_t *event)
     assert(screen != NULL);
     lv_obj_delete(screen);
 }
+
+static void _create_child_on_load(lv_event_t *event)
+{
+    lv_obj_t *screen = lv_event_get_target_obj(event);
+    lv_obj_t **child = lv_event_get_user_data(event);
+
+    assert(screen != NULL && child != NULL);
+    *child = lv_obj_create(screen);
+    assert(*child != NULL);
+}
 #endif
 
 static void _complete_normally(lv_obj_t *target)
@@ -980,6 +990,47 @@ static void _test_snapshot_target_deleted_during_load(void)
     assert(app_manager_presentation_deinit() == ESP_OK);
     assert(host_lv_system_object_count() == 0U);
 }
+
+static void _test_snapshot_overlay_last_with_children(void)
+{
+    host_lv_reset();
+    assert(app_manager_presentation_init() == ESP_OK);
+
+    lv_obj_t *source = app_manager_presentation_create_page_screen();
+    lv_obj_t *target = app_manager_presentation_create_page_screen();
+    lv_obj_t *load_child = NULL;
+    assert(source != NULL && target != NULL);
+    assert(app_manager_presentation_load_immediate(source) == ESP_OK);
+    assert(lv_obj_add_event_cb(target, _create_child_on_load,
+                               LV_EVENT_SCREEN_LOAD_START, &load_child) != NULL);
+
+    s_completion_count = 0U;
+    _diagnostics_reset();
+    _prepare_completion(target);
+    s_completion_context.target_child_count += 2U;
+    assert(app_manager_presentation_start(
+               source, target, APP_MANAGER_TRANSITION_PUSH_LEFT, 220U,
+               _transition_completed, &s_completion_context) == ESP_OK);
+    assert(load_child != NULL);
+    assert(host_lv_object_child_count(target) == 2U);
+    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 0);
+
+    lv_obj_t *mid_child = lv_obj_create(target);
+    assert(mid_child != NULL);
+    host_lv_advance_generic_animations(110U);
+    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 500);
+
+    _complete_normally(target);
+    assert(s_completion_count == 1U);
+    assert(lv_obj_is_valid(load_child));
+    assert(lv_obj_is_valid(mid_child));
+
+    assert(app_manager_presentation_load_immediate(
+               app_manager_presentation_neutral_screen()) == ESP_OK);
+    assert(app_manager_presentation_delete_page_screen(source) == ESP_OK);
+    assert(app_manager_presentation_delete_page_screen(target) == ESP_OK);
+    assert(app_manager_presentation_deinit() == ESP_OK);
+}
 #endif
 
 int main(void)
@@ -994,6 +1045,7 @@ int main(void)
     _test_snapshot_recovery_failures();
     _test_snapshot_deinit_while_running();
     _test_snapshot_target_deleted_during_load();
+    _test_snapshot_overlay_last_with_children();
 #endif
     return 0;
 }

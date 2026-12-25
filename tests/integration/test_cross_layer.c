@@ -4652,7 +4652,8 @@ static void MT_TEST_MAYBE_UNUSED _test_system_edge_back_gesture(void)
            ESP_OK);
     assert(app_manager_back_gesture_is_enabled());
     system_gesture_snapshot_t system = _system_gesture_snapshot();
-    assert(system.object_count == 25U);
+    /* Input blocker, two edges, canvas, arrow and the unopened switcher root. */
+    assert(system.object_count == 6U);
     assert(system.left_edge_found && system.right_edge_found);
     assert((system.left_edge.flags & LV_OBJ_FLAG_CLICKABLE) == 0U);
     assert((system.right_edge.flags & LV_OBJ_FLAG_CLICKABLE) == 0U);
@@ -5066,6 +5067,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
     /* Opening the switcher keeps the foreground task running and lists every
      * eligible resident task, most recently used first, each on its own row
      * with a status line. */
+    const size_t unopened_objects = _system_gesture_snapshot().object_count;
     _open_task_switcher();
     assert(_wait_for_active(APP_MANAGER_ID_MENU));
     assert(_ui_has_text("最近任务"));
@@ -5122,9 +5124,12 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
     }
 
     /* Tapping the current row only dismisses the switcher. */
+    const size_t open_objects = _system_gesture_snapshot().object_count;
     _click_action("应用");
     _wait_for_switcher(false);
     assert(_wait_for_active(APP_MANAGER_ID_MENU));
+    const size_t hidden_objects = _system_gesture_snapshot().object_count;
+    assert(hidden_objects > unopened_objects && hidden_objects < open_objects);
 
     /* Tapping a background row restores that task and closes the switcher. */
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) ==
@@ -5144,6 +5149,7 @@ static void MT_TEST_MAYBE_UNUSED _test_system_task_switcher(void)
            ESP_OK);
     _wait_for_switcher(false);
     assert(_wait_for_active(APP_MANAGER_ID_MENU));
+    assert(_system_gesture_snapshot().object_count == hidden_objects);
 
     /* Recreate a background task, then close the current task through its own
      * close button; the switcher stays open and the remaining row is shown. */
