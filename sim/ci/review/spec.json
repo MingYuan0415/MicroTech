@@ -7550,52 +7550,62 @@
       ]
     },
     {
-      "app": "camera",
-      "page": "album",
-      "root_page": "preview",
+      "app": "album",
+      "page": "main",
+      "root_page": "main",
       "states": [
         {
           "name": "empty",
-          "settle_navigation": true,
-          "seed": [
-            {"cmd": "wait_text", "text": "暂无照片"},
-            {"cmd": "camera", "active": false, "borrowed": false}
-          ],
+          "seed": [{"cmd": "wait_text", "text": "暂无照片"}],
           "expect_visible": ["相册", "暂无照片", "SD / DCIM"],
           "expect_image": ["0x5792"]
         },
         {
           "name": "no_card",
           "fresh": true,
-          "settle_navigation": true,
-          "pre_seed": [
-            {"cmd": "sd", "action": "umount"}
-          ],
-          "seed": [
-            {"cmd": "wait_text", "text": "请先挂载 SD 卡"}
-          ],
+          "pre_seed": [{"cmd": "sd", "action": "umount"}],
+          "seed": [{"cmd": "wait_text", "text": "请先挂载 SD 卡"}],
           "expect_visible": ["相册", "请先挂载 SD 卡"],
           "expect_absent": ["暂无照片"]
         },
         {
           "name": "photos",
           "fresh": true,
-          "settle_navigation": true,
-          "pre_seed": [
-            {"cmd": "navigate", "app": "camera", "page": "preview"},
-            {"cmd": "step", "times": 40},
-            {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
-            {"cmd": "drag", "x0": 160, "y0": 422, "x1": 160, "y1": 422, "steps": 1, "hold_steps": 2},
-            {"cmd": "wait_text", "text": "已保存"},
-            {"cmd": "drag", "x0": 160, "y0": 422, "x1": 160, "y1": 422, "steps": 1, "hold_steps": 2}
-          ],
+          "pre_seed": [{"cmd": "sd", "action": "album"}],
           "seed": [
-            {"cmd": "wait_text", "text": "IMG00002.PNG"},
-            {"cmd": "camera", "active": false, "borrowed": false},
-            {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true, "coords.w": 320, "coords.h": 480}}
+            {"cmd": "wait_text", "text": "相册  24"},
+            {"cmd": "step", "times": 100}
           ],
-          "expect_visible": ["相册", "IMG00002.PNG"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["相册  24"],
+          "expect_image": ["0x5792", "0x5780"]
+        }
+      ]
+    },
+    {
+      "app": "album",
+      "page": "viewer",
+      "root_page": "main",
+      "states": [
+        {
+          "name": "photo",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [{"cmd": "sd", "action": "album"}],
+          "seed": [{"cmd": "wait_text", "text": "View24.png"}],
+          "expect_visible": ["View24.png", "1 / 24"],
+          "expect_absent": ["无法显示图片", "正在加载"],
+          "expect_image": ["0x5792", "0x5783"]
+        },
+        {
+          "name": "delete",
+          "fresh": true,
+          "settle_navigation": true,
+          "pre_seed": [{"cmd": "sd", "action": "album"}],
+          "seed": [
+            {"cmd": "wait_text", "text": "View24.png"},
+            {"cmd": "tap_image", "semantic": "0x5783"}
+          ],
+          "expect_modal": ["删除照片", "View24.png", "此操作无法撤销", "取消"]
         }
       ]
     }
@@ -7618,14 +7628,14 @@
     },
     "s3_reference": {
       "skip_pages": [
-        "camera/preview",
-        "camera/album"
+        "camera/preview"
       ]
     },
     "minimal": {
       "skip_pages": [
         "camera/preview",
-        "camera/album"
+        "album/main",
+        "album/viewer"
       ]
     }
   }

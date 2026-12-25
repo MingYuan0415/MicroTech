@@ -368,6 +368,9 @@ returns unsupported; ordinary working directories are never formatted. The
 recording full-path budget is 192 bytes (including NUL), and the file manager
 full backend-path budget is 1024 bytes.
 
+The `album` action of `sim.sd` seeds 24 DCIM files, including a damaged
+image, for the Album scenarios and page review.
+
 `sim.sd`'s mount/umount/format go through the real file worker and maintain the
 generation bound at request submission. fail_mount/fail_format/fail_space inject
 failures; fault reports a medium failure for recovery verification. The fixture

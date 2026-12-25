@@ -16,8 +16,8 @@
 #include "nvs.h"
 #include "power_service.h"
 #include "sd_storage_service.h"
-#if defined(MT_PRODUCT_HAS_CAMERA_APP)
-    #include "camera_photo.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP) || defined(MT_PRODUCT_HAS_ALBUM_APP)
+    #include "photo_service.h"
 #endif
 #include "time_service.h"
 #include "weather_service.h"
@@ -1426,35 +1426,51 @@ const char *sd_storage_service_get_mount_path(void)
     return "/sdcard";
 }
 
-#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+#if defined(MT_PRODUCT_HAS_CAMERA_APP) || defined(MT_PRODUCT_HAS_ALBUM_APP)
 /* Real file I/O and image decoding are exercised by camera-service and the simulator. */
-uint32_t camera_photo_generation(void)
+uint32_t photo_service_generation(void)
 {
     return sd_storage_service_is_mounted() ? 1U : 0U;
 }
 
-esp_err_t camera_photo_save(camera_photo_t **job, const uint16_t *pixels)
+esp_err_t photo_service_save(photo_job_t **job, const uint16_t *pixels)
 {
     (void)job;
     (void)pixels;
     return ESP_ERR_INVALID_STATE;
 }
 
-esp_err_t camera_photo_load(camera_photo_t **job, const char *cursor, int direction)
+uint32_t photo_service_revision(void)
+{
+    return 1U;
+}
+
+esp_err_t photo_service_index(photo_job_t **job)
 {
     (void)job;
-    (void)cursor;
-    (void)direction;
     return ESP_ERR_INVALID_STATE;
 }
 
-const camera_photo_result_t *camera_photo_poll(const camera_photo_t *job)
+esp_err_t photo_service_load(photo_job_t **job, const char *name,
+                             uint32_t generation, uint32_t revision,
+                             uint16_t max_width, uint16_t max_height)
+{
+    (void)job;
+    (void)name;
+    (void)generation;
+    (void)revision;
+    (void)max_width;
+    (void)max_height;
+    return ESP_ERR_INVALID_STATE;
+}
+
+const photo_result_t *photo_service_poll(const photo_job_t *job)
 {
     (void)job;
     return NULL;
 }
 
-void camera_photo_release(camera_photo_t **job)
+void photo_service_release(photo_job_t **job)
 {
     assert(*job == NULL);
 }

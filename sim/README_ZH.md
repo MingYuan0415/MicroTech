@@ -284,6 +284,8 @@ LVGL 侧仍四方核对并强制 CANVAS/SNAPSHOT/IMAGE/FREETYPE PORT/FS_POSIX=0 
 返回不支持；普通工作目录不会被格式化。录音完整路径预算为 192 字节（含 NUL），
 文件管理的完整后端路径预算为 1024 字节。
 
+`sim.sd` 的 `album` 操作在 DCIM 中生成 24 个文件，其中包含一张损坏图片，供相册场景及页面审查使用。
+
 `sim.sd` 的 mount/umount/format 经真实文件 worker，维护请求绑定提交时的代次。
 fail_mount/fail_format/fail_space 注入失败；fault 报告介质故障用于恢复验证。
 fixture 在卷内创建有界中文目录与多页长名称文件，供 UI 审查；write/clear 修改录音

@@ -23,6 +23,7 @@ set(MT_PRODUCT_APPS
     calculator
     recorder
     files
+    album
     flybirds
     music
     notes

@@ -6,8 +6,8 @@
 
 | 产品 | 板卡 | 用途 |
 | --- | --- | --- |
-| `s3_reference` | `waveshare_esp32_s3_touch_amoled_1_8` | S3 完整参考功能集，包含水平仪 App |
-| `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 参考功能集，包含相机 App，不包含仅依赖 IMU 的水平仪 App |
+| `s3_reference` | `waveshare_esp32_s3_touch_amoled_1_8` | S3 完整参考功能集，包含水平仪和相册 App |
+| `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 参考功能集，包含相机和相册 App，不包含仅依赖 IMU 的水平仪 App |
 | `minimal` | `waveshare_esp32_s3_touch_amoled_1_8` | 组合测试用的最小产品：仅 Home、Menu、Settings |
 
 每个 `product.cmake` 声明 `MT_PRODUCT_ID`、`MT_PRODUCT_BOARD`、`MT_PRODUCT_DESIGN_TARGET`、`MT_PRODUCT_SERVICE_CAPABILITIES`、产品 radio 策略字段、`MT_PRODUCT_APPS`、`MT_PRODUCT_REQUIRED_APPS` 与 `MT_PRODUCT_FIRMWARE_REQUIRES`。面板、平台、系统待机和 hosted radio 等板卡事实由所选板卡清单继承，产品清单不再重复声明；解析器会把它们写入生成的产品 profile，并校验板卡事实与 App 需求。产品可以增加 `radio` 这类服务能力，但板卡必须声明 `MT_BOARD_RADIO_SUPPORTED`。

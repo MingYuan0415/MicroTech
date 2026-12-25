@@ -45,6 +45,7 @@ HOME_ICON_ROLES = {
     "APP_IMAGE_NOTES_ICON": APP_ICON,
     "APP_IMAGE_WEATHER_APP": APP_ICON,
     "APP_IMAGE_CAMERA_ICON": APP_ICON,
+    "APP_IMAGE_ALBUM_ICON": APP_ICON,
 }
 
 # The renderer composites the SVG onto the opaque black canvas, so only ink

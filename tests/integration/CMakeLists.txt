@@ -134,6 +134,7 @@ target_include_directories(test_cross_layer PRIVATE
     "${MIDDLEWARE}/nv_storage/include"
     "${MIDDLEWARE}/app_storage/include"
     "${MIDDLEWARE}/recorder_service/include"
+    "${MIDDLEWARE}/photo_service/include"
     "${MIDDLEWARE}/music_service/include"
     "${MIDDLEWARE}/music_service/src"
     "${MIDDLEWARE}/chore_service/include"

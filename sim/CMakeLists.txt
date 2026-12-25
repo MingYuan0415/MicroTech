@@ -365,13 +365,15 @@ set(SIM_PORT_SOURCES
 
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     list(APPEND SIM_APP_SOURCES "ports/fakes/sim_fakes_camera.c")
+endif()
+if("album" IN_LIST MT_PRODUCT_SELECTED_APP_IDS OR "camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     list(APPEND SIM_LAYER_SOURCES
-        "${MIDDLEWARE}/camera_service/src/camera_photo.c"
-        "${MIDDLEWARE}/camera_service/src/photo_store.c"
-        "${MIDDLEWARE}/camera_service/src/photo_codec.c")
+        "${MIDDLEWARE}/photo_service/src/photo_service.c"
+        "${MIDDLEWARE}/photo_service/src/photo_store.c"
+        "${MIDDLEWARE}/photo_service/src/photo_codec.c")
 endif()
 
-if(SIM_MUSIC_BACKEND STREQUAL "real" OR "camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+if(SIM_MUSIC_BACKEND STREQUAL "real" OR "album" IN_LIST MT_PRODUCT_SELECTED_APP_IDS OR "camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     list(APPEND SIM_PORT_SOURCES "ports/sim_jpeg_dec.c")
     set_source_files_properties("ports/sim_jpeg_dec.c"
         PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
@@ -456,6 +458,9 @@ endif()
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     target_include_directories(microtech_sim PRIVATE
         "${MIDDLEWARE}/camera_service/include")
+endif()
+if("album" IN_LIST MT_PRODUCT_SELECTED_APP_IDS OR "camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    target_include_directories(microtech_sim PRIVATE "${MIDDLEWARE}/photo_service/include")
 endif()
 target_compile_options(microtech_sim PRIVATE
     -Wall -Wextra -Werror -Wpedantic -Wno-variadic-macros -UNDEBUG

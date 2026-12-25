@@ -222,6 +222,70 @@ static bool _optional_uint32_in_range(const cJSON *item, uint32_t maximum)
     return item->valuedouble == (double)value;
 }
 
+/** @brief Seed a scrollable album with one corrupt image. */
+static esp_err_t _sim_album_fixture(void)
+{
+    sd_storage_service_usage_t usage = {0};
+    esp_err_t err = sd_storage_service_usage_acquire(SD_STORAGE_SERVICE_USAGE_MAINTENANCE, &usage);
+    if (err != ESP_OK)
+    {
+        return err;
+    }
+    const char *root = host_sd_directory();
+    char path[128];
+    snprintf(path, sizeof(path), "%s/DCIM", root);
+    uint16_t *pixels = malloc(160U * 120U * sizeof(*pixels));
+    if (!pixels || (mkdir(path, 0775) != 0 && errno != EEXIST))
+    {
+        err = ESP_FAIL;
+        goto done;
+    }
+    /* Distinct thumbnails and a damaged file for scrolling and recovery tests. */
+    for (int i = 1; i <= 24; ++i)
+    {
+        snprintf(path, sizeof(path), "%s/DCIM/View%02d.png", root, i);
+        if (access(path, F_OK) == 0)
+        {
+            continue;
+        }
+        if (i == 22)
+        {
+            FILE *file = fopen(path, "wb");
+            if (file == NULL || fclose(file) != 0)
+            {
+                err = ESP_FAIL;
+                break;
+            }
+            continue;
+        }
+        for (int y = 0; y < 120; ++y)
+        {
+            for (int x = 0; x < 160; ++x)
+            {
+                int dx = x - 28 - i * 37 % 104;
+                int dy = y - 32;
+                uint16_t sky = (uint16_t)(((9 + i * 7 % 20) << 11) |
+                                          ((18 + y / 3) << 5) | (14 + i * 5 % 17));
+                uint16_t color = dx * dx + dy * dy < 256 ? 0xffceU : sky;
+                if (y > 48 + abs(x - i * 13 % 160) / 2) color = 0x52caU;
+                if (y > 64 + abs(x - i * 29 % 160) / 3) color = 0x2187U;
+                if (y > 96) color = 0x1104U;
+                pixels[y * 160 + x] = color;
+            }
+        }
+        if (sim_png_save_rgb565(path, pixels, 160, 120, 2) != 0)
+        {
+            err = ESP_FAIL;
+            break;
+        }
+    }
+    (void)sd_storage_service_note_content_change(&usage);
+done:
+    free(pixels);
+    (void)sd_storage_service_usage_release(&usage);
+    return err;
+}
+
 /** @brief Seed bounded, real UTF-8 files for storage UI review. */
 static esp_err_t _sim_storage_fixture(void)
 {
@@ -1883,6 +1947,10 @@ static cJSON *_handle(cJSON *request, bool *ok)
                     (void)sd_storage_service_usage_release(&usage);
                 }
             }
+        }
+        else if (verb != NULL && strcmp(verb, "album") == 0)
+        {
+            *ok = _sim_album_fixture() == ESP_OK;
         }
         else if (verb != NULL && strcmp(verb, "fixture") == 0)
         {
