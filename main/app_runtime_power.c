@@ -11,6 +11,7 @@
 #include "music_service.h"
 #include "recorder_service.h"
 #include "sd_storage_service.h"
+#include "sdkconfig.h"
 
 #include <stdatomic.h>
 
@@ -199,8 +200,9 @@ static esp_err_t _power_request(app_manager_power_action_t action, uint32_t time
     }
     s_deadline_us = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
     atomic_store(&s_status, _power_recording() ? APP_MANAGER_POWER_SAVING : APP_MANAGER_POWER_EXECUTING);
-    if (xTaskCreate(_power_worker, "power_action", 6144U, (void *)(uintptr_t)action,
-                    5U, NULL) != pdPASS)
+    if (xTaskCreatePinnedToCore(_power_worker, "power_action", 6144U,
+                                (void *)(uintptr_t)action, 5U, NULL,
+                                CONFIG_MAIN_PROJECT_TASK_CORE_ID) != pdPASS)
     {
         atomic_store(&s_running, false);
         return ESP_ERR_NO_MEM;

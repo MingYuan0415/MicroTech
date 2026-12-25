@@ -30,13 +30,16 @@ void test_log_write(const char *level, const char *tag, const char *format, ...)
     (void)format;
 }
 
-BaseType_t xTaskCreate(TaskFunction_t entry, const char *name, uint32_t stack_depth,
-                       void *argument, UBaseType_t priority, TaskHandle_t *task)
+BaseType_t xTaskCreatePinnedToCore(TaskFunction_t entry, const char *name,
+                                   uint32_t stack_depth, void *argument,
+                                   UBaseType_t priority, TaskHandle_t *task,
+                                   BaseType_t core_id)
 {
     (void)name;
     (void)stack_depth;
     (void)priority;
     (void)task;
+    assert(core_id == CONFIG_MAIN_PROJECT_TASK_CORE_ID);
     assert(s_worker == NULL);
     s_worker = entry;
     s_argument = argument;
