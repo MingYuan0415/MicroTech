@@ -123,3 +123,51 @@ class SnapshotReportTest(unittest.TestCase):
         self.assertIsNone(after["partitions"][0]["free"])
         (directories[1] / "demo.bin").write_bytes(bytes(131073))
         self.assertIn("-1 B", codesize.package_report_markdown(directories))
+
+    def test_symbol_diff_qualifies_object_names_and_reports_psram(self):
+        before = self.root / "before.json"
+        after = self.root / "after.json"
+        libraries = [{"key": "liba.a", "name": "liba.a", "size": 10, "internal_ram": 10}]
+        before.write_text(json.dumps({
+            "libraries": libraries,
+            "symbols": [
+                {"key": "sym:nav.o:state", "name": "state", "size": 24,
+                 "internal_ram": 24, "object_file": "nav.o"},
+            ],
+        }))
+        after.write_text(json.dumps({
+            "libraries": libraries,
+            "symbols": [
+                {"key": "sym:nav.o:bss", "name": "bss.0", "size": 24,
+                 "psram": 24, "internal_ram": 0, "object_file": "nav.o"},
+                {"key": "sym:ui.o:bss", "name": "bss.0", "size": 12,
+                 "psram": 12, "internal_ram": 0, "object_file": "ui.o"},
+            ],
+        }))
+
+        def run(fmt):
+            return subprocess.check_output(
+                [sys.executable, str(SKILL / "scripts" / "compare_codesize.py"),
+                 str(before), str(after), "--type", "json", "--symbol-diff", "--format", fmt],
+                text=True, stderr=subprocess.PIPE,
+            )
+
+        markdown = run("markdown")
+        report = json.loads(run("json"))
+
+        self.assertIn("| RAM | PSRAM |", markdown)
+        self.assertIn("| bss.0 (nav.o) | other | 24 B | 0 B | 0 B | 24 B |", markdown)
+        self.assertIn("| bss.0 (ui.o) | other | 12 B | 0 B | 0 B | 12 B |", markdown)
+
+        added = {item["key"]: item for item in report["added_symbols"]}
+        self.assertEqual(set(added), {"sym:nav.o:bss", "sym:ui.o:bss"})
+        for key, object_file, psram in (("sym:nav.o:bss", "nav.o", 24),
+                                        ("sym:ui.o:bss", "ui.o", 12)):
+            self.assertEqual(added[key]["name"], "bss.0")
+            self.assertEqual(added[key]["object_file"], object_file)
+            self.assertEqual(added[key]["psram"], psram)
+            self.assertEqual(added[key]["internal_ram"], 0)
+        removed = report["removed_symbols"]
+        self.assertEqual(len(removed), 1)
+        self.assertEqual(removed[0]["key"], "sym:nav.o:state")
+        self.assertEqual(removed[0]["internal_ram"], 24)

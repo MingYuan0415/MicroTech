@@ -39,6 +39,7 @@ class ModuleStats:
     psram: int = 0
     l2ram: int = 0
     total_size: Optional[int] = None
+    object_file: str = ""
 
     @property
     def flash(self) -> int:
@@ -199,6 +200,7 @@ def make_stats_from_json_entry(entry: Dict[str, Any], default_key: str = "unknow
         key=key,
         name=entry.get("name", key),
         path=entry.get("path", entry.get("library_key", key)),
+        object_file=entry.get("object_file") or "",
         domain=entry.get("domain", "other"),
         text=text,
         data=data,
@@ -512,12 +514,15 @@ def append_added_removed_table(lines: List[str], title: str, modules: List[Modul
         return
     lines.append(title)
     lines.append("")
-    lines.append("| Name | Domain | Total | Flash | RAM |")
-    lines.append("|------|--------|-------|-------|-----|")
+    lines.append("| Name | Domain | Total | Flash | RAM | PSRAM |")
+    lines.append("|------|--------|-------|-------|-----|-------|")
     for module in modules[:top_n]:
+        name = module.name
+        if module.object_file:
+            name = f"{name} ({module.object_file})"
         lines.append(
-            f"| {module.name} | {module.domain or 'other'} | {format_size(module.total)} | "
-            f"{format_size(module.flash)} | {format_size(module.ram)} |"
+            f"| {name} | {module.domain or 'other'} | {format_size(module.total)} | "
+            f"{format_size(module.flash)} | {format_size(module.ram)} | {format_size(module.psram)} |"
         )
     lines.append("")
 
@@ -569,24 +574,8 @@ def generate_markdown_report(report: CompareReport, threshold: float = 5.0, top_
             lines.append(f"| {diff.name} | {format_size(diff.before.total)} | {format_size(diff.after.total)} | {format_delta(diff.delta_total)} | {marker} {diff.percent_change:+.1f}% |")
         lines.append("")
 
-    if report.added_modules:
-        lines.append("## Added Libraries")
-        lines.append("")
-        lines.append("| Library | Size | Flash | RAM |")
-        lines.append("|---------|------|-------|-----|")
-        for module in report.added_modules[:10]:
-            lines.append(f"| {module.name} | {format_size(module.total)} | {format_size(module.flash)} | {format_size(module.ram)} |")
-        lines.append("")
-
-    if report.removed_modules:
-        lines.append("## Removed Libraries")
-        lines.append("")
-        lines.append("| Library | Size | Flash | RAM |")
-        lines.append("|---------|------|-------|-----|")
-        for module in report.removed_modules[:10]:
-            lines.append(f"| {module.name} | {format_size(module.total)} | {format_size(module.flash)} | {format_size(module.ram)} |")
-        lines.append("")
-
+    append_added_removed_table(lines, "## Added Libraries", report.added_modules, 10)
+    append_added_removed_table(lines, "## Removed Libraries", report.removed_modules, 10)
     append_added_removed_table(lines, "Added Objects", report.added_objects, top_n)
     append_added_removed_table(lines, "Removed Objects", report.removed_objects, top_n)
     append_added_removed_table(lines, "Added Symbols", report.added_symbols, top_n)
@@ -641,6 +630,23 @@ def generate_json_report(report: CompareReport) -> str:
             "percent_change": round(diff.percent_change, 2),
         }
 
+    def added_removed_to_json(modules: List[ModuleStats]) -> List[Dict[str, Any]]:
+        result = []
+        for mod in modules:
+            entry: Dict[str, Any] = {
+                "key": mod.key,
+                "name": mod.name,
+                "total": mod.total,
+                "flash_load": mod.flash,
+                "internal_ram": mod.ram,
+                "psram": mod.psram,
+                "l2ram": mod.l2ram,
+            }
+            if mod.object_file:
+                entry["object_file"] = mod.object_file
+            result.append(entry)
+        return result
+
     data = {
         "schema_version": 2,
         "tool_version": "2.0",
@@ -684,12 +690,12 @@ def generate_json_report(report: CompareReport) -> str:
         "modules": [diff_to_json(diff) for diff in report.diffs],
         "objects": [diff_to_json(diff) for diff in report.object_diffs],
         "symbols": [diff_to_json(diff) for diff in report.symbol_diffs],
-        "added": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.added_modules],
-        "removed": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.removed_modules],
-        "added_objects": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.added_objects],
-        "removed_objects": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.removed_objects],
-        "added_symbols": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.added_symbols],
-        "removed_symbols": [{"key": mod.key, "name": mod.name, "total": mod.total} for mod in report.removed_symbols],
+        "added": added_removed_to_json(report.added_modules),
+        "removed": added_removed_to_json(report.removed_modules),
+        "added_objects": added_removed_to_json(report.added_objects),
+        "removed_objects": added_removed_to_json(report.removed_objects),
+        "added_symbols": added_removed_to_json(report.added_symbols),
+        "removed_symbols": added_removed_to_json(report.removed_symbols),
     }
     return json.dumps(data, indent=2, ensure_ascii=False)
 
