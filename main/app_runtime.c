@@ -3,6 +3,7 @@
 
 #include "app_runtime.h"
 #include "app_runtime_pm.h"
+#include "app_runtime_power.h"
 #include "app_runtime_control.h"
 #include "app_product_config.h"
 
@@ -885,6 +886,7 @@ static esp_err_t _app_runtime_stop_foundations(void)
 static esp_err_t _app_runtime_unwind(void)
 {
     atomic_store(&s_runtime_state, APP_RUNTIME_STOPPING);
+    app_runtime_power_close();
     app_runtime_pm_close_admission();
 
     esp_err_t result = ESP_OK;
@@ -1219,6 +1221,7 @@ static esp_err_t _app_runtime_start_app_services(
         .standby_supported = context->product->system_pm_supported,
         .control_center_ops = app_runtime_control_get_ops(),
         .key_action_ops = app_runtime_control_get_key_action_ops(),
+        .power_ops = app_runtime_power_get_ops(),
         .max_resident_apps = context->product->app_max_resident_apps,
         .resident_policy = context->product->app_resident_policy,
         .app_forward_transition = {
@@ -1876,6 +1879,8 @@ esp_err_t app_runtime_start(void)
 
     atomic_store(&s_runtime_state, APP_RUNTIME_READY);
     app_runtime_pm_open_admission();
+    app_runtime_power_open(s_ownership.recorder_attempted, s_ownership.music_attempted,
+                           s_ownership.sd_attempted);
     return result;
 
 failed:

@@ -282,6 +282,8 @@ set(SIM_LAYER_SOURCES
     "${APP_CORE}/src/app_manager_lifecycle.c"
     "${APP_CORE}/src/app_manager_lifecycle_api.c"
     "${APP_CORE}/src/app_manager_task_switcher.c"
+    "${APP_CORE}/src/app_manager_power_menu.c"
+    "${APP_CORE}/src/app_manager_power_view.c"
     "${APP_CORE}/src/app_manager_control_center.c"
     "${APP_CORE}/src/app_manager_control_detail.c"
     "${APP_CORE}/src/app_manager_charging.c"

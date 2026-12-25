@@ -28,6 +28,16 @@ void app_runtime_pm_close_admission(void);
 void app_runtime_pm_open_admission(void);
 
 /**
+ * @brief Suspend service participants while keeping input and display available.
+ * @param deadline_us Absolute monotonic deadline in microseconds.
+ * @return ESP_OK on success, or the first suspend error after rollback.
+ */
+esp_err_t app_runtime_pm_prepare_shutdown(int64_t deadline_us);
+
+/** @brief Resume services if a terminal power action returned. */
+esp_err_t app_runtime_pm_restore_shutdown(void);
+
+/**
  * @brief Build the system PM configuration from registered BSP operations.
  *
  * @param config receives the complete system PM configuration.

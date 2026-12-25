@@ -9,6 +9,9 @@
  * @param ticks_to_delay is the requested delay in fake ticks.
  */
 void vTaskDelay(TickType_t ticks_to_delay);
+BaseType_t xTaskCreate(TaskFunction_t entry, const char *name, uint32_t stack_depth,
+                       void *argument, UBaseType_t priority, TaskHandle_t *task);
+void vTaskDelete(TaskHandle_t task);
 BaseType_t xTaskNotifyGive(TaskHandle_t task);
 uint32_t ulTaskNotifyTake(BaseType_t clear_on_exit,
                           TickType_t timeout_ticks);

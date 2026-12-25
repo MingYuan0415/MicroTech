@@ -26,6 +26,7 @@
 #include "freertos/task.h"
 
 #include "sim_lv_adapter.h"
+#include "sim_bsp.h"
 #include "sim_mmap_assets.h"
 #include "sim_fs.h"
 
@@ -65,7 +66,7 @@ static pthread_mutex_t s_step_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t s_step_wake = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t s_step_done = PTHREAD_COND_INITIALIZER;
 static uint64_t s_ci_base_ns;
-static uint32_t s_ci_ms;
+static atomic_uint s_ci_ms;
 static uint32_t s_ci_target_ms;
 static bool s_step_pending;
 static bool s_step_ack;
@@ -427,6 +428,7 @@ static void _worker_main(void *arg)
             {
                 break;
             }
+            sim_bsp_poll_keys();
             if (!atomic_load(&s_paused))
             {
                 (void)pthread_mutex_lock(&s_lv_lock);
@@ -445,6 +447,7 @@ static void _worker_main(void *arg)
             (void)pthread_mutex_unlock(&s_step_lock);
             continue;
         }
+        sim_bsp_poll_keys();
         if (!atomic_load(&s_paused))
         {
             (void)pthread_mutex_lock(&s_lv_lock);

@@ -55,6 +55,10 @@ esp_err_t sim_bsp_input_register(void (*cb)(app_manager_key_t key,
         app_manager_key_event_t event,
         void *user_data),
                                  void *user_data);
+/** @brief Unregister the input callback and reset simulated key state. */
+void sim_bsp_input_unregister(void);
+/** @brief Advance held-key long-press detection using the LVGL tick clock. */
+void sim_bsp_poll_keys(void);
 /** @brief Suspend screen state observer for standby fake data. */
 bool sim_bsp_screen_is_suspended(void);
 /** @brief Current brightness byte stored by the screen ops fake. */

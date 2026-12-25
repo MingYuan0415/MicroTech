@@ -225,7 +225,57 @@ static esp_err_t _input_register(void (*cb)(app_manager_key_t,
 
 static esp_err_t _input_unregister(void)
 {
+    sim_bsp_input_unregister();
     return ESP_OK;
+}
+
+static uint32_t s_power_tick;
+static uint32_t s_power_timeout;
+static bool s_power_saving;
+
+static bool _sim_can_power_off(void)
+{
+    return true;
+}
+
+static bool _sim_is_recording(void)
+{
+    recorder_service_snapshot_t snapshot;
+    return recorder_service_get_snapshot(&snapshot) == ESP_OK &&
+           (snapshot.state == RECORDER_SERVICE_RECORDING || snapshot.state == RECORDER_SERVICE_PAUSED);
+}
+
+static esp_err_t _sim_power_request(app_manager_power_action_t action, uint32_t timeout_ms)
+{
+    s_power_timeout = timeout_ms;
+    s_power_tick = lv_tick_get();
+    s_power_saving = _sim_is_recording();
+    fprintf(stderr, "sim power: %s\n", action == APP_MANAGER_POWER_OFF ? "off" : "restart");
+    return s_power_saving ? recorder_service_stop() : ESP_OK;
+}
+
+static app_manager_power_status_t _sim_power_status(void)
+{
+    if (s_power_saving)
+    {
+        recorder_service_snapshot_t snapshot;
+        if (recorder_service_get_snapshot(&snapshot) != ESP_OK || snapshot.state == RECORDER_SERVICE_ERROR ||
+                lv_tick_elaps(s_power_tick) >= s_power_timeout)
+        {
+            return APP_MANAGER_POWER_SAVE_FAILED;
+        }
+        if (snapshot.operation_pending || snapshot.state != RECORDER_SERVICE_IDLE ||
+                recorder_service_is_busy())
+        {
+            return APP_MANAGER_POWER_SAVING;
+        }
+        if (snapshot.last_error != ESP_OK)
+        {
+            return APP_MANAGER_POWER_SAVE_FAILED;
+        }
+        s_power_saving = false;
+    }
+    return lv_tick_elaps(s_power_tick) < 700U ? APP_MANAGER_POWER_EXECUTING : APP_MANAGER_POWER_SIMULATED;
 }
 
 /* Reserve mailbox slots for page commands and synchronous UI calls. */
@@ -492,6 +542,12 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
             .set_volume_persisted = _cc_set_volume_persisted,
             .get_mute = audio_service_get_mute,
             .set_mute = audio_service_set_mute,
+        },
+        .power_ops = {
+            .can_power_off = _sim_can_power_off,
+            .is_recording = _sim_is_recording,
+            .request = _sim_power_request,
+            .status = _sim_power_status,
         },
         .key_action_ops = {
             .get_volume = _cc_get_volume,

@@ -4,6 +4,7 @@
 #include "app_manager_config.h"
 #include "apps_persistence.h"
 #include "app_runtime_pm.h"
+#include "app_runtime_power.h"
 #include "app_storage.h"
 #include "chore_service.h"
 #include "connectivity_manager.h"
@@ -973,6 +974,25 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
 }
 
 void app_runtime_pm_reset(void)
+{
+}
+
+app_manager_power_ops_t app_runtime_power_get_ops(void)
+{
+    return (app_manager_power_ops_t)
+    {
+        0
+    };
+}
+
+void app_runtime_power_open(bool recorder, bool music, bool sd)
+{
+    (void)recorder;
+    (void)music;
+    (void)sd;
+}
+
+void app_runtime_power_close(void)
 {
 }
 

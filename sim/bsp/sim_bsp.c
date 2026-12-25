@@ -1,4 +1,5 @@
 /** @file Simulated board implementation (M1: framebuffer + panel blit). */
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +8,7 @@
 #include "driver/gpio.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_touch.h"
+#include "lvgl.h"
 #include "sim_bsp.h"
 
 struct sim_panel
@@ -267,9 +269,34 @@ uint8_t sim_bsp_brightness(void)
     return (uint8_t)atomic_load(&s_brightness);
 }
 
+#define SIM_KEY_LONG_PRESS_MS 1000U
+
+static pthread_mutex_t s_input_lock = PTHREAD_MUTEX_INITIALIZER;
 static void (*s_input_cb)(app_manager_key_t key, app_manager_key_event_t event,
                           void *user_data);
 static void *s_input_user;
+static bool s_key_pressed[2];
+static bool s_key_long_sent[2];
+static uint32_t s_key_press_tick[2];
+
+static void _sim_bsp_key_reset(void)
+{
+    memset(s_key_pressed, 0, sizeof(s_key_pressed));
+    memset(s_key_long_sent, 0, sizeof(s_key_long_sent));
+    memset(s_key_press_tick, 0, sizeof(s_key_press_tick));
+}
+
+static void _sim_bsp_key_check_long(unsigned int index, uint32_t now)
+{
+    if (s_key_pressed[index] && !s_key_long_sent[index] &&
+            (uint32_t)(now - s_key_press_tick[index]) >= SIM_KEY_LONG_PRESS_MS)
+    {
+        app_manager_key_t mapped = (index == 0U) ? APP_MANAGER_KEY_HOME
+                                   : APP_MANAGER_KEY_POWER;
+        s_key_long_sent[index] = true;
+        s_input_cb(mapped, APP_MANAGER_KEY_EVENT_LONG_PRESS, s_input_user);
+    }
+}
 
 esp_err_t sim_bsp_input_register(void (*cb)(app_manager_key_t key,
         app_manager_key_event_t event,
@@ -280,30 +307,80 @@ esp_err_t sim_bsp_input_register(void (*cb)(app_manager_key_t key,
     {
         return ESP_ERR_INVALID_ARG;
     }
+    pthread_mutex_lock(&s_input_lock);
     s_input_cb = cb;
     s_input_user = user_data;
+    _sim_bsp_key_reset();
+    pthread_mutex_unlock(&s_input_lock);
     return ESP_OK;
+}
+
+void sim_bsp_input_unregister(void)
+{
+    pthread_mutex_lock(&s_input_lock);
+    s_input_cb = NULL;
+    s_input_user = NULL;
+    _sim_bsp_key_reset();
+    pthread_mutex_unlock(&s_input_lock);
+}
+
+void sim_bsp_poll_keys(void)
+{
+    pthread_mutex_lock(&s_input_lock);
+    const uint32_t now = lv_tick_get();
+    if (s_input_cb != NULL)
+    {
+        for (unsigned int i = 0U; i < 2U; ++i)
+        {
+            _sim_bsp_key_check_long(i, now);
+        }
+    }
+    pthread_mutex_unlock(&s_input_lock);
 }
 
 esp_err_t sim_bsp_key(sim_key_t key, sim_key_action_t action)
 {
+    unsigned int index;
     app_manager_key_t mapped;
-    app_manager_key_event_t event;
 
+    if (key != SIM_KEY_BOOT && key != SIM_KEY_POWER)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    index = (key == SIM_KEY_BOOT) ? 0U : 1U;
+    mapped = (key == SIM_KEY_BOOT) ? APP_MANAGER_KEY_HOME : APP_MANAGER_KEY_POWER;
+
+    pthread_mutex_lock(&s_input_lock);
     if (s_input_cb == NULL)
     {
+        pthread_mutex_unlock(&s_input_lock);
         return ESP_ERR_INVALID_STATE;
     }
-    mapped = (key == SIM_KEY_BOOT) ? APP_MANAGER_KEY_HOME : APP_MANAGER_KEY_POWER;
-    /* Board debouncer semantics: a short press releases as UP plus CLICK. */
-    event = (action == SIM_KEY_ACTION_PRESS)
-            ? APP_MANAGER_KEY_EVENT_DOWN
-            : APP_MANAGER_KEY_EVENT_UP;
-    s_input_cb(mapped, event, s_input_user);
-    if (action == SIM_KEY_ACTION_RELEASE)
+    if (action == SIM_KEY_ACTION_PRESS)
     {
-        s_input_cb(mapped, APP_MANAGER_KEY_EVENT_CLICK, s_input_user);
+        if (!s_key_pressed[index])
+        {
+            s_key_pressed[index] = true;
+            s_key_long_sent[index] = false;
+            s_key_press_tick[index] = lv_tick_get();
+            s_input_cb(mapped, APP_MANAGER_KEY_EVENT_DOWN, s_input_user);
+        }
     }
+    else if (action == SIM_KEY_ACTION_RELEASE)
+    {
+        if (s_key_pressed[index])
+        {
+            _sim_bsp_key_check_long(index, lv_tick_get());
+        }
+        s_input_cb(mapped, APP_MANAGER_KEY_EVENT_UP, s_input_user);
+        if (!s_key_long_sent[index])
+        {
+            s_input_cb(mapped, APP_MANAGER_KEY_EVENT_CLICK, s_input_user);
+        }
+        s_key_pressed[index] = false;
+        s_key_long_sent[index] = false;
+    }
+    pthread_mutex_unlock(&s_input_lock);
     return ESP_OK;
 }
 

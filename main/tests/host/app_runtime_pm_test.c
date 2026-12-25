@@ -1218,6 +1218,17 @@ static void _test_device_link_standby_participant(void)
 
 int main(void)
 {
+    /* A P4 shutdown drains the same services without requiring a sleep
+     * descriptor, pausing physical keys or entering light sleep. */
+    _test_reset();
+    assert(app_runtime_pm_prepare_shutdown(1000000) == ESP_OK);
+    assert(app_runtime_pm_restore_shutdown() == ESP_OK);
+    const test_call_t shutdown[] =
+    {
+        TEST_CALL_CHORE_SUSPEND, TEST_CALL_POWER_SUSPEND,
+        TEST_CALL_POWER_RESUME, TEST_CALL_CHORE_RESUME,
+    };
+    _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
     _test_config_and_bridges();
     _test_standby_admission();
     _test_standby_race();

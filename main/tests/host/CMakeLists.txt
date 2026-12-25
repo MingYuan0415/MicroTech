@@ -206,6 +206,14 @@ target_link_libraries(app_runtime_pm_test PRIVATE Threads::Threads)
 configure_main_host_target(app_runtime_pm_test)
 add_main_host_test(app_runtime_pm_test app_runtime_pm_test)
 
+add_executable(app_runtime_power_test
+    app_runtime_power_test.c
+    ../../app_runtime_power.c
+)
+target_include_directories(app_runtime_power_test PRIVATE ${runtime_includes})
+configure_main_host_target(app_runtime_power_test)
+add_main_host_test(app_runtime_power_test app_runtime_power_test)
+
 add_executable(app_runtime_control_test
     app_runtime_control_test.c
     ../../app_runtime_control.c

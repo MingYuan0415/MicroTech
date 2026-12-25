@@ -68,6 +68,8 @@ add_executable(test_cross_layer
     "${APP_CORE}/src/app_manager_navigation.c"
     "${APP_CORE}/src/app_manager_presentation.c"
     "${APP_CORE}/src/app_manager_task_switcher.c"
+    "${APP_CORE}/src/app_manager_power_menu.c"
+    "${APP_CORE}/src/app_manager_power_view.c"
     "${APP_CORE}/src/app_manager_control_center.c"
     "${APP_CORE}/src/app_manager_control_detail.c"
     "${APP_CORE}/src/app_manager_charging.c"

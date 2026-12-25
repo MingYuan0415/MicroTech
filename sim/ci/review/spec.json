@@ -203,8 +203,8 @@
             {"cmd": "tap_text", "text": "电源键"},
             {"cmd": "step", "ms": 330}
           ],
-          "expect_visible": ["电源键", "开关屏幕"],
-          "single_line": ["开关屏幕"]
+          "expect_visible": ["电源键", "开关屏幕", "电源菜单"],
+          "single_line": ["开关屏幕", "电源菜单"]
         },
         {
           "name": "reset_sheet",
@@ -2439,6 +2439,19 @@
           ],
           "expect_visible": ["天气"],
           "expect_absent": ["倒计时", "进行中", "未来三小时"]
+        },
+        {
+          "name": "power_menu",
+          "fresh": true,
+          "seed": [
+            {"cmd": "key", "button": "power", "action": "press"},
+            {"cmd": "step", "times": 45},
+            {"cmd": "key", "button": "power", "action": "release"},
+            {"cmd": "step", "times": 10}
+          ],
+          "expect_modal": ["电源菜单", "关机", "重启", "取消"],
+          "expect_absent": ["请松开电源键"],
+          "single_line": ["电源菜单", "关机", "重启", "取消"]
         },
         {
           "name": "switcher_empty",

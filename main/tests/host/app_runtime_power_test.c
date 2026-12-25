@@ -1,0 +1,203 @@
+#include "app_runtime_power.h"
+#include "app_runtime_pm.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/task.h"
+#include "music_service.h"
+#include "recorder_service.h"
+#include "sd_storage_service.h"
+
+#include <assert.h>
+#include <stddef.h>
+
+static TaskFunction_t s_worker;
+static void *s_argument;
+static int64_t s_now;
+static recorder_service_snapshot_t s_snapshot;
+static bool s_fail_save;
+static bool s_storage_busy;
+static bool s_prepared;
+static bool s_locked;
+static unsigned s_off_count;
+static unsigned s_restart_count;
+static esp_err_t s_off_result;
+
+void test_log_write(const char *level, const char *tag, const char *format, ...)
+{
+    (void)level;
+    (void)tag;
+    (void)format;
+}
+
+BaseType_t xTaskCreate(TaskFunction_t entry, const char *name, uint32_t stack_depth,
+                       void *argument, UBaseType_t priority, TaskHandle_t *task)
+{
+    (void)name;
+    (void)stack_depth;
+    (void)priority;
+    (void)task;
+    assert(s_worker == NULL);
+    s_worker = entry;
+    s_argument = argument;
+    return pdPASS;
+}
+
+void vTaskDelete(TaskHandle_t task)
+{
+    assert(task == NULL);
+    s_worker = NULL;
+}
+
+int64_t esp_timer_get_time(void)
+{
+    return s_now;
+}
+
+void vTaskDelay(TickType_t ticks)
+{
+    s_now += ticks * 1000;
+    if (s_snapshot.operation_pending)
+    {
+        assert(!s_prepared);
+        s_snapshot.operation_pending = false;
+        s_snapshot.state = s_fail_save ? RECORDER_SERVICE_ERROR : RECORDER_SERVICE_IDLE;
+        s_snapshot.last_error = s_fail_save ? ESP_FAIL : ESP_OK;
+    }
+}
+
+esp_err_t recorder_service_get_snapshot(recorder_service_snapshot_t *snapshot)
+{
+    *snapshot = s_snapshot;
+    return ESP_OK;
+}
+
+bool recorder_service_is_busy(void)
+{
+    return s_snapshot.operation_pending;
+}
+
+esp_err_t recorder_service_stop(void)
+{
+    ++s_snapshot.operation_id;
+    s_snapshot.operation_pending = true;
+    return ESP_OK;
+}
+
+esp_err_t recorder_service_stop_playback(void)
+{
+    return recorder_service_stop();
+}
+
+bool music_service_is_playing(void)
+{
+    return false;
+}
+
+esp_err_t music_service_stop(void)
+{
+    return ESP_OK;
+}
+
+esp_err_t app_runtime_pm_prepare_shutdown(int64_t deadline_us)
+{
+    assert(!s_snapshot.operation_pending && s_now < deadline_us);
+    s_prepared = true;
+    return ESP_OK;
+}
+
+esp_err_t app_runtime_pm_restore_shutdown(void)
+{
+    assert(s_prepared && !s_locked);
+    s_prepared = false;
+    return ESP_OK;
+}
+
+esp_err_t sd_storage_service_get_snapshot(sd_storage_service_snapshot_t *snapshot)
+{
+    *snapshot = (sd_storage_service_snapshot_t)
+    {
+        .phase = SD_STORAGE_SERVICE_PHASE_MOUNTED,
+        .mounted = true,
+    };
+    return ESP_OK;
+}
+
+esp_err_t sd_storage_service_usage_acquire(sd_storage_service_usage_kind_t kind,
+        sd_storage_service_usage_t *usage)
+{
+    assert(s_prepared && kind == SD_STORAGE_SERVICE_USAGE_MAINTENANCE);
+    if (s_storage_busy)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_locked = true;
+    usage->token = 1U;
+    return ESP_OK;
+}
+
+esp_err_t sd_storage_service_usage_release(const sd_storage_service_usage_t *usage)
+{
+    assert(s_locked && usage->token == 1U);
+    s_locked = false;
+    return ESP_OK;
+}
+
+static esp_err_t _test_off(void)
+{
+    assert(s_locked && s_prepared);
+    ++s_off_count;
+    return s_off_result;
+}
+
+const bsp_power_ops_t *bsp_hal_get_power(void)
+{
+    static const bsp_power_ops_t ops = {.power_off = _test_off};
+    return &ops;
+}
+
+void esp_restart(void)
+{
+    assert(s_locked && s_prepared);
+    ++s_restart_count;
+}
+
+int main(void)
+{
+    const app_manager_power_ops_t ops = app_runtime_power_get_ops();
+    app_runtime_power_open(true, true, true);
+    s_snapshot.state = RECORDER_SERVICE_RECORDING;
+    assert(ops.can_power_off() && ops.is_recording());
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_OK);
+    assert(ops.status() == APP_MANAGER_POWER_SAVING);
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_ERR_INVALID_STATE);
+    s_worker(s_argument);
+    assert(s_off_count == 1U && !s_locked && !s_prepared);
+    assert(s_now >= 2000000 && ops.status() == APP_MANAGER_POWER_FAILED);
+
+    s_snapshot.state = RECORDER_SERVICE_PAUSED;
+    s_fail_save = true;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED && s_restart_count == 0U);
+
+    s_snapshot.state = RECORDER_SERVICE_IDLE;
+    s_storage_busy = true;
+    const int64_t start = s_now;
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_now - start == 10000000 && ops.status() == APP_MANAGER_POWER_BUSY);
+    assert(s_off_count == 1U && !s_prepared);
+
+    s_storage_busy = false;
+    s_off_result = ESP_FAIL;
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_off_count == 2U && !s_locked && !s_prepared);
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_restart_count == 1U && !s_locked && !s_prepared);
+    app_runtime_power_close();
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_ERR_INVALID_STATE);
+    return 0;
+}

@@ -397,7 +397,8 @@ shallow nodes, `total`, and `truncated`), `sim.inspect {layer?,path,depth?,
 max_nodes?}` (one path subtree), `sim.hit_test {x,y}` (topmost touch target),
 `sim.query_geometry {x,y}` or `{layer,path}` (coords, content coords, click
 area, scroll and overflow state), `sim.touch {action,x,y}`,
-`sim.key {button,action}` (press/release/click), `sim.navigate {app}` (posts to
+`sim.key {button,action}` (press/release/click, holding for 1000 ms of LVGL
+time emits one long press and suppresses the release click), `sim.navigate {app}` (posts to
 the mailbox, does not block), `sim.apps` (the registered App list plus
 `active_page`, `page_stack_valid`, `page_stack_transitioning`,
 `page_stack_stable`, and the complete retained `music_pages` stack; normal mode

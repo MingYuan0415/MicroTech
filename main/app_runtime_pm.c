@@ -4,6 +4,7 @@
 #include "app_runtime_pm.h"
 
 #include "app_manager.h"
+#include "esp_timer.h"
 #include "audio_service.h"
 #include "chore_service.h"
 #include "connectivity_manager.h"
@@ -301,10 +302,19 @@ static esp_err_t _app_runtime_pm_prepare_failed(
     return primary_error;
 }
 
-static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
-        void *context)
+static uint32_t _app_runtime_pm_timeout(uint32_t timeout_ms, int64_t deadline_us)
 {
-    app_runtime_sleep_context_t *sleep = context;
+    if (deadline_us == 0)
+    {
+        return timeout_ms;
+    }
+    const int64_t remaining = deadline_us - esp_timer_get_time();
+    return remaining > 0 ? (uint32_t)((remaining + 999) / 1000) : 0U;
+}
+
+static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
+        app_runtime_sleep_context_t *sleep, int64_t deadline_us)
+{
     esp_err_t result = ESP_OK;
     if (sleep->chore_resume_required ||
             sleep->device_link_resume_required ||
@@ -334,7 +344,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     /* The chore worker is the first service to suspend and the last to
      * resume so its queued jobs never run while other services sleep. */
     sleep->chore_resume_required = true;
-    result = chore_service_suspend(timeout_ms);
+    result = chore_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
     if (result != ESP_OK)
     {
         goto rollback;
@@ -345,7 +355,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
         /* Close admission and wait for in-flight file work. A running format
          * makes this time out, which rolls the standby request back. */
         sleep->file_resume_required = true;
-        result = file_service_suspend(timeout_ms);
+        result = file_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result != ESP_OK)
         {
             if (result != ESP_ERR_TIMEOUT)
@@ -364,7 +374,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
          * standby preparation must fail, with the resume obligation kept
          * armed; only a definite pre-enqueue failure clears it. */
         sleep->device_link_resume_required = true;
-        result = device_link_service_suspend(timeout_ms);
+        result = device_link_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result == ESP_ERR_TIMEOUT)
         {
             goto rollback;
@@ -379,7 +389,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     if (sleep->weather_participant)
     {
         sleep->weather_resume_required = true;
-        result = weather_service_suspend(timeout_ms);
+        result = weather_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result != ESP_OK)
         {
             goto rollback;
@@ -389,7 +399,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     if (sleep->connectivity_participant)
     {
         sleep->connectivity_resume_required = true;
-        result = connectivity_manager_suspend(timeout_ms);
+        result = connectivity_manager_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result != ESP_OK)
         {
             goto rollback;
@@ -399,7 +409,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     if (sleep->audio_participant)
     {
         bool resume_required = false;
-        result = audio_service_suspend(timeout_ms, &resume_required);
+        result = audio_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us), &resume_required);
         sleep->audio_resume_required = resume_required;
         if (result != ESP_OK)
         {
@@ -410,7 +420,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     if (sleep->imu_participant)
     {
         sleep->imu_resume_required = true;
-        result = imu_service_suspend(timeout_ms);
+        result = imu_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result != ESP_OK)
         {
             goto rollback;
@@ -420,7 +430,7 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     if (sleep->time_participant)
     {
         sleep->time_resume_required = true;
-        result = time_service_suspend(timeout_ms);
+        result = time_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
         if (result != ESP_OK)
         {
             goto rollback;
@@ -428,12 +438,16 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
     }
 
     sleep->power_resume_required = true;
-    result = power_service_suspend(timeout_ms);
+    result = power_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
     if (result != ESP_OK)
     {
         goto rollback;
     }
 
+    if (deadline_us != 0)
+    {
+        return ESP_OK;
+    }
     sleep->input_resume_required = true;
     result = sleep->input->prepare_sleep(timeout_ms);
     if (result != ESP_OK)
@@ -449,6 +463,28 @@ static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms,
 
 rollback:
     return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+}
+
+static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms, void *context)
+{
+    return _app_runtime_pm_prepare_services(timeout_ms, context, 0);
+}
+
+esp_err_t app_runtime_pm_prepare_shutdown(int64_t deadline_us)
+{
+    const esp_err_t result = _app_runtime_pm_cancel_standby();
+    if (result != ESP_OK)
+    {
+        return result;
+    }
+    /* No input suspension or light-sleep commit. Keep the PMU bus and UI live. */
+    return _app_runtime_pm_prepare_services(APP_RUNTIME_SLEEP_TIMEOUT_MS,
+                                            &s_sleep_context, deadline_us);
+}
+
+esp_err_t app_runtime_pm_restore_shutdown(void)
+{
+    return _app_runtime_pm_complete_sleep(APP_RUNTIME_SLEEP_TIMEOUT_MS, &s_sleep_context);
 }
 
 static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,

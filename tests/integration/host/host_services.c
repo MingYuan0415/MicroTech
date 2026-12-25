@@ -1,6 +1,7 @@
 #include "apps_integration_runtime.h"
 
 #include "app_manager.h"
+#include "app_manager_power_menu.h"
 #include "app_manager_display.h"
 #include "app_manager_keymap.h"
 #include "audio_service.h"
@@ -113,6 +114,8 @@ static void _host_key_bindings_reset(void)
         APP_MANAGER_KEY_ACTION_TASK_SWITCHER;
     s_key_bindings[APP_MANAGER_KEY_POWER][APP_MANAGER_KEY_GESTURE_SINGLE] =
         APP_MANAGER_KEY_ACTION_SCREEN_TOGGLE;
+    s_key_bindings[APP_MANAGER_KEY_POWER][APP_MANAGER_KEY_GESTURE_LONG] =
+        APP_MANAGER_KEY_ACTION_POWER_MENU;
 }
 
 void host_runtime_reset(void)
@@ -1342,6 +1345,16 @@ esp_err_t app_manager_key_binding_reset_defaults(void)
 {
     _host_key_bindings_reset();
     return ESP_OK;
+}
+
+uint32_t app_manager_control_prepare_power(void)
+{
+    return 1U;
+}
+
+bool app_manager_control_power_ready(uint32_t sequence)
+{
+    return sequence == 1U;
 }
 
 void app_manager_pm_hold_display(uint32_t duration_ms)
