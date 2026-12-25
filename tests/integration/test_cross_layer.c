@@ -3571,8 +3571,7 @@ static void _test_weather_refresh_without_snapshots(void)
 
 static esp_err_t _fail_weather_allocation_on_ui(void *arg)
 {
-    (void)arg;
-    host_lv_snapshot_fail_next_allocations(1U);
+    host_lv_snapshot_fail_next_allocations(*(const unsigned *)arg);
     return ESP_OK;
 }
 
@@ -3630,17 +3629,21 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
     assert(host_weather_snapshot_lease_count() == 0U);
     assert(_snapshot_transition_counts().live_allocations == baseline);
 
-    /* The solid fallback must still allow reading and refreshing the page. */
-    assert(app_manager_ui_call(_fail_weather_allocation_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) == ESP_OK);
-    assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
-    assert(_snapshot_transition_counts().live_allocations == baseline);
-    assert(_ui_has_text("31°"));
-    _test_weather_refresh_without_snapshots();
-    _click_back();
-    assert(_wait_for_active(APP_MANAGER_ID_HOME));
-    assert(host_weather_snapshot_lease_count() == 0U);
-    assert(_snapshot_transition_counts().live_allocations == baseline);
+    /* Fall back to the compact texture, then to a solid background. */
+    for (unsigned failures = 1U; failures <= 2U; ++failures)
+    {
+        assert(app_manager_ui_call(_fail_weather_allocation_on_ui, &failures, UI_TIMEOUT_MS) == ESP_OK);
+        assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_WEATHER, NULL) == ESP_OK);
+        assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
+        const size_t textures = failures == 1U ? 1U : 0U;
+        assert(_snapshot_transition_counts().live_allocations == baseline + textures);
+        assert(_ui_has_text("31°"));
+        _test_weather_refresh_without_snapshots();
+        _click_back();
+        assert(_wait_for_active(APP_MANAGER_ID_HOME));
+        assert(host_weather_snapshot_lease_count() == 0U);
+        assert(_snapshot_transition_counts().live_allocations == baseline);
+    }
 }
 
 static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)

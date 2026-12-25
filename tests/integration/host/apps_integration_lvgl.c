@@ -1294,6 +1294,8 @@ lv_obj_t *lv_label_create(lv_obj_t *parent)
     lv_obj_t *label = _host_lv_allocate_object(HOST_LV_OBJECT_LABEL, parent);
     if (label != NULL)
     {
+        label->width = LV_SIZE_CONTENT;
+        label->height = LV_SIZE_CONTENT;
         label->label_long_mode = LV_LABEL_LONG_WRAP;
     }
     return label;
@@ -2292,6 +2294,12 @@ void lv_obj_set_style_image_opa(lv_obj_t *object, lv_opa_t opacity,
     {
         object->image_opacity = opacity;
     }
+}
+
+lv_opa_t lv_obj_get_style_image_opa(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return object == NULL || !object->live ? LV_OPA_TRANSP : object->image_opacity;
 }
 
 void lv_obj_set_style_image_recolor_opa(lv_obj_t *object, lv_opa_t opacity,

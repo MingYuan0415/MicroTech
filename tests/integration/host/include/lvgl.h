@@ -315,6 +315,7 @@ typedef int lv_align_t;
 #define LV_EVENT_SCROLL_BEGIN         18
 #define LV_EVENT_SCROLL_END           19
 #define LV_EVENT_SCROLL               20
+#define LV_EVENT_COVER_CHECK          28
 #define LV_EVENT_DRAW_MAIN            33
 typedef int lv_flex_flow_t;
 typedef int lv_flex_align_t;
@@ -752,6 +753,8 @@ void lv_obj_set_style_image_recolor_opa(lv_obj_t *object, lv_opa_t opacity,
 /** @brief Set the fixed image opacity used to render a Canvas. */
 void lv_obj_set_style_image_opa(lv_obj_t *object, lv_opa_t opacity,
                                 lv_style_selector_t selector);
+/** @brief Return a fake object's image opacity. */
+lv_opa_t lv_obj_get_style_image_opa(const lv_obj_t *object, lv_part_t part);
 /** @brief Remove all fake object styles. */
 void lv_obj_remove_style_all(lv_obj_t *object);
 /** @brief Record invalidation of a fake object. */
