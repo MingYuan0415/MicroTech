@@ -664,6 +664,7 @@ uint32_t ulTaskNotifyTake(BaseType_t clear_on_exit, TickType_t timeout)
             (void)pthread_mutex_unlock(&task->notification_lock);
             return 0U;
         }
+        task->notification_wait = timeout;
         const int wait_result = timeout == portMAX_DELAY ?
                                 pthread_cond_wait(
                                     &task->notification_changed,
@@ -671,6 +672,7 @@ uint32_t ulTaskNotifyTake(BaseType_t clear_on_exit, TickType_t timeout)
                                 pthread_cond_timedwait(
                                     &task->notification_changed,
                                     &task->notification_lock, &deadline);
+        task->notification_wait = 0;
 
         if (wait_result == ETIMEDOUT)
         {
@@ -980,6 +982,14 @@ bool host_freertos_wait_queues_empty(uint32_t timeout_ms)
         (void)nanosleep(&delay, NULL);
     }
     return true;
+}
+
+TickType_t host_freertos_notification_wait(TaskHandle_t task)
+{
+    (void)pthread_mutex_lock(&task->notification_lock);
+    const TickType_t timeout = task->notification_wait;
+    (void)pthread_mutex_unlock(&task->notification_lock);
+    return timeout;
 }
 
 void host_freertos_advance_ticks(TickType_t ticks)

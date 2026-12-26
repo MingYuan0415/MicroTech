@@ -39,6 +39,8 @@ bool host_freertos_wait_queue_delivery_deferred(uint32_t timeout_ms);
 bool host_freertos_wait_queues_empty(uint32_t timeout_ms);
 /** @brief Advance the fake tick count. */
 void host_freertos_advance_ticks(TickType_t ticks);
+/** @brief Return the armed notification timeout, or zero outside a wait. */
+TickType_t host_freertos_notification_wait(TaskHandle_t task);
 /** @brief Count live host semaphores. */
 unsigned host_freertos_live_semaphores(void);
 /** @brief Count live host queues. */

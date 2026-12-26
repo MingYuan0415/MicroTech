@@ -117,7 +117,6 @@ static bool _queue_fill(host_queue *queue, uint32_t length,
         queue->owns_items = true;
     }
     queue->item_size = item_size;
-    queue->capacity = length;
     if (pthread_mutex_init(&queue->lock, NULL) != 0)
     {
         if (queue->owns_items)
@@ -145,6 +144,8 @@ static bool _queue_fill(host_queue *queue, uint32_t length,
         }
         return false;
     }
+    /* Nonzero capacity marks caller-owned storage as in use. */
+    queue->capacity = length;
     return true;
 }
 
@@ -155,12 +156,12 @@ QueueHandle_t xQueueCreate(uint32_t length, uint32_t item_size)
     {
         return NULL;
     }
-    queue->dynamic = true;
     if (!_queue_fill(queue, length, item_size, NULL))
     {
         free(queue);
         return NULL;
     }
+    queue->dynamic = true;
     return queue;
 }
 
@@ -303,6 +304,10 @@ void vQueueDelete(QueueHandle_t queue)
     if (queue->dynamic)
     {
         free(queue);
+    }
+    else
+    {
+        queue->capacity = 0U;
     }
 }
 

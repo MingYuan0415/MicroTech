@@ -2825,11 +2825,13 @@ static bool _test_guarded_removal(void)
     return true;
 }
 
+static _Atomic(TaskHandle_t) s_sharing_worker;
 static atomic_bool s_shared;
 static atomic_bool s_idle;
 
 static bool _test_sharing(void)
 {
+    atomic_store(&s_sharing_worker, xTaskGetCurrentTaskHandle());
     return atomic_load(&s_shared);
 }
 
@@ -2846,7 +2848,13 @@ static bool _wait_parked(void)
         if (connectivity_manager_get_status(&status) == ESP_OK && status.recovery_waiting &&
                 status.retry_delay_ms > 590000U && status.wifi_enabled && !status.manual_hold)
         {
-            return true;
+            /* The snapshot precedes ulTaskNotifyTake. Advancing the host
+             * clock before the worker arms its wait can skip the wake. */
+            const TickType_t wait = host_freertos_notification_wait(atomic_load(&s_sharing_worker));
+            if (wait != portMAX_DELAY && wait > pdMS_TO_TICKS(590000U))
+            {
+                return true;
+            }
         }
         _sleep_one_ms();
     }

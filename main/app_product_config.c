@@ -12,7 +12,8 @@
 #define APP_PRODUCT_DEVICE_LINK_TASK_PRIORITY 4U
 #define APP_PRODUCT_WEATHER_TASK_PRIORITY      4U
 #define APP_PRODUCT_MUSIC_TASK_PRIORITY       4U
-#define APP_PRODUCT_MUSIC_AUDIO_PRIORITY      5U
+/* Keep the decoder ahead of the LVGL worker during page transitions. */
+#define APP_PRODUCT_MUSIC_AUDIO_PRIORITY      7U
 #define APP_PRODUCT_CHORE_TASK_PRIORITY        4U
 
 /* A user-opened Wi-Fi switch with no saved network keeps the radio available

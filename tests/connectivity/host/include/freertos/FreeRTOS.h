@@ -47,6 +47,7 @@ typedef struct host_static_task
     pthread_mutex_t notification_lock;
     pthread_cond_t notification_changed;
     uint32_t notification_count;
+    TickType_t notification_wait;
     void (*entry)(void *);
     void *context;
     UBaseType_t priority;
