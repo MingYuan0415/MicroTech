@@ -36,6 +36,14 @@ class EvalOutputTest(unittest.TestCase):
                 self.assertEqual(result["conflicts"], [])
                 self.assertEqual(result["review"], case["review"])
 
+    def test_open_case_target_conflict_detected_with_arbitrary_style(self) -> None:
+        case = _case("open-weather")
+        data = {"profile_id": "invented_style", "target_id": "generic_constrained"}
+        result = check_output(case, json.dumps(data))
+        self.assertEqual(result["status"], "conflict")
+        self.assertEqual(result["checked"], ["target_id"])
+        self.assertEqual([item["field"] for item in result["conflicts"]], ["target_id"])
+
     def test_audit_metadata_does_not_establish_visual_success(self) -> None:
         case = _case("condition-background")
         data = {"profile_id": case["profile"], "target_id": case["target"], "findings": []}

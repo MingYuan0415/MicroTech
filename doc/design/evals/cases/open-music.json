@@ -1,0 +1,10 @@
+{
+  "id": "open-music",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Design playback for a track with a long title, synchronized lyrics and optional artwork. Support previous, play/pause, next and fine volume adjustment. Consider missing artwork and a new track arriving during adjustment.",
+  "review": [
+    "What makes this feel like listening to this track, even when artwork is missing?",
+    "Can someone make a small adjustment and skip two tracks without losing their place?"
+  ]
+}

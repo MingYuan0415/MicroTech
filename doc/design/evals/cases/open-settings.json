@@ -1,0 +1,10 @@
+{
+  "id": "open-settings",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Help someone in a noisy room quickly silence notifications while keeping alarms audible. Provide access to network and display preferences and show a long connected network name.",
+  "review": [
+    "Can the person anticipate which sounds will still be heard?",
+    "Are rare options discoverable without competing with the immediate task?"
+  ]
+}

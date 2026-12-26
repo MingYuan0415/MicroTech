@@ -1,4 +1,4 @@
 interface:
   display_name: "Motion and Interaction"
-  short_description: "Design responsive gestures and bounded feedback"
-  default_prompt: "Use $motion-interaction to improve the feel and recoverability of this interaction within the target budget."
+  short_description: "Shape gestures, rhythm and responsive feedback"
+  default_prompt: "Use $motion-interaction to design how this interaction moves, responds and recovers from interruption."

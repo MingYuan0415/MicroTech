@@ -1,0 +1,10 @@
+{
+  "id": "open-weather",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Show present conditions, the next few hours and any urgent warning. At 16:00 it is 27°C, sunny, with rain due at 18:00 and a heavy rain warning until 20:00. Also consider a cached forecast with no current reading.",
+  "review": [
+    "What would a person take away about the next few hours at first glance?",
+    "Does a change in conditions or a missing reading leave the warning understandable?"
+  ]
+}

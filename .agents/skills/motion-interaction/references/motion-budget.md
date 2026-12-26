@@ -1,45 +1,35 @@
-# Checking an animation budget
+# Checking a timed effect
 
-Use `CONTEXT` from `design-contract` and a local JSON plan at `PLAN`.
-Run from the repository root.
+Set `CONTEXT` to the resolved design context and `PLAN` to a local JSON file.
+From the repository root run
 
 ```sh
 python3 .agents/skills/motion-interaction/scripts/motion_budget.py \
     --plan "$PLAN" --context "$CONTEXT" --check
 ```
 
-Example plan for an occasional surface. Replace timings with values that
-fit the resolved budget and the purpose.
+A plan can describe a custom property.
 
 ```json
 {
   "items": [
-    {"id": "open", "trigger": "open", "mechanism": "lv_anim",
-     "property": "translate_y", "duration_ms": 100, "objects": 1,
-     "exclusive_phase": "enter"},
-    {"id": "close", "trigger": "close", "mechanism": "style_transition",
-     "property": "opacity", "duration_ms": 80, "objects": 1,
-     "exclusive_phase": "exit"}
+    {"id": "advance", "trigger": "update", "mechanism": "lv_anim",
+     "property": "arc_angle", "duration_ms": 120, "objects": 1}
   ]
 }
 ```
 
-- Include `profile_id`, `target_id`, `profile_version` and `target_version`
-  when saving a plan for reuse. Supplied pins must match.
-- Count concurrently animated objects. Use distinct `exclusive_phase` names
-  only if the phases cannot overlap even on interruption. Items with no
-  phase count alongside the largest named phase.
-- `none` describes an instant change with zero duration and zero animated
-  objects. For `lv_anim` and `style_transition` choose a supported property
-  from [the checker](../scripts/motion_budget.py). Consider the cost of
-  repeated layout, custom draws and large effects separately.
-- For indeterminate progress, include
-  `{"trigger":"loading","mechanism":"spinner","loop":true,"objects":1}`
-  in `items`.
-  Count the object throughout loading. The checker measures transition
-  duration and peak objects. Verify the actual cycle, stop paths and power
-  cost separately. Sample a live frame for a looping state.
+- Use `lv_anim`, `style_transition` or `custom` with the property that changes.
+  Use `none` for an instant state change with zero duration and objects.
+  For indeterminate progress use `{"trigger":"loading","mechanism":"spinner","loop":true,"objects":1}`.
+- Count concurrent objects. Give phases distinct `exclusive_phase` names only
+  when interruption cannot overlap them. Unnamed objects count alongside
+  the largest named phase. Check loop lifetime, redraw cost and stop paths
+  on the running surface.
+- For reusable plans pin `profile_id`, `target_id`, `profile_version` and
+  `target_version` to the context.
 
-`--check` reports invalid plans and modeled budget failures. Advisories call
-for inspection, including repeated input during motion. Compare the estimate
-with the actual redraw area and behaviour under load.
+`--check` returns 2 for invalid input, identity conflicts or target violations.
+`--compare-style` adds advice about departures from the selected profile.
+Unmodeled motion needs measurement. See the [checker](../scripts/motion_budget.py)
+for the supported fields.

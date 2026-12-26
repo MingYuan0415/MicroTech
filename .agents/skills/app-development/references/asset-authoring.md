@@ -1,6 +1,16 @@
-# Author an App Image
+# App images
 
-1. Identify the owning App and every consumer of the image, including alternate products and secondary surfaces. For each consumer, record the destination window and the scaling, alignment and crop behavior. Choose the export size and SVG viewBox so required ink remains inside the smallest visible window.
-2. Author the SVG under the App's `assets/` directory. Use explicit fills and strokes supported by the converter and semantic colors from the owning palette. For third-party art, verify the upstream source and redistribution terms and keep the required license and attribution with the asset.
-3. Allocate a stable image ID in the owner's range and register the SVG, output name and export dimensions in that App's `resource_manifest.cmake`. Follow `layers/apps/README.md` and the manifest next to the asset for current fields. Use distinct outputs for genuinely different export sizes. Provide a usable fallback for a missing descriptor.
-4. Check each changed drawing window in `tests/resources/test_icon_fit.py` and inspect the rendered asset at the actual size. Check that clipping, alpha edges and optical padding make sense on all affected surfaces. Use the repository resource test group for manifest and rasterization coverage.
+Trace the asset to every drawing window. Compare the smallest visible
+crop and optical margin with the SVG viewBox. Where one drawing serves
+different export sizes, register distinct outputs from the same source.
+Use the [Apps resource contract](../../../../layers/apps/README.md) and
+the owning manifest for IDs, formats and attribution.
+
+Keep internal colour relationships in artwork. Choose runtime recolouring
+for glyphs that carry a shared action or state. Inspect raster edges,
+cropping and the missing-descriptor fallback at actual size.
+
+Match verification to the consumer. [Icon fit](../../../../tests/resources/test_icon_fit.py)
+covers registered icon windows. [Weather assets](../../../../tests/resources/test_weather_assets.py)
+checks that collection. For other artwork verify the owning resource
+records and inspect rendered consumers with `ui-review`.

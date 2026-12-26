@@ -1,0 +1,10 @@
+{
+  "id": "open-level",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Help someone level a shelf while holding the device against it. Show tilt on both axes and support recalibration. Consider readings of +3.2° and −0.6°, motion near zero and a sensor interruption.",
+  "review": [
+    "Can a person tell which way and how far to move while watching the shelf?",
+    "What happens on a zero crossing or a stale reading?"
+  ]
+}

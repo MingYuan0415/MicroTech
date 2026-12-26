@@ -1,4 +1,4 @@
 interface:
   display_name: "Visual Design"
-  short_description: "Compose and refine small-screen interfaces"
-  default_prompt: "Use $visual-design to improve this page's composition and visual character for its task and target."
+  short_description: "Develop distinctive, task-led small-screen designs"
+  default_prompt: "Use $visual-design to find a visual idea for this experience and show how it works at display size."

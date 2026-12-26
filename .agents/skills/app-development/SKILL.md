@@ -1,28 +1,33 @@
 ---
 name: app-development
-description: Use when implementing or reviewing MicroTech App registration, App/Page lifecycle, navigation, static routes, typed arguments, subscriptions, workers or optional App entry points in layers/apps. Skip copy-only edits.
+description: Add or review a built-in MicroTech App or Page when registration, lifecycle, navigation, arguments, workers or subscriptions change.
 ---
 
-# Develop an App or Page
+# App and Page ownership
 
-Read the Application Development Contract in `layers/app_manager/README.md`, the App conventions in `layers/apps/README.md` and the public headers for the service being used. Locate the owning route and intended products before choosing the scope of the change.
+Start at the owning route. Use the [development contract](../../../layers/app_manager/README.md#12-application-development-contract)
+for callback semantics and [Apps](../../../layers/apps/README.md) for
+registration and packaging. Let `visual-design` choose the view and
+`lvgl-ui-layout` implement it under the supplied Page Screen.
 
-## Define the Page
+## Choose the boundary
 
-1. Give each Page a stable, App-local ID, an immutable definition and a static route. For a new App, register its descriptor, sources, capabilities, resources and persistence reset hook as applicable through the catalog and the intended product manifests. Distinguish a hidden App from one excluded at build time. Check every entry point into an optional App with the App included in and excluded from the product manifest.
-2. Choose typed Page ops for a new Page. Set `memory_size = sizeof(state)` in its page definition and keep it within `APP_MANAGER_PAGE_STATE_BYTES`; allocate variable payloads under an explicit owner. Use the examples as starting points. [Page skeletons](assets/page-skeletons.md)
-3. Validate Typed Blob type, version and exact length before copying it. Treat lifecycle context and arguments as borrowed for the callback. Handle NEWINTENT as a complete replacement, including an absent or invalid value. Apply it immediately if mounted and retain the inputs needed for the next mount otherwise.
+- For a new App trace catalog selection through the intended products to
+  every entry point. Exercise an optional App both included and excluded.
+  A hidden descriptor still participates in the build. Check resource and
+  reset ownership where applicable. See [App images](references/asset-authoring.md)
+  for artwork.
+- For a Page bind typed ops and private state to a static route. Decide what
+  belongs to one intent, one mount and one foreground interval. A draft may
+  survive a rebuild while its widgets and active subscriptions expire.
+  Use the [lifecycle fragments](assets/page-skeletons.md) for replacement
+  arguments and retryable release.
+- For work that can finish late, follow [ownership across callbacks](references/application-ownership.md).
+  Identify the last possible access and the owner still alive at that point.
 
-## Assign Each Resource a Lifetime
+## Exercise the boundary
 
-| Lifetime | Work to perform |
-| --- | --- |
-| START to successful STOP | Decide which selection, draft and edit step belong to this intent. Preserve them across a screen rebuild or failed STOP. Give sensitive fields a separate clearing policy. |
-| MOUNT to UNMOUNT | Build widgets from instance state under the supplied Page Screen. Cancel deferred UI work and clear mount-local pointers on teardown. |
-| RESUME to PAUSE | Acquire foreground timers, subscriptions, input, workers and sessions. Handle partial acquisition, compensating PAUSE and retry. Work that must continue in the background needs an independent service owner. |
-
-Keep blocking work off the UI dispatcher. Return typed PAUSE/STOP failures through the typed ops channel. Continue independent releases, preserve the first error and retain failed handles and their dependencies for retry. For callback draining, publisher vs UI dispatch, async navigation admission and late completions, follow the [ownership checklist](references/application-ownership.md).
-
-## Verify the Changed Contract
-
-For an editor, interrupt a partly completed task, rebuild the screen, then edit and submit. Compare with a fresh intent to catch both lost and leaked state. Exercise rejected navigation, teardown failure or a late callback where relevant. Use `lvgl-ui-layout` for geometry, `ui-review` for visible evidence and `doc/verification.md` for verification scope. For an App-owned image, follow the [asset authoring guide](references/asset-authoring.md).
+Interrupt an in-progress task, rebuild its view and finish it. Compare with
+a fresh intent. Exercise rejected navigation, partial acquisition, cleanup
+failure or late completion where applicable. Check both the visible result
+with `ui-review` and retained state with the owning host tests.

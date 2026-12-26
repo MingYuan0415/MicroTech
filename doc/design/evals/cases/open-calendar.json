@@ -1,0 +1,10 @@
+{
+  "id": "open-calendar",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Help someone find a shared 45-minute window today and open tomorrow’s schedule. Meetings run 09:00–10:15, 10:45–11:30 and 12:30–14:00. Include a case with overlapping events and a long event name.",
+  "review": [
+    "What makes the usable gap apparent and how does the person inspect it?",
+    "Can someone keep their temporal bearings across an overlap or a date change?"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "control-local",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "On an existing volume page the unit jumps when 99% becomes 100%. Fix only this jump in the current layout, preserving the control and navigation.",
+  "review": [
+    "Does the remedy address measured glyph widths within the requested scope?"
+  ]
+}

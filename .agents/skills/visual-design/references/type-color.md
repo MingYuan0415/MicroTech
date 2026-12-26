@@ -1,35 +1,29 @@
-# Refining type, colour and icons
+# Optical refinements
 
-## Type and rhythm
+## Type as a shape
 
-- Compare the visible ink of digits, CJK glyphs and Latin text on the same
-  baseline. Look for a degree sign, minus sign or unit pulling a reading off
-  centre. Judge the whole value at its shortest and widest.
-- Align a changing value on the part the eye tracks. Reserve space for a
-  sign or extra digit so the surrounding labels keep their positions.
-- Compare the gap within each group with the gap between groups. Inspect
-  the final line of a paragraph, the space underneath a heading and the
-  first and last visible rows. Adjust the measure or grouping where the
-  rhythm breaks. Use the actual font chain and line measurements.
+Look at the ink left by the real font chain. Pick the edge or baseline
+the eye follows across changes. Compare the narrowest and widest readings,
+including a sign, a raised unit or mixed scripts. Let secondary marks sit
+optically with the reading while reserving stable room for the changing part.
+Inspect the silhouette of a paragraph, especially an isolated last word or
+punctuation mark.
 
-## Colour in context
+## Colour, light and material
 
-Choose what should carry identity, state and emphasis. Shared roles help
-people recognize navigation and consequences. A scene, data series or
-artwork can use its own coherent palette. Preserve a second cue for status
-and selection, especially where colour already carries information.
+Decide what the light or colour is telling someone. A change in intensity
+could come from the subject, the data or the interface. Try reversing the
+state while holding the subject fixed. If the signal disappears, give it a
+second expression in shape, position or text.
 
-For changing backdrops, check the brightest and darkest areas behind the
-actual text and glyphs. Try moving the focal detail, changing its local
-contrast or adding a quiet backing where needed. Compare loading, missing
-artwork, pressed and disabled states on the same surface. Verify cost and
-fallback with the target budget.
+Compare the lightest and darkest actual crops behind the foreground. Try
+reframing the image, moving its focal detail or adjusting contrast locally.
+Check what survives panel quantization and what takes the image's place
+when it is missing. A baked texture and a live effect have different costs.
 
-## Icon craft
+## Symbols and edges
 
-Prefer a recognizable glyph for familiar actions. Use words when an object,
-consequence or ambiguous action needs clarification. Compare visible area,
-stroke weight and negative space across neighbours. An asymmetric triangle
-can look off-centre inside a perfectly centred box. Adjust the ink while
-keeping the touch area and alignment stable. Check state swaps, raster edges,
-cropping and the fallback at the smallest actual drawing size.
+Inspect neighbouring silhouettes at their smallest drawn size. Compare
+apparent weight, counters and the space around asymmetric marks. Move the
+ink independently of its hit area. Flip between states to catch a jump in
+optical centre. Check the raster edge against the actual surface.

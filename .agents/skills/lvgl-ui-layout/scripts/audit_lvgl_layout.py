@@ -96,6 +96,7 @@ class Finding:
     line: int
     code: str
     message: str
+    definite: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,11 +117,11 @@ class ObjectBinding:
 
 
 @dataclass
-class ButtonChild:
+class InputTarget:
     binding: ObjectBinding
-    parent: str
-    clickable: bool = True
-    bubbles: bool = False
+    parent: str | None = None
+    clickable: bool | None = False
+    bubbles: bool | None = False
     handles_input: bool = False
 
 
@@ -387,7 +388,8 @@ def _font_findings(path: Path, audit: LabelAudit) -> list[Finding]:
                 path,
                 text.line,
                 "SYMBOL_FONT",
-                f"{var} renders LV_SYMBOL_* without LV_FONT_DEFAULT",
+                f"{var} renders LV_SYMBOL_* with a non-default font; "
+                "verify the bound font covers the symbol glyphs",
             ))
         elif indirect_symbol:
             findings.append(Finding(
@@ -395,15 +397,14 @@ def _font_findings(path: Path, audit: LabelAudit) -> list[Finding]:
                 text.line,
                 "FONT_ROLE_REVIEW",
                 f"{var} symbol-like text expression is indirect; "
-                "trace it to LV_SYMBOL_* and LV_FONT_DEFAULT",
+                "verify the bound font covers the intended glyphs",
             ))
         elif direct_text and "LV_FONT_DEFAULT" in font_code:
             findings.append(Finding(
                 path,
                 text.line,
                 "TEXT_FONT_ROLE",
-                f"{var} renders ordinary text with LV_FONT_DEFAULT; "
-                "bind an APP_THEME_FONT_* role",
+                f"verify LV_FONT_DEFAULT covers the scripts displayed by {var}",
             ))
         elif (not direct_text and "LV_FONT_DEFAULT" in font_code):
             findings.append(Finding(
@@ -418,7 +419,8 @@ def _font_findings(path: Path, audit: LabelAudit) -> list[Finding]:
                 path,
                 text.line,
                 "FONT_ROLE_REVIEW",
-                f"{var} font role is indirect; trace it to APP_THEME_FONT_*",
+                f"{var} font binding is custom or indirect; verify it is "
+                "intentional for this text",
             ))
 
     if late_parts:
@@ -433,24 +435,26 @@ def _font_findings(path: Path, audit: LabelAudit) -> list[Finding]:
 
 
 def _audit_text(path: Path, source: str,
-                fixed_clusters: bool) -> list[Finding]:
+                fixed_clusters: bool,
+                absolute_positions: bool = False) -> list[Finding]:
     statements = _logical_statements(source)
     findings: list[Finding] = []
     bindings: dict[tuple[int, ...], dict[str, ObjectBinding]] = defaultdict(dict)
     label_audits: dict[int, LabelAudit] = {}
-    button_children: dict[int, ButtonChild] = {}
+    input_targets: dict[int, InputTarget] = {}
     fixed_lines: dict[tuple[int, ...], list[int]] = defaultdict(list)
     bounded: dict[int, bool] = defaultdict(bool)
     dot_statements: dict[int, Statement] = {}
     next_binding_id = 1
 
     for statement in statements:
-        if ABSOLUTE_POSITION_RE.search(statement.code):
+        if absolute_positions and ABSOLUTE_POSITION_RE.search(statement.code):
             findings.append(Finding(
                 path,
                 statement.line,
                 "ABSOLUTE_POSITION",
-                "review whether alignment, Flex, or Grid can own this position",
+                "review bounds, resizing, and hit-target sync for this "
+                "directly positioned object",
             ))
         if DOT_MODE_RE.search(statement.code):
             findings.append(Finding(
@@ -523,10 +527,11 @@ def _audit_text(path: Path, source: str,
             bindings[target_scope][var] = binding
             if binding.kind == "label":
                 label_audits[binding.binding_id] = LabelAudit(binding)
+                input_targets[binding.binding_id] = InputTarget(binding)
             if (binding.kind == "generic" and parent_binding is not None
                     and parent_binding.kind == "button"):
-                button_children[binding.binding_id] = ButtonChild(
-                    binding, parent_binding.var
+                input_targets[binding.binding_id] = InputTarget(
+                    binding, parent_binding.var, clickable=True
                 )
 
         for name, pattern in SETUP_PATTERNS.items():
@@ -562,7 +567,7 @@ def _audit_text(path: Path, source: str,
             binding = _lookup_binding(bindings, statement.scope, args[0])
             if binding is None:
                 continue
-            child = button_children.get(binding.binding_id)
+            child = input_targets.get(binding.binding_id)
             if pattern is INPUT_FLAGS_RE:
                 enabled = pattern.search(statement.code).group("op") == "add"
                 click = bool(re.search(r"\bLV_OBJ_FLAG_CLICKABLE\b", args[1]))
@@ -570,22 +575,17 @@ def _audit_text(path: Path, source: str,
             else:
                 click = pattern is CLICKABLE_SET_RE
                 bubble = pattern is BUBBLE_SET_RE
-                # A dynamic argument can enable clicks or disable bubbling.
-                # Keep the warning until a definite setting resolves it.
-                enabled = args[1] not in {"false", "0"} if click else args[1] in {"true", "1"}
+                if args[1] in {"true", "1"}:
+                    enabled = True
+                elif args[1] in {"false", "0"}:
+                    enabled = False
+                else:
+                    enabled = None
             if child:
                 if click:
                     child.clickable = enabled
                 if bubble:
                     child.bubbles = enabled
-            if (click and enabled and binding.kind == "label" and
-                    (pattern is INPUT_FLAGS_RE or args[1] in {"true", "1"})):
-                findings.append(Finding(
-                    path,
-                    statement.line,
-                    "CLICKABLE_LABEL",
-                    f"{binding.var} is a label. Verify explicit input ownership",
-                ))
 
         event_owner = EVENT_OWNER_RE.search(statement.code)
         if (event_owner
@@ -593,15 +593,23 @@ def _audit_text(path: Path, source: str,
             binding = _lookup_binding(
                 bindings, statement.scope, event_owner.group("var")
             )
-            if binding is not None and binding.binding_id in button_children:
-                button_children[binding.binding_id].handles_input = True
+            if binding is not None and binding.binding_id in input_targets:
+                input_targets[binding.binding_id].handles_input = True
 
-    for child in button_children.values():
-        if child.clickable and not (child.bubbles or child.handles_input):
+    for child in input_targets.values():
+        if child.clickable is False or child.bubbles or child.handles_input:
+            continue
+        binding = child.binding
+        if binding.kind == "label":
             findings.append(Finding(
-                path, child.binding.line, "BUTTON_CHILD_INPUT",
-                f"generic child {child.binding.var} of button {child.parent} "
-                "may receive input without an explicit owner",
+                path, binding.line, "CLICKABLE_LABEL",
+                f"verify input ownership for label {binding.var}",
+            ))
+        else:
+            findings.append(Finding(
+                path, binding.line, "BUTTON_CHILD_INPUT",
+                f"check input ownership for {binding.var} inside button {child.parent}",
+                definite=child.clickable is True and child.bubbles is False,
             ))
     for binding_id, statement in dot_statements.items():
         if not bounded.get(binding_id):
@@ -609,9 +617,9 @@ def _audit_text(path: Path, source: str,
                 path,
                 statement.line,
                 "DOT_WITHOUT_WIDTH",
-                "DOT long mode without a bounded width: this label never "
-                "ellipsizes; give it a width or flex share, or use a "
-                "non-truncating mode",
+                "DOT long mode has no visible width constraint. Check the "
+                "label width, track or flexible share.",
+                definite=True,
             ))
     for audit in label_audits.values():
         findings.extend(_font_findings(path, audit))
@@ -635,9 +643,10 @@ def _audit_text(path: Path, source: str,
     return findings
 
 
-def _audit_file(path: Path, fixed_clusters: bool) -> list[Finding]:
+def _audit_file(path: Path, fixed_clusters: bool,
+                absolute_positions: bool = False) -> list[Finding]:
     source = path.read_text(encoding="utf-8")
-    return _audit_text(path, source, fixed_clusters)
+    return _audit_text(path, source, fixed_clusters, absolute_positions)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -657,9 +666,15 @@ def _parse_args() -> argparse.Namespace:
         help="also report dense clusters of literal fixed geometry",
     )
     parser.add_argument(
+        "--absolute-positions",
+        action="store_true",
+        help="also check directly positioned objects for bounds, resizing, "
+        "and hit-target sync",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
-        help="return exit status 1 when findings are present",
+        help="return exit status 1 when definite findings are present",
     )
     return parser.parse_args()
 
@@ -681,29 +696,29 @@ def main() -> int:
     decode_failed = False
     for path in files:
         try:
-            findings.extend(_audit_file(path, args.fixed_clusters))
+            findings.extend(_audit_file(
+                path, args.fixed_clusters, args.absolute_positions
+            ))
         except UnicodeDecodeError as error:
             print(f"error: cannot decode {path}: {error}", file=sys.stderr)
             decode_failed = True
 
     findings.sort(key=lambda item: (str(item.path), item.line, item.code))
     for finding in findings:
-        print(
-            f"{finding.path}:{finding.line}: "
-            f"{finding.code}: {finding.message}"
-        )
+        category = "finding" if finding.definite else "advisory"
+        print(f"{finding.path}:{finding.line}: {finding.code}: {category}: {finding.message}")
 
     counts = Counter(finding.code for finding in findings)
-    summary = ", ".join(
-        f"{code}={count}" for code, count in sorted(counts.items())
-    )
+    definite_count = sum(finding.definite for finding in findings)
+    summary = ", ".join(f"{code}={count}" for code, count in sorted(counts.items()))
     print(
-        f"Scanned {len(files)} source files; found {len(findings)} review item(s)"
+        f"Scanned {len(files)} source files: {definite_count} definite, "
+        f"{len(findings) - definite_count} advisory"
         + (f" ({summary})" if summary else ".")
     )
     if decode_failed:
         return 2
-    return 1 if args.strict and findings else 0
+    return 1 if args.strict and definite_count else 0
 
 
 if __name__ == "__main__":

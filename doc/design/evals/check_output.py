@@ -30,6 +30,8 @@ def check_output(case: dict, output: str) -> dict:
 
     if isinstance(data, dict):
         for name in ("profile", "target"):
+            if name not in case:
+                continue
             key = name + "_id"
             if key in data:
                 compare(key, data[key], case[name])

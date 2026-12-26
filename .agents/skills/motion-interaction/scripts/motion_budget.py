@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate an interaction/motion plan against a resolved motion budget."""
+"""Check target motion limits and optionally compare the selected style."""
 
 from __future__ import annotations
 
@@ -9,15 +9,22 @@ import math
 from pathlib import Path
 from typing import Any
 
-ALLOWED_MECHANISMS = {"none", "style_transition", "lv_anim", "spinner"}
-ALLOWED_PROPERTIES = {"color", "opacity", "translate_x", "translate_y", "scale"}
-FORBIDDEN_PROPERTIES = {
+ALLOWED_MECHANISMS = {"none", "style_transition", "lv_anim", "spinner", "custom"}
+MODELED_PROPERTIES = {"color", "opacity", "translate_x", "translate_y", "scale"}
+EXPENSIVE_PROPERTIES = {
     "width", "height", "left", "top", "layout", "blur", "shadow",
     "background_position", "filter", "clip_path",
 }
 HIGH_FREQUENCY_TRIGGERS = {
     "back", "app_switch", "scroll", "key", "keyboard", "keypad",
     "list", "list_scroll", "list_navigation",
+}
+EFFECT_FLAGS = {
+    "blur": "allow_blur",
+    "shadow": "allow_shadow",
+    "gradient": "allow_gradients",
+    "gradients": "allow_gradients",
+    "background_gradient": "allow_gradients",
 }
 
 
@@ -30,7 +37,8 @@ def _finding(code: str, severity: str, item: dict[str, Any], message: str) -> di
     }
 
 
-def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+def validate_plan(plan: dict[str, Any], context: dict[str, Any],
+                  compare_style: bool = False) -> dict[str, Any]:
     if not isinstance(plan, dict):
         raise ValueError("expected a motion plan object with an items list")
     resolved = context["resolved"]
@@ -64,9 +72,11 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
                            f"{context[section]['version']}",
             })
 
-    level = resolved["motion_level"]
-    max_ms = int(resolved["max_motion_ms"])
-    max_objects = int(resolved["max_animated_objects"])
+    # Older captures may only have the effective limits.
+    resources = context["target"].get("resources", resolved)
+    level = resources.get("max_motion_level", resolved["motion_level"])
+    max_ms = int(resources["max_motion_ms"])
+    max_objects = int(resources["max_animated_objects"])
     items = plan.get("items")
     if not isinstance(items, list):
         findings.append({"code": "INVALID_PLAN", "severity": "blocker", "item": "plan",
@@ -98,6 +108,9 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
         elif duration > max_ms:
             findings.append(_finding("DURATION_EXCEEDS_BUDGET", "blocker", item,
                                      f"{duration}ms > {max_ms}ms"))
+        elif compare_style and resolved["motion_level"] != "none" and duration > resolved["max_motion_ms"]:
+            advisories.append(_finding("STYLE_DURATION_LIMIT", "review", item,
+                                       f"{duration}ms exceeds the style reference of {resolved['max_motion_ms']}ms"))
         group = item.get("exclusive_phase")
         if group is not None and (not isinstance(group, str) or not group.strip()):
             findings.append(_finding("INVALID_PHASE", "blocker", item,
@@ -126,8 +139,6 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
                 findings.append(_finding("INSTANT_OBJECTS_NONZERO", "blocker", item,
                                          "mechanism none requires objects 0"))
         elif mechanism == "spinner":
-            # Only the indeterminate loading widget has an operation-bound
-            # lifetime. Its draw cost counts even without an entry transition.
             if trigger != "loading" or loop is not True or item.get("property") is not None:
                 findings.append(_finding("INVALID_SPINNER", "blocker", item,
                                          "use a loading spinner with loop true and no property override"))
@@ -136,17 +147,31 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
                                            "verify shutdown on completion, cancellation, failure and departure"))
         else:
             prop = item.get("property")
-            if not isinstance(prop, str):
-                findings.append(_finding("PROPERTY_UNKNOWN", "major", item, "specify an animated property"))
-            elif prop in FORBIDDEN_PROPERTIES:
-                findings.append(_finding("PROPERTY_NOT_ALLOWED", "blocker", item,
-                                         f"property {prop!r} is not animation-safe"))
-            elif prop not in ALLOWED_PROPERTIES:
+            if not isinstance(prop, str) or not prop.strip():
                 findings.append(_finding("PROPERTY_UNKNOWN", "major", item,
-                                         f"property {prop!r} is not in the safe set"))
-        if loop is True and mechanism != "spinner":
-            findings.append(_finding("LOOP_NOT_ALLOWED", "blocker", item,
-                                     "only the loading spinner models an operation-bound loop"))
+                                         "specify a nonempty animated property"))
+            else:
+                prop = prop.strip().lower()
+                flag = EFFECT_FLAGS.get(prop)
+                if flag and resources.get(flag) is False:
+                    findings.append(_finding("PROPERTY_NOT_ALLOWED", "blocker", item,
+                                             f"target disables {prop}"))
+                elif prop in EXPENSIVE_PROPERTIES or flag:
+                    advisories.append(_finding("PROPERTY_EXPENSIVE", "review", item,
+                                               f"verify redraw cost and clipping for {prop}"))
+                elif prop not in MODELED_PROPERTIES:
+                    advisories.append(_finding("PROPERTY_UNMODELED", "review", item,
+                                               f"verify redraw cost and behavior for {prop}"))
+                elif mechanism == "custom":
+                    advisories.append(_finding("VERIFY_CUSTOM_MOTION", "review", item,
+                                               f"verify custom {prop} redraw cost and lifetime"))
+        if loop is True:
+            if mechanism == "none":
+                findings.append(_finding("INVALID_LOOP", "blocker", item,
+                                         "instant state changes cannot loop"))
+            elif mechanism != "spinner":
+                advisories.append(_finding("VERIFY_LOOP_LIFECYCLE", "review", item,
+                                           "verify the loop stops on completion, cancellation, failure and departure"))
         if trigger in HIGH_FREQUENCY_TRIGGERS and mechanism != "none":
             advisories.append(_finding("HIGH_FREQUENCY_ANIMATION", "review", item,
                                        f"repeat {trigger} during motion and compare latency with instant feedback"))
@@ -156,6 +181,14 @@ def validate_plan(plan: dict[str, Any], context: dict[str, Any]) -> dict[str, An
         findings.append({"code": "TOTAL_OBJECTS_EXCEEDS_BUDGET", "severity": "blocker",
                          "item": "plan",
                          "message": f"{peak_objects} simultaneous objects > {max_objects}"})
+    if compare_style and peak_objects and peak_objects <= max_objects:
+        if resolved["motion_level"] == "none":
+            advisories.append(_finding("STYLE_LEVEL_LIMIT", "review", {"id": "plan"},
+                                       "the selected style prefers instant changes"))
+        elif peak_objects > resolved["max_animated_objects"]:
+            advisories.append(_finding("STYLE_PEAK_LIMIT", "review", {"id": "plan"},
+                                       f"{peak_objects} objects exceed the style reference of "
+                                       f"{resolved['max_animated_objects']}"))
     return {
         "profile_id": context["profile"]["id"],
         "profile_version": context["profile"]["version"],
@@ -181,12 +214,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan", required=True)
     parser.add_argument("--context", required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--compare-style", action="store_true",
+                        help="report motion outside the selected style as advice")
     args = parser.parse_args(argv)
     try:
         plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
         context = json.loads(Path(args.context).read_text(encoding="utf-8"))
-        result = validate_plan(plan, context)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result = validate_plan(plan, context, compare_style=args.compare_style)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2))
     if args.check and result["findings"]:

@@ -1,26 +1,29 @@
-# Composing around the task
+# Spatial experiments
 
-Choose a spatial relationship by the cost of getting it wrong. These are
-alternatives to explore when the initial layout feels awkward.
+Use an experiment when it could change the design. Work with the actual
+words, ranges and objects a person will encounter.
 
-| Task | Try | Compare at native size |
-| --- | --- | --- |
-| Scan and compare readings | Align related values on a shared edge or scale. Let units and labels recede. | Can the eye follow a series without repeatedly locating the label? |
-| Make a precise change | Keep the changing value outside the finger path. Borrow more space for adjustment if the overview also scrolls. | Can someone reach both extremes, change one step and recover a small overshoot? |
-| Repeat related actions | Group the actions within reach. Give the most frequent one visual weight and give each a generous hit area. | Does switching actions require an extra screen or risk hitting a neighbour? |
-| Enter a sequence | Keep frequently combined keys in stable positions and separate the result from input. | Do longer values or temporary messages move a key under the finger? |
-| Understand a changing scene | Let the data and imagery share an area. Position text where the background stays quiet. | Does the composition survive changes in brightness, time, data availability and imagery? |
+**Remove the scaffolding.** Imagine only the content on the display. Find
+a natural origin, direction, interval or edge in it. Try letting position,
+extent or overlap carry a relationship that currently needs an explanation.
+Restore labels and boundaries where the meaning becomes uncertain.
 
-## Judge density by consequence
+**Change the point of view.** Move from seeing the whole to being inside
+a detail. What can someone now notice or control? Try the opposite move
+when a sequence of steps hides a useful comparison. Keep a landmark through
+the change so the person can find their place.
 
-Separate the facts someone can read from the targets a finger can activate.
-A dense overview can be easy to scan while a pair of small drag regions
-compete with scrolling. Assess mis-taps, gesture conflicts and travel before
-moving a control into another step. Keep the full action group together when
-that reduces effort.
+**Read the silhouette.** Squint until text disappears. Notice where masses
+balance, where negative space directs attention and where repetition sets
+an expectation. Try breaking that rhythm at a meaningful change. Retain
+regularity where it helps prediction or comparison.
 
-Trace the foreground shapes for one screenful. If everything reads as equal
-tiles, try grouping with common alignment, rhythm or one continuous surface.
-If items become hard to distinguish, bring back boundaries where they clarify
-ownership. Use spare space to separate decisions or enlarge useful targets.
-On a narrower panel test a different grouping before reducing type or reach.
+**Compose through time.** Sketch the two states furthest apart in content
+or activity. Let the transition reveal what persists, what changes and what
+can yield space. Check the intermediate moment when the hand, incoming
+content and old content all compete for the same area.
+
+**Change the canvas.** At the tightest actual size, protect the relationship
+that makes the idea work. Try regrouping or changing the representation
+before shrinking the useful detail. On a wider panel, ask what simultaneous
+view or movement the extra space makes possible.

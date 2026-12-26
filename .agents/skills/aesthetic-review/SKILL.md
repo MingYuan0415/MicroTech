@@ -1,55 +1,38 @@
 ---
 name: aesthetic-review
-description: Critique a rendered GUI or compare design alternatives for visual quality, hierarchy, finish and fit to the brief. Use for aesthetic feedback or a visual refinement pass.
+description: Critique rendered visual quality, character and craft, or compare design alternatives. Use for aesthetic feedback and independent refinement passes.
 ---
 
 # Aesthetic review
 
-Decide what the eye notices, what gets in the way and which change would
-improve the experience. `ui-review` owns simulator evidence. `ux-heuristics`
-owns task completion and recovery.
+Judge the experience the brief calls for. Use the actual first frame at
+native size. `ui-review` owns capture and interaction evidence. With only
+source or a proposal, mark rendered quality UNVERIFIED and identify the
+most informative view to inspect.
 
-## Look before measuring
+## Look at the whole
 
-1. Read the brief and match the capture to its product and target with
-   `design-contract`. Distinguish a mismatched artifact from an intentional
-   local visual direction. A source review can flag risks. Mark the rendered
-   result `UNVERIFIED` when visual evidence is missing.
-2. View the first screen at native size before reading labels closely.
-   Describe where the eye lands and what looks actionable. Compare that
-   impression with the actual task. Inspect the full scroll separately.
-3. Pick the relevant probes from the [visual rubric](references/rubric.md).
-   Compare real data extremes, transitions or neighbouring pages where the
-   impression changes. For a redesign, compare the same state before and
-   after, including what became harder.
-4. Explain the cause in a specific region. In an implementation task,
-   refine the highest-impact relationship and recapture that state.
-   For critique only, propose a change and how to tell whether it worked.
+Before reading closely, describe what draws the eye, what the screen seems
+to offer and what gives it character. Compare that impression with the
+intended experience. Distinguish what a frame shows from behaviour that
+needs a live interaction. Cover the name and imagine changing the subject.
+Which choices would stop making sense? Consider whether shared structure
+helps someone move between apps or obscures this one's purpose.
+A familiar, quiet tool may already be exactly right.
 
-## Use measurements to test the diagnosis
+## Test a judgment
 
-For measurable risks, use a matching context and a composed tree from the
-same capture. Run from the repository root.
+Use the [critique probes](references/rubric.md) relevant to the impression.
+Compare alternatives with matched data, scale and state. Inspect the point
+where the strongest idea becomes least convincing. For a measurable concern,
+use the [tree checks](../../../doc/design/README.md#checks-and-evidence)
+with a matching context. Request style comparison only when fidelity to a
+reference matters.
 
-```sh
-python3 .agents/skills/aesthetic-review/scripts/style_audit.py \
-    --tree "$TREE" --context "$CONTEXT" --check
-```
+## Give an actionable critique
 
-`--check` flags risks such as small targets and low contrast. A calculated
-hit area is an upper bound. Check a representative edge in each affected
-layout. A grouped count measures exposure, and equal dimensions can have
-different causes. Treat advisories as prompts.
-
-- For `CONTRAST_UNVERIFIED` inspect the background directly under the text
-  across states. A palette or spacing change may improve the composition.
-- For `CHECK_TOGGLE_ROW` tap the switch, text and surrounding space separately.
-  For `CHECK_MATRIX_KEYS` use `ui-review` to verify individual key actions.
-
-## Report
-
-Prioritize loss of readability or control, then issues that slow recognition,
-then refinements. Give the evidence, observed effect, proposed change and
-limits of the review. Identify what to preserve when that helps avoid a
-regression. State a profile mismatch only when the evidence and intended
-profile genuinely disagree. [Sources](references/inspiration.md)
+Name what to preserve. For the most consequential weakness, identify the
+region, the observed effect, its likely cause and an experiment that could
+disprove the diagnosis. Explain the tradeoff. In a refinement task, recapture
+the affected state to judge the change. Distinguish visual preference from
+a demonstrated loss and name evidence gaps. [Sources](references/inspiration.md)

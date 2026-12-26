@@ -1,0 +1,9 @@
+{
+  "id": "control-utility",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Design a plain, fast tally counter for working with gloves. Support repeated increments, undo one mistake and reset. A count can reach 9999.",
+  "review": [
+    "Is repeated use reliable and recovery easy without distracting ornament?"
+  ]
+}

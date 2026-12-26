@@ -1,0 +1,10 @@
+{
+  "id": "open-recorder",
+  "skill": "visual-design",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Record a voice note, pause, resume and save it. A session lasts 12:08 and has a quiet interval. Consider an input failure during recording and little storage remaining.",
+  "review": [
+    "How can someone distinguish silence, pause and failed input?",
+    "Is it clear which part of the recording will survive an interruption?"
+  ]
+}

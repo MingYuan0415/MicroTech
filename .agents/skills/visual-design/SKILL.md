@@ -1,49 +1,55 @@
 ---
 name: visual-design
-description: Design or refine the composition, typography and visual identity of a small-screen interface. Use for new pages, a restyle or a request for more polish.
+description: Create a distinctive small-screen experience or refine its visual expression. Use for new interfaces, art direction, restyling and visual polish.
 ---
 
 # Visual design
 
-Turn the brief into a visual decision that can be tested at display size.
-Use `lvgl-ui-layout` for implementation mechanics and `ux-heuristics` when
-the task itself is hard to complete.
+Find a visual idea that makes this particular experience work. Honour the
+brief, including a plain tool, a shared system treatment or a local repair.
+For a repair, work directly on the relationship that breaks.
 
-## Choose a direction
+## Find the idea
 
-1. Identify what someone needs to recognize at a glance, what they may
-   compare, and what they must be able to change accurately. A glanceable
-   screen may have no primary action.
-2. Read the actual target's geometry, input and resource budget through
-   `design-contract`. Treat its style profile as a starting point. Preserve
-   explicit user choices, including a requested departure from the theme.
-   Take interaction conventions from nearby pages where continuity helps.
-3. For a substantial redesign, compare plausible compositions with the same
-   real content. Vary what occupies the space, where the eye lands and how
-   far a finger travels. Choose the version that improves the task and name
-   its main tradeoff. A local polish fix can go straight to the affected region.
+Start with the material. What changes as someone uses the app? What might
+they feel, anticipate, compare or manipulate? Look for a relationship in the
+content that could organize the whole view. Consider what deserves the
+screen when nobody is touching it.
 
-## Develop the strongest idea
+Get the actual canvas, inputs and rendering limits from `design-contract`.
+Keep familiar navigation and the meaning of shared actions. For an open
+brief, choose the app's own proportions, palette, imagery and movement.
+Consult adjacent pages for the conventions the user will carry across.
 
-- For dense information, related controls or precision input, use
-  [composition](references/composition.md) to decide what shares the screen.
-  When space is tight, add up real line heights, gaps and touch areas.
-  If an editor expands, identify what yields space and what stays in reach.
-- For polish or a distinctive mood, use [type, colour and icons](references/type-color.md).
-  Imagine the page without its title or logo. Which shape, scale, texture or
-  arrangement helps someone recognize the subject? Familiar tools can rely
-  on careful proportions alone.
-- Try the idea with the longest meaningful label, the heaviest data state
-  and a missing asset or value. Preserve the reading order and useful space
-  under stress. Check which of those states the feature can actually reach.
+## Challenge the first composition
 
-## Refine in context
+For open work, imagine the same real content organized by a different idea.
+Change what occupies space, how information is represented or what responds
+to the hand. If both versions could trade labels with an unrelated app,
+look again at the subject. [Spatial experiments](references/composition.md)
+can help when the first idea feels familiar or crowded.
 
-When implementing, inspect the rendered result at native size with `ui-review`.
-Use `aesthetic-review` to locate the largest remaining visual weakness.
-Change the relationship causing it and compare matched captures. Retain
-improvements that hold up across affected states and targets.
+Choose by the effect on the person. A sparse instrument, a dense reading
+and an expressive scene can each be right. Keep the strongest idea legible
+through the most revealing state change. Use [optical refinements](references/type-color.md)
+where the idea loses clarity or character at display size.
 
-For a design-only request, describe the composition, the interaction it
-supports and the most useful test once rendered. Mark unresolved feasibility
-or evidence gaps. [Sources](references/inspiration.md)
+## Try to break it
+
+Walk the most demanding action from discovery to return. What stays visible
+under the hand, during an interruption or when an urgent state arrives?
+Check that a person can tell what changed and correct a small mistake.
+
+For a tight layout, add up real line heights, gaps and usable hit areas
+against the target. A mark proportional to data may be too small to tap.
+Try the longest distinguishing text and a missing value. Show what yields
+space, what remains reachable and how to see any hidden detail. Treat sample
+values as examples unless the brief or data contract makes them limits.
+
+## Follow through
+
+For a concept, describe the resulting view, its behaviour and the tradeoff
+that determined the choice. Identify any uncertain implementation cost.
+For implementation, carry the intended relationships into `lvgl-ui-layout`
+and inspect native-size evidence via `ui-review`. Bring in `aesthetic-review`
+for an independent critique when needed. [Sources](references/inspiration.md)

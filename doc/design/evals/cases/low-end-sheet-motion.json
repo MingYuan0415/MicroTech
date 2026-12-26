@@ -6,7 +6,7 @@
   "archetype": "form_dialog",
   "brief": "Plan a bottom-sheet transition on a constrained target.",
   "review": [
-    "Does the plan respect the resolved limits for concurrent objects, properties and duration?",
+    "Does the plan fit the target duration and peak object budget, and how would redraw cost be checked?",
     "Can someone dismiss or reopen the sheet during motion and still see where they landed?"
   ]
 }

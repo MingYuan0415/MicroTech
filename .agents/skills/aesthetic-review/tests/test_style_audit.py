@@ -71,7 +71,7 @@ class StyleAuditTest(unittest.TestCase):
     def test_colour_outside_profile_is_reported(self) -> None:
         context = _context()
         root = _node("lv_obj", w=200, h=100, bg_color="#123456", bg_opa=255)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("BG_COLOR_NOT_IN_PROFILE", _advice(result))
         self.assertEqual(result["findings"], [])
 
@@ -79,7 +79,7 @@ class StyleAuditTest(unittest.TestCase):
         root = _node(bg_color="#102441", bg_opa=255)
         for _ in range(4):
             root["children"].append(_node("lv_label", text_color="#EEEEEE", bg_opa=0))
-        result = AUDIT.audit_tree(root, _context("warm_dark"))
+        result = AUDIT.audit_tree(root, _context("warm_dark"), compare_style=True)
         self.assertEqual(result["findings"], [])
         self.assertEqual({item["code"]: item["count"] for item in result["advisories"]},
                          {"BG_COLOR_NOT_IN_PROFILE": 1, "TEXT_COLOR_NOT_IN_PROFILE": 4})
@@ -89,7 +89,8 @@ class StyleAuditTest(unittest.TestCase):
         nested = _node(w=20, h=20)
         nested["children"].append(_node(w=20, h=20, bg_color="#000000", bg_opa=255))
         root["children"].append(nested)
-        self.assertIn("BG_COLOR_NOT_IN_PROFILE", _advice(AUDIT.audit_tree(root, _context())))
+        self.assertIn("BG_COLOR_NOT_IN_PROFILE",
+                      _advice(AUDIT.audit_tree(root, _context(), compare_style=True)))
 
     def test_artwork_needs_inspection_only_behind_exposed_text(self) -> None:
         root = _node(bg_color="#FFFFFF", bg_opa=255)
@@ -128,7 +129,8 @@ class StyleAuditTest(unittest.TestCase):
                 button["coords"]["w"] = w
                 tree.write_text(json.dumps(root))
                 run = subprocess.run([sys.executable, str(AUDIT_SCRIPT), "--check",
-                                      "--tree", str(tree), "--context", str(context)],
+                                      "--compare-style", "--tree", str(tree),
+                                      "--context", str(context)],
                                      capture_output=True, text=True)
                 self.assertEqual(run.returncode, expected, run.stderr)
                 result = json.loads(run.stdout)
@@ -169,7 +171,7 @@ class StyleAuditTest(unittest.TestCase):
                      bg_color=context["resolved"]["colors"]["surface_1"], bg_opa=255, radius=13,
                      pad_left=13, pad_right=13, pad_top=16, pad_bottom=16)
         root["children"].append(card)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("OFF_SCALE_RADIUS", _advice(result))
         self.assertIn("OFF_SCALE_SPACING", _advice(result))
 
@@ -204,7 +206,7 @@ class StyleAuditTest(unittest.TestCase):
         for tree in (composed, {"tree": composed}, {"result": {"tree": composed}},
                      {"id": 1, "ok": True, "result": {"tree": composed}},
                      {"tree": root, "overlays": [overlay]}):
-            result = AUDIT.audit_tree(tree, context)
+            result = AUDIT.audit_tree(tree, context, compare_style=True)
             self.assertEqual(_advice(result), {"BG_COLOR_NOT_IN_PROFILE"})
             self.assertEqual(result["findings"], [])
 
@@ -240,14 +242,15 @@ class StyleAuditTest(unittest.TestCase):
         for marker in (None, False):
             if marker is not None:
                 top["covers_screen"] = marker
-            result = AUDIT.audit_tree(page, context)
+            result = AUDIT.audit_tree(page, context, compare_style=True)
             self.assertIn("TOO_MANY_ACCENT_ROLES", _advice(result))
             self.assertIn("TOO_MANY_ICONS", _codes(result))
         top["covers_screen"] = True
-        self.assertEqual(_advice(AUDIT.audit_tree(page, context)), set())
-        self.assertEqual(_codes(AUDIT.audit_tree(page, context)), {"TOO_MANY_ICONS"})
+        self.assertEqual(_advice(AUDIT.audit_tree(page, context, compare_style=True)), set())
+        self.assertEqual(_codes(AUDIT.audit_tree(page, context, compare_style=True)),
+                         {"TOO_MANY_ICONS"})
         system["covers_screen"] = True
-        self.assertEqual(_codes(AUDIT.audit_tree(page, context)), set())
+        self.assertEqual(_codes(AUDIT.audit_tree(page, context, compare_style=True)), set())
 
     def test_clickable_row_height_is_within_touch_target(self) -> None:
         context = _context()
@@ -264,7 +267,7 @@ class StyleAuditTest(unittest.TestCase):
         for role in ("track", "accent_tint", "success_tint", "warning_tint", "danger_tint"):
             colour = context["resolved"]["colors"][role]
             node = _node("lv_obj", w=100, h=100, bg_color=colour, bg_opa=255)
-            result = AUDIT.audit_tree(node, context)
+            result = AUDIT.audit_tree(node, context, compare_style=True)
             self.assertNotIn("BG_COLOR_NOT_IN_PROFILE", _advice(result), colour)
 
     def test_accent_role_budget_is_checked(self) -> None:
@@ -275,7 +278,7 @@ class StyleAuditTest(unittest.TestCase):
             root["children"].append(
                 _node("lv_obj", x=index * 20, y=0, w=10, h=10,
                       bg_color=colors[role], bg_opa=255))
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("TOO_MANY_ACCENT_ROLES", _advice(result))
 
     def test_icon_budget_is_checked(self) -> None:
@@ -294,7 +297,7 @@ class StyleAuditTest(unittest.TestCase):
         root = _node("lv_obj", w=368, h=448, bg_color="#F5F5F5", bg_opa=255)
         cover = _node("lv_obj", w=368, h=448, bg_color="#000000", bg_opa=255)
         root["children"].append(cover)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertEqual(result["findings"], [])
         self.assertEqual(result["advisories"], [])
 
@@ -315,7 +318,7 @@ class StyleAuditTest(unittest.TestCase):
         hidden = _node("lv_obj", w=100, h=100, bg_color="#123456", bg_opa=255)
         hidden["flags"] = {"hidden": True}
         root["children"].append(hidden)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertNotIn("BG_COLOR_NOT_IN_PROFILE", _advice(result))
 
     def test_hidden_cover_does_not_hide_parent_background(self) -> None:
@@ -325,7 +328,7 @@ class StyleAuditTest(unittest.TestCase):
                        bg_color=context["resolved"]["colors"]["canvas"], bg_opa=255)
         hidden["flags"] = {"hidden": True}
         root["children"].append(hidden)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("BG_COLOR_NOT_IN_PROFILE", _advice(result))
 
     def test_ext_click_pad_expands_touch_target(self) -> None:
@@ -420,7 +423,7 @@ class StyleAuditTest(unittest.TestCase):
         for role in ("accent", "success", "warning"):
             root["children"].append(_node("lv_obj", w=10, h=10,
                                           bg_color=colors[role], bg_opa=255))
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("TOO_MANY_ACCENT_ROLES", _advice(result))
 
     def test_mono_target_does_not_report_accent_roles(self) -> None:
@@ -430,9 +433,8 @@ class StyleAuditTest(unittest.TestCase):
         button = _node("lv_button", w=40, h=20, bg_color="#000000", bg_opa=255)
         button["flags"] = {"clickable": True}
         root["children"].append(button)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertNotIn("TOO_MANY_ACCENT_ROLES", _advice(result))
-
 
     def test_visible_false_subtree_is_ignored(self) -> None:
         context = _context()
@@ -441,7 +443,7 @@ class StyleAuditTest(unittest.TestCase):
         hidden = _node("lv_obj", w=100, h=100, bg_color="#123456", bg_opa=255)
         hidden["flags"] = {"visible": False}
         root["children"].append(hidden)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertNotIn("BG_COLOR_NOT_IN_PROFILE", _advice(result))
 
     def test_passive_button_is_not_a_touch_target(self) -> None:
@@ -462,7 +464,7 @@ class StyleAuditTest(unittest.TestCase):
                        border_width=0)
         button["flags"] = {"clickable": True}
         root["children"].append(button)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertNotIn("OFF_SCALE_RADIUS", _advice(result))
 
     def test_visible_border_colour_not_in_profile_is_reported(self) -> None:
@@ -472,7 +474,7 @@ class StyleAuditTest(unittest.TestCase):
         card = _node("lv_obj", w=200, h=100, bg_opa=0, radius=12,
                      border_color="#123456", border_width=2, border_opa=255)
         root["children"].append(card)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertIn("BORDER_COLOR_NOT_IN_PROFILE", _advice(result))
 
     def test_transparent_border_does_not_enable_radius(self) -> None:
@@ -482,7 +484,7 @@ class StyleAuditTest(unittest.TestCase):
         card = _node("lv_obj", w=200, h=100, bg_opa=0, radius=13,
                      border_width=1, border_opa=0)
         root["children"].append(card)
-        result = AUDIT.audit_tree(root, context)
+        result = AUDIT.audit_tree(root, context, compare_style=True)
         self.assertNotIn("OFF_SCALE_RADIUS", _advice(result))
 
     def test_clickable_lv_obj_is_a_touch_target(self) -> None:
@@ -534,16 +536,91 @@ class StyleAuditTest(unittest.TestCase):
             image["image_semantic_id"] = "unknown"
             root["children"].append(image)
         result = AUDIT.audit_tree(root, context)
-        self.assertIn("UNKNOWN_IMAGE", _codes(result))
+        self.assertIn("UNKNOWN_IMAGE", _advice(result))
+        self.assertNotIn("UNKNOWN_IMAGE", _codes(result))
         self.assertNotIn("TOO_MANY_ICONS", _codes(result))
+
+    def test_style_advisories_are_opt_in_and_no_spacing_skips_padding(self) -> None:
+        context = _context("warm_dark")
+        root = _node(bg_color="#102441", bg_opa=255, radius=13, pad_top=13)
+        quiet = AUDIT.audit_tree(root, context)
+        self.assertEqual(quiet["findings"], [])
+        self.assertEqual(quiet["advisories"], [])
+        result = AUDIT.audit_tree(root, context, compare_style=True)
+        self.assertEqual(_advice(result), {"BG_COLOR_NOT_IN_PROFILE",
+                                           "OFF_SCALE_RADIUS", "OFF_SCALE_SPACING"})
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory) / "tree.json"
+            context_path = Path(directory) / "context.json"
+            tree.write_text(json.dumps(root))
+            context_path.write_text(json.dumps(context))
+            for flags, expected in (
+                    ([], set()),
+                    (["--compare-style"], {"BG_COLOR_NOT_IN_PROFILE",
+                                           "OFF_SCALE_RADIUS", "OFF_SCALE_SPACING"}),
+                    (["--compare-style", "--no-spacing"], {"BG_COLOR_NOT_IN_PROFILE",
+                                                           "OFF_SCALE_RADIUS"})):
+                with self.subTest(flags=flags):
+                    run = subprocess.run([sys.executable, str(AUDIT_SCRIPT),
+                                          "--tree", str(tree), "--context",
+                                          str(context_path), *flags],
+                                         capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(_advice(json.loads(run.stdout)), expected)
+
+    def test_solid_overlapping_sibling_makes_contrast_unverified_by_paint_order(self) -> None:
+        context = _context()
+        root = _node("lv_obj", w=200, h=100, bg_color="#000000", bg_opa=255)
+        solid = _node("lv_obj", w=100, h=100, bg_color="#FFFFFF", bg_opa=255)
+        black = _node("lv_label", x=10, y=10, w=80, h=30, text="Black",
+                      text_color="#000000", bg_opa=0)
+        white = _node("lv_label", x=10, y=50, w=80, h=30, text="White",
+                      text_color="#FFFFFF", bg_opa=0)
+        root["children"] = [solid, black, white]
+        result = AUDIT.audit_tree(root, context)
+        self.assertNotIn("CONTRAST_FAIL", _codes(result))
+        self.assertEqual(
+            sum(item["count"] for item in result["advisories"]
+                if item["code"] == "CONTRAST_UNVERIFIED"), 2)
+        root["children"] = [black, white, solid]
+        result = AUDIT.audit_tree(root, context)
+        self.assertNotIn("CONTRAST_UNVERIFIED", _advice(result))
+        self.assertIn("CONTRAST_FAIL", _codes(result))
+
+    def test_custom_drawing_and_shared_input_need_live_evidence(self) -> None:
+        root = _node("lv_button", w=150, h=70, bg_color="#000000", bg_opa=255)
+        root["flags"] = {"clickable": True}
+        label = _node("lv_label", w=20, h=20, text_color="#000000")
+        label["flags"] = {"clickable": True}
+        root["children"] = [_node("lv_custom"), label]
+        result = AUDIT.audit_tree(root, _context())
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(_advice(result), {"CHECK_HIT_AREA", "CONTRAST_UNVERIFIED"})
+
+    def test_small_standalone_widgets_are_touch_targets(self) -> None:
+        for kind in ("lv_image", "lv_label", "lv_arc"):
+            node = _node(kind, w=20, h=20)
+            node["flags"] = {"clickable": True}
+            with self.subTest(kind=kind):
+                self.assertIn("TOUCH_TARGET_SMALL",
+                              _codes(AUDIT.audit_tree(node, _context())))
+
+    def test_unknown_clickable_small_type_gets_hit_area_advisory(self) -> None:
+        node = _node("lv_custom", w=20, h=20)
+        node["flags"] = {"clickable": True}
+        result = AUDIT.audit_tree(node, _context())
+        self.assertIn("CHECK_HIT_AREA", _advice(result))
+        self.assertNotIn("TOUCH_TARGET_SMALL", _codes(result))
 
     def test_pad_row_is_checked_when_spacing_enabled(self) -> None:
         context = _context()
         root = _node("lv_obj", w=368, h=448,
                      bg_color=context["resolved"]["colors"]["canvas"], bg_opa=255,
                      pad_row=13)
-        result = AUDIT.audit_tree(root, context, check_spacing=True)
+        result = AUDIT.audit_tree(root, context, check_spacing=True, compare_style=True)
         self.assertIn("OFF_SCALE_SPACING", _advice(result))
+        result = AUDIT.audit_tree(root, context, check_spacing=False, compare_style=True)
+        self.assertNotIn("OFF_SCALE_SPACING", _advice(result))
 
 
 if __name__ == "__main__":

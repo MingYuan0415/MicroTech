@@ -14,8 +14,9 @@ appearance. Resolving a profile has no effect on running firmware.
 | [Target profiles](targets/) | Geometry, input, colour mode, refresh, font inventory and resource ceilings |
 | [Resolver](../../.agents/skills/design-contract/scripts/design_profile.py) | Schema, compatibility, minimum contrast and touch checks, effective scales and motion limits |
 
-Profiles coordinate recurring elements. A scene, artwork or data display can
-use local colours and proportions. Check legibility, focus, state recognition
+Profiles coordinate recurring elements. An open brief can use its own
+composition, palette, proportions and motion while keeping shared navigation
+and action meanings familiar. Check legibility, focus, state recognition
 and resource use in context. Reusable roles and changes to the shared
 language belong in the profile and its renderer mapping.
 
@@ -70,14 +71,13 @@ A supported renderer identifies what can be rendered. Visual quality needs
 its own evidence. [Current UI review guidance](current-ui-findings.md) links
 representative surfaces to their implementations and tests.
 
-`target.resources` describes target capability. `resolved` gives the effective
-values for the chosen combination. The touch minimum uses the larger of the
-style and target requirements converted with the target DPI, rounded up.
-Non-touch targets have no touch minimum. Motion uses the lower level and
-the smaller duration and object limits. Live effects require both the style
-and target to allow them. Distinguish live rendering work from colour already
-in an image. Check the memory, update frequency and fallback of any rasterized
-scene separately. An image can still exceed the target budget.
+`target.resources` sets the hard rendering budgets. `resolved` includes
+the selected style's preferences. Touch uses the larger physical minimum
+converted with the target DPI, rounded up. Non-touch targets have no touch
+minimum. The motion reference uses the lower level and smaller duration
+and object limits. Its live effects require both style and target support.
+An app can depart from a style within the target's capabilities. For effects
+baked into artwork check the image size, update cost and fallback separately.
 
 ## Checks and evidence
 
@@ -93,21 +93,29 @@ python3 tests/run_python_tests.py design-skills docs skill-tools
   two profile IDs. `check-current` compares the active version, mapped roles,
   aliases and metrics with the owning C headers.
 - [Style audit](../../.agents/skills/aesthetic-review/scripts/style_audit.py)
-  checks a composed `sim.tree` and its context. It skips hidden or off-screen
-  subtrees and estimates clickable bounds with extended padding. A toggle
-  may share its row's tap action. Check that in the simulator. Sliders and
-  rollers use their own bounds. Flat-fill contrast uses the resolved heading
-  size as a line-height estimate for large text. Other findings cover image
-  counts, unknown images and declared identity mismatches. Composed captures
-  also expose the screen dimensions for comparison with the target. A raw
-  tree lacks profile metadata. Verify the capture independently.
-- `--check` exits 2 on findings or malformed input. Grouped `advisories` give
-  a sample node and count for palette, radius, padding and accent differences,
-  composite toggles or text over artwork. `--no-spacing` suppresses padding
-  advice. Inspect actual pixels over changing images and translucent surfaces. The tree
-  cannot prove custom drawing, glyph contrast, physical reach, clipping by
-  every ancestor, resource bytes or interaction quality.
-- [Motion checks](../../.agents/skills/motion-interaction/references/motion-budget.md)
-  validate the modeled plan. [Design evaluation](evals/rubric.md) compares
-  outcomes against the task and evidence. Neither tool scores appearance
-  from prose.
+  checks a composed `sim.tree` and its matching context. With `TREE` and
+  `CONTEXT` set to those JSON paths, run from the repository root
+
+```sh
+python3 .agents/skills/aesthetic-review/scripts/style_audit.py \
+    --tree "$TREE" --context "$CONTEXT" --check
+```
+
+The audit checks declared identities, composed viewport size, flat-fill
+contrast, estimated reach and distinct known image IDs. It skips hidden and
+off-screen subtrees. The heading size is a proxy for large text. Verify
+actual pixels for overlapping layers, artwork and custom draws. Unknown
+image IDs require a source check. Use live hit tests on composite controls,
+custom targets and individual matrix keys. A raw tree lacks profile identity.
+
+[Motion checks](../../.agents/skills/motion-interaction/references/motion-budget.md)
+use target limits for duration, peak simultaneous objects and live effects.
+Older contexts without target resources fall back to the resolved limits.
+Measure custom effects, loops and redraw cost on the intended device.
+
+Both tools return 2 with `--check` for findings or malformed input.
+Grouped or individual advisories call for inspection. Add `--compare-style`
+to include palette, radius, spacing and accent differences in the tree audit
+or motion reference overruns in the plan check. The tree audit accepts
+`--no-spacing` to omit padding from that comparison. Use
+[design evaluation](evals/rubric.md) to judge the experience.

@@ -39,7 +39,10 @@ class EvalCaseTest(unittest.TestCase):
             self.assertNotIn(case["id"], ids)
             ids.add(case["id"])
             self.assertIn(case["skill"], SKILLS)
-            self.assertIn(case["profile"], PROFILES)
+            if "profile" in case:
+                self.assertIn(case["profile"], PROFILES)
+            else:
+                self.assertNotIn("expected_error", case)
             self.assertIn(case["target"], TARGETS)
             self.assertTrue(case["brief"])
             self.assertIsInstance(case["review"], list)
@@ -48,7 +51,7 @@ class EvalCaseTest(unittest.TestCase):
 
     def test_cases_cover_profiles_and_targets(self) -> None:
         cases = self._cases()
-        self.assertEqual({case["profile"] for case in cases}, PROFILES)
+        self.assertEqual({case["profile"] for case in cases if "profile" in case}, PROFILES)
         self.assertEqual({case["target"] for case in cases}, TARGETS)
 
     def test_pairwise_matrix_is_complete(self) -> None:
@@ -90,6 +93,8 @@ class EvalCaseTest(unittest.TestCase):
         targets = DESIGN.load_targets(ROOT / "doc" / "design" / "targets")
         for case in self._cases():
             expected = case.get("expected_error")
+            if "profile" not in case:
+                continue
             try:
                 DESIGN.resolve(profiles[case["profile"]], targets[case["target"]])
             except DESIGN.DesignProfileError as error:

@@ -1,35 +1,28 @@
 ---
 name: motion-interaction
-description: Design and test press feedback, gestures, continuous controls and transitions on resource-constrained displays. Use when timing or touch behaviour changes.
+description: Design direct manipulation, gestures, transitions and state feedback. Use when direction, rhythm, timing or interruption changes the experience.
 ---
 
 # Motion and interaction
 
-Choose how the interface acknowledges input and communicates change.
-Use `lvgl-ui-layout` for event propagation and `lvgl-integration` for display
-timing or flush behaviour.
+Choose what a person should understand from the movement. Follow a change
+from its cause through its visible consequence. Decide what should stay
+anchored and which relationship could be clearer in motion.
 
-## Choose by effect on the task
+- When the hand leads, make the visible result track the input. Examine
+  acquisition, direction changes, release and takeover with the
+  [gesture experiments](references/gesture-semantics.md).
+- When the system leads, try a path and rhythm derived from the subject.
+  Compare with an immediate change during repeated use. Look for the
+  moment the person is ready to act again.
+- For ongoing or interrupted work, use [feedback through interruptions](references/feedback-patterns.md)
+  to test whether the visible outcome still agrees with the operation.
 
-- Identify the moment that needs feedback. A press can respond immediately
-  while the operation waits for release or confirmation. Keep the result
-  distinguishable after the motion stops.
-- Compare instant feedback with a short transition when spatial continuity
-  or a state change is hard to follow. Try rapid repetition and reversal.
-  Keep the version that communicates more without delaying the next action.
-- For direct manipulation, define acquisition, direction lock, preview,
-  commitment and cancellation. See [gesture tests](references/gesture-semantics.md).
-  For interrupted operations, see [feedback patterns](references/feedback-patterns.md).
+Estimate work from the area invalidated, redraw rate, concurrent objects
+and active lifetime. A small translucent change can redraw most of a scene.
+Check [timed effects](references/motion-budget.md) against the target when
+cost is material. Compare a cheaper expression of the same idea under load.
 
-## Estimate and test cost
-
-Use `design-contract` for the intended target and profile. Consider invalidated
-area, simultaneous objects and redraw frequency. A small property change
-on a large translucent surface can cost more than moving a small opaque glyph.
-Compare a cheaper treatment where time or memory is tight.
-
-Use the [budget check](references/motion-budget.md) when adding timed effects
-or evaluating concurrency. A static press treatment needs no animation plan.
-Check the actual state sequence with `ui-review`, including interruption,
-re-entry and low-cost fallback. Report observed behaviour and remaining
-hardware timing or power questions. [Sources](references/inspiration.md)
+Use `lvgl-ui-layout` for event delivery, `ui-review` for visible state changes
+and `lvgl-integration` for measured frame timing. Report observed behaviour
+and remaining device questions. [Sources](references/inspiration.md)

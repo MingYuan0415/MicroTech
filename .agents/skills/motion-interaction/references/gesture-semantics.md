@@ -1,24 +1,22 @@
-# Gesture tests
+# Gesture experiments
 
-Trace one contact from the first hit to the state visible after release.
-Identify who owns each axis, how to abandon the action and what happens if
-a system gesture takes over.
+Follow a contact through acquisition, preview, commitment and cancellation.
+Choose the paths where two interpretations compete.
 
-| Input | Try | Observe |
-| --- | --- | --- |
-| Tap | Start over glyph, label and padding. Move outside or return after a long drag. | Only a deliberate tap activates, once. Small wobble remains tolerable. |
-| Direct movement | Reverse halfway or re-grab during settlement. | The object responds from its visible position and respects limits. |
-| Precision edit | Touch without moving, make a small correction, travel further, then reverse near a limit. | Fine control stays available while the full range is reachable. Feedback stays visible beyond the fingertip. |
-| Shared axis | Start near a screen edge or over a nested control, then drag diagonally. | Navigation, scrolling and editing have an unambiguous handoff. |
-| Interruption | Lose contact, cancel, navigate away, or change the value through another input. | The correct owner wins. A late preview cannot overwrite newer state. |
+- Start on a shared edge and move diagonally. At what point does navigation,
+  scrolling or editing own the contact? Return to the origin after a long
+  drag and check for a stray tap. Compare with a tap that wobbles slightly.
+- Reverse near a limit or re-grab an object during settlement. Check for a
+  jump from the visible position to an earlier or predicted value.
+- On an absolute scale divide usable travel by the number of intervals.
+  Compare one step with ordinary tap movement. When close, try more travel,
+  relative movement or a separate fine step. Compare jumping on a marked
+  track with grabbing the thumb. Keep the result visible beyond the hand.
+- On a relative surface try a slow correction after a fast sweep. Check
+  whether touching down alone changes the value.
+- Cancel, navigate away or update through another input during preview.
+  Identify which value should win. Verify durable writes follow intent
+  independently of pointer sample rate.
 
-For an absolute scale, divide usable travel by the number of intervals.
-Compare that distance per step with movement during an ordinary tap. If the
-two are close, try a longer path, a separate fine step or relative movement.
-Test a deliberate jump on a marked scale separately from grabbing its thumb.
-On a relative pad, preserve the value at contact and try slow corrections
-after a fast sweep. Check that durable writes follow intent independently
-of pointer sample rate.
-
-For non-touch input, test focus, activation, adjustment and escape using the
-available controls.
+With buttons or an encoder trace focus, activation, adjustment and escape
+through the same state changes.

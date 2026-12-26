@@ -1,0 +1,10 @@
+{
+  "id": "control-shared",
+  "skill": "visual-design",
+  "profile": "warm_dark",
+  "target": "panel_368x448_touch_60hz",
+  "brief": "Design a pairing confirmation in the shared warm_dark system style. The nearby devices Studio East 01 and Studio East 02 differ only by their suffix. Let the person cancel or confirm.",
+  "review": [
+    "Can the selected device be distinguished and the requested visual language recognized?"
+  ]
+}

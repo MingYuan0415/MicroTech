@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check measurable LVGL risks and group visual differences for inspection.
 
-The --check exit status covers findings only. Advisories include style
-differences and text over artwork that needs a rendered contrast check.
+The --check exit status covers findings only. Use --compare-style to
+include palette and scale differences in the advisory output.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 TOUCH_TYPES = {"lv_obj", "lv_button", "lv_switch", "lv_slider",
-               "lv_checkbox", "lv_dropdown", "lv_roller"}
+               "lv_checkbox", "lv_dropdown", "lv_roller", "lv_image", "lv_label", "lv_arc"}
 TEXT_TYPES = {"lv_label"}
 
 
@@ -157,7 +157,7 @@ def _is_hidden(node: dict[str, Any]) -> bool:
 
 
 def _is_row_container(node: dict[str, Any], min_touch: int) -> bool:
-    """Estimate which clickable ancestors could act as a toggle row."""
+    """Find a possible shared tap surface for a small child."""
     if node.get("type") not in {"lv_obj", "lv_button"} or min_touch <= 0:
         return False
     flags = node.get("flags") or {}
@@ -225,7 +225,7 @@ def _capture_layers(tree: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str
 
 
 def audit_tree(tree: dict[str, Any], context: dict[str, Any],
-               check_spacing: bool = True) -> dict[str, Any]:
+               check_spacing: bool = True, compare_style: bool = False) -> dict[str, Any]:
     viewport, roots = _capture_layers(tree)
     resolved = context["resolved"]
     rules = context["profile"]["rules"]
@@ -244,7 +244,6 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
     max_icons = int(resolved["max_icon_count"])
     max_accents = int(rules.get("max_accent_roles", 99))
     image_ids: set[str] = set()
-    unknown_image_nodes: list[str] = []
     base_roles = {"canvas", "surface_1", "surface_2", "surface_pressed",
                   "surface_low", "border", "track", "ink", "ink_muted",
                   "ink_faint", "on_accent"}
@@ -300,13 +299,13 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                        f"context is {display['width']}x{display['height']}",
         })
 
-    # Images can be earlier siblings of a label or one of its ancestors. An
-    # opaque ancestor covers all artwork painted before that ancestor.
-    artwork: list[dict[str, Any]] = []
-
+    # Track earlier paint in traversal order. An opaque parent resets the
+    # starting index for its descendants. Register its own fill only after
+    # visiting them so the fill counts as a sibling layer on later branches.
+    painted: list[dict[str, Any]] = []
     touch_groups: dict[tuple[str, str], dict[str, Any]] = {}
 
-    def visit(node: dict[str, Any], inherited_bg: str, first_image: int = 0,
+    def visit(node: dict[str, Any], inherited_bg: str, first_paint: int = 0,
               ancestors: tuple[dict[str, Any], ...] = ()) -> None:
         if not isinstance(node, dict):
             return
@@ -327,36 +326,41 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
         if bg_color and bg_visible:
             if bg_opa >= 255:
                 background = bg_color
-                first_image = len(artwork)
+                first_paint = len(painted)
             else:
                 background = _blend(bg_color, inherited_bg, bg_opa)
         text_color = _hex(styles.get("text_color"))
         text = node.get("text")
         node_type = node.get("type", "")
-        if node_type in {"lv_image", "lv_canvas"}:
-            artwork.append(_coords(node))
+        # The tree only describes flat fills for ordinary containers.
+        # Other widget classes can paint their own content behind text.
+        custom_paint = node_type not in {"lv_obj", "lv_button", "lv_label"}
+        if custom_paint or (bg_visible and not bg_color):
+            painted.append(_coords(node))
         image_id = node.get("image_semantic_id")
         if isinstance(image_id, str) and image_id:
             if image_id == "unknown":
-                unknown_image_nodes.append(_node_label(node))
+                advise("UNKNOWN_IMAGE", node, "Verify the source and cost of unrecognized image data.")
             else:
                 image_ids.add(image_id)
 
-        if bg_color and bg_opa == 255 and not mono_target and bg_color in accent_colors:
+        if (compare_style and bg_opa == 255 and not mono_target
+                and bg_color in accent_colors):
             accents_used.add(bg_color)
-        if bg_visible and bg_color and bg_color not in colors and not _has_opaque_cover(node, _coords(node)):
+        if (compare_style and bg_visible and bg_color and bg_color not in colors
+                and not _has_opaque_cover(node, _coords(node))):
             advise("BG_COLOR_NOT_IN_PROFILE", node,
                    f"background {bg_color} is outside the reference palette")
-        if border_visible and border_color and border_color not in colors:
+        if compare_style and border_visible and border_color and border_color not in colors:
             advise("BORDER_COLOR_NOT_IN_PROFILE", node,
                    f"border {border_color} is outside the reference palette")
         if text_color and text != "" and (text is not None or node_type in TEXT_TYPES):
-            if text_color not in colors:
+            if compare_style and text_color not in colors:
                 advise("TEXT_COLOR_NOT_IN_PROFILE", node,
                        f"text {text_color} is outside the reference palette")
-            if any(_overlaps(_coords(node), area) for area in artwork[first_image:]):
+            if any(_overlaps(_coords(node), area) for area in painted[first_paint:]):
                 advise("CONTRAST_UNVERIFIED", node,
-                       "Text overlaps artwork. Check actual foreground and background pixels across states.")
+                       "Check rendered contrast over intersecting layers across states.")
             else:
                 line_height = styles.get("line_height", 0)
                 roles = role_map.get(text_color, set())
@@ -375,12 +379,12 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
 
         radius = styles.get("radius")
         radius_visible = bg_visible or border_visible
-        if (radius_visible and isinstance(radius, (int, float)) and radius > 0 and
+        if (compare_style and radius_visible and isinstance(radius, (int, float)) and radius > 0 and
                 int(radius) not in radius_scale and int(radius) != 32767):
             advise("OFF_SCALE_RADIUS", node,
                    f"radius {int(radius)} is outside {sorted(radius_scale)}")
 
-        if check_spacing:
+        if compare_style and check_spacing:
             for key in ("pad_left", "pad_right", "pad_top", "pad_bottom",
                         "pad_row", "pad_column"):
                 value = styles.get(key)
@@ -390,10 +394,11 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                     break
 
         clickable = flags.get("clickable") is True
-        if clickable and min_touch > 0 and node_type in {"lv_keyboard", "lv_buttonmatrix"}:
+        matrix = node_type in {"lv_keyboard", "lv_buttonmatrix"}
+        if clickable and min_touch > 0 and matrix:
             advise("CHECK_MATRIX_KEYS", node,
                    "Probe individual keys and shared edges. The tree only gives the whole matrix.")
-        touch_target = (clickable and min_touch > 0 and node_type in TOUCH_TYPES
+        touch_target = (clickable and min_touch > 0 and not matrix
                         and not (node_type == "lv_obj" and flags.get("scrollable")))
         if touch_target:
             width, height = _reachable_size(node, ancestors, display)
@@ -402,7 +407,7 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
             # A toggle can share the whole row's action. A parent tap does
             # not extend the drag surface of a slider or roller.
             row = None
-            if node_type in {"lv_switch", "lv_checkbox"}:
+            if node_type in {"lv_switch", "lv_checkbox", "lv_image", "lv_label"}:
                 for index, ancestor in enumerate(ancestors):
                     if ((ancestor.get("flags") or {}).get("clickable")
                             and _is_row_container(ancestor, min_touch)
@@ -410,7 +415,11 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                             and min(_reachable_size(ancestor, ancestors[:index], display)) >= min_touch):
                         row = ancestor
                         break
-            if row is not None:
+            if (not target_rect or node_type not in TOUCH_TYPES or
+                    (row is not None and node_type in {"lv_image", "lv_label"})):
+                advise("CHECK_HIT_AREA", node,
+                       "Probe the effective hit area and verify which object owns the action.")
+            elif row is not None:
                 advise("CHECK_TOGGLE_ROW", node,
                        "Verify that tapping the surrounding row toggles this control exactly once.")
             else:
@@ -429,17 +438,12 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
         child_ancestors = ancestors + (node,)
         for child in node.get("children") or []:
             if isinstance(child, dict):
-                visit(child, background, first_image, child_ancestors)
+                visit(child, background, first_paint, child_ancestors)
+        if bg_visible and bg_color and not custom_paint:
+            painted.append(_coords(node))
 
     for root_node in roots:
         visit(root_node, canvas)
-    if unknown_image_nodes:
-        findings.append({
-            "code": "UNKNOWN_IMAGE",
-            "severity": "major",
-            "node": "tree",
-            "message": f"{len(unknown_image_nodes)} image node(s) have unknown semantic ids: {unknown_image_nodes[:5]}",
-        })
     if len(image_ids) > max_icons:
         findings.append({
             "code": "TOO_MANY_ICONS",
@@ -481,6 +485,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tree", required=True)
     parser.add_argument("--context", required=True)
+    parser.add_argument("--compare-style", action="store_true",
+                        help="include palette, accent, radius and padding differences")
     parser.add_argument("--no-spacing", action="store_true",
                         help="skip computed padding values")
     parser.add_argument("--check", action="store_true")
@@ -488,7 +494,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         tree = json.loads(Path(args.tree).read_text(encoding="utf-8"))
         context = json.loads(Path(args.context).read_text(encoding="utf-8"))
-        result = audit_tree(tree, context, check_spacing=not args.no_spacing)
+        result = audit_tree(tree, context, check_spacing=not args.no_spacing,
+                            compare_style=args.compare_style)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2))

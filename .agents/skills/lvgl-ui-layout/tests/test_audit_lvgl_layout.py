@@ -19,9 +19,10 @@ sys.modules[SPEC.name] = AUDIT
 SPEC.loader.exec_module(AUDIT)
 
 
-def _codes(source: str, fixed_clusters: bool = False) -> set[str]:
+def _codes(source: str, fixed_clusters: bool = False,
+           absolute_positions: bool = False) -> set[str]:
     findings = AUDIT._audit_text(
-        Path("fixture.c"), source, fixed_clusters
+        Path("fixture.c"), source, fixed_clusters, absolute_positions
     )
     return {finding.code for finding in findings}
 
@@ -301,9 +302,13 @@ void build(void)
 extern void
 lv_obj_set_pos(lv_obj_t *object, int32_t x, int32_t y);
 """
-        self.assertNotIn("ABSOLUTE_POSITION", _codes(source))
+        call = source + "void f(void) { lv_obj_set_pos(items[0], x, y); }"
+        self.assertNotIn("ABSOLUTE_POSITION", _codes(call))
+        self.assertNotIn(
+            "ABSOLUTE_POSITION", _codes(source, absolute_positions=True)
+        )
         self.assertIn("ABSOLUTE_POSITION", _codes(
-            source + "void f(void) { lv_obj_set_pos(items[0], x, y); }"))
+            call, absolute_positions=True))
 
     def test_absolute_dot_and_fixed_cluster_are_reported(self) -> None:
         source = """
@@ -317,9 +322,11 @@ void build(void)
 }
 """
         codes = _codes(source, fixed_clusters=True)
-        self.assertIn("ABSOLUTE_POSITION", codes)
+        self.assertNotIn("ABSOLUTE_POSITION", codes)
         self.assertIn("DOT_TRUNCATION", codes)
         self.assertIn("FIXED_GEOMETRY_CLUSTER", codes)
+        self.assertIn("ABSOLUTE_POSITION", _codes(
+            source, fixed_clusters=True, absolute_positions=True))
 
     def test_dot_without_width_is_reported(self) -> None:
         source = """
@@ -423,21 +430,39 @@ void second(void)
         self.assertEqual(2, result.returncode)
         self.assertIn("no C/C++ source files", result.stderr)
 
-    def test_strict_findings_return_one(self) -> None:
+    def test_strict_distinguishes_findings_from_advice(self) -> None:
+        cases = (
+            ("lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);", 1, "DOT_WITHOUT_WIDTH"),
+            ("lv_obj_set_pos(label, 1, 2);", 0, "ABSOLUTE_POSITION"),
+            ("lv_obj_set_width(label, 80); lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);",
+             0, "DOT_TRUNCATION"),
+            ("lv_obj_t *child = lv_obj_create(button);", 1, "BUTTON_CHILD_INPUT"),
+            ("lv_obj_t *child = lv_obj_create(button); lv_obj_set_clickable(child, active);",
+             0, "BUTTON_CHILD_INPUT"),
+            ("lv_obj_set_style_text_font(label, custom_font, 0); lv_label_set_text(label, value);",
+             0, "FONT_ROLE_REVIEW"),
+        )
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.c"
-            source.write_text(
-                "void build(void) { lv_obj_set_pos(obj, 1, 2); }\n",
-                encoding="utf-8",
-            )
-            result = subprocess.run(
-                [sys.executable, str(SCRIPT), "--strict", str(source)],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-        self.assertEqual(1, result.returncode)
-        self.assertIn("ABSOLUTE_POSITION", result.stdout)
+            for statement, status, code in cases:
+                with self.subTest(statement=statement):
+                    source.write_text(
+                        "void build(void) { lv_obj_t *button = lv_button_create(parent); "
+                        "lv_obj_t *label = lv_label_create(button); " + statement + " }",
+                        encoding="utf-8",
+                    )
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), "--strict", "--absolute-positions", str(source)],
+                        capture_output=True, text=True)
+                    self.assertEqual(result.returncode, status, result.stdout)
+                    self.assertIn(code, result.stdout)
+
+    def test_clickable_label_with_handler_or_bubbling_has_an_owner(self) -> None:
+        start = "void f(void) { lv_obj_t *label = lv_label_create(button); lv_obj_set_clickable(label, true); "
+        for change in ("lv_obj_set_event_bubble(label, true);",
+                       "lv_obj_add_event_cb(label, tap, LV_EVENT_CLICKED, NULL);",
+                       "lv_obj_set_clickable(label, false);"):
+            self.assertNotIn("CLICKABLE_LABEL", _codes(start + change + " }"))
 
     def test_decode_failure_returns_two(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

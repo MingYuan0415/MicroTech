@@ -1,25 +1,18 @@
-# Visual review probes
+# Critique probes
 
-Select the question that could change the decision. Use comparable data and
-display scale when judging alternatives.
+Choose the comparison most likely to change your judgment. A strong critique
+can explain why a solution works even when it departs from familiar practice.
 
-| Probe | What to look for | Useful experiment |
-| --- | --- | --- |
-| First glance | A header, border or empty block competes with the information someone came for. | Cover that region. If the task becomes clearer, reduce its visual weight or give its space to the content. |
-| Grouping | Equal gaps or repeated containers hide which label, value and action belong together. | Trace the start and end of each group without reading the words. Compare shared alignment with an explicit boundary. |
-| Typography | A visually unstable baseline, oscillating unit or stranded punctuation interrupts scanning. | Compare minimum, negative and longest values or mixed scripts using actual rendered lines. |
-| Icon family | Equal boxes contain uneven ink, inconsistent internal space or noticeably different strokes. | Compare the silhouettes at use size and during state swaps. Check the hit bounds separately. |
-| Light and material | A local accent, reflection or busy image makes status hard to see or a passive surface look active. | Inspect the extremes of the image behind text and controls. Compare with a quieter local treatment. |
-| Artwork | A scaled illustration looks rough next to crisp type, or a gradient breaks into bands. | Compare the same detail at final size across displays. Check the source crop, scaling and panel colour depth separately. |
-| Touch | The changing value disappears under a finger, neighbouring targets compete or a passive reading looks draggable. | Trace the whole contact path, including a reversal, with a finger-sized cover. Compare what remains visible. |
-| Continuity | Feedback moves a control, loading shifts the reading order or an overlay leaves the user unsure of the return path. | Compare frames before, during and after the change with the same content. |
+| Question | Experiment |
+| --- | --- |
+| What holds the composition together? | Trace the visual path without reading. Imagine removing the dominant shape. Does it carry the idea, compete with it or leave the rest directionless? |
+| What feels specific to this subject? | Compare a neighbouring app at the same scale. Look past palette, glyphs and titles to the relationships between content, space and action. Identify where reuse improves fluency and where it makes the content interchangeable. |
+| Is there energy where it matters? | Compare the densest region with the emptiest. Try exaggerating a difference in scale, balance or rhythm, then quieting it. Which treatment makes the intended moment more legible or expressive? |
+| Do the parts belong together? | Follow a contour, light direction, stroke or interval across unlike elements. Inspect where the pattern changes and what that change communicates. |
+| Does the idea survive use? | Compare an ordinary and an awkward state. Look for lost landmarks, an unstable focal point or a beautiful surface that disguises the next action. |
+| What gives away unfinished work? | At native size compare actual glyph edges, optical centres, line endings, image crops and banding. Localize the flaw before proposing a change to the whole view. |
 
-For an explicit style request, check whether the chosen proportions, depth,
-colour and typography convey that character. For an open brief, judge how the
-treatment helps someone recognize the subject and use the page. A quiet utility
-and an expressive scene can share navigation without sharing their surfaces.
-
-When reporting severity, use `blocker` for an unreadable required choice or
-unreachable action, `major` for a recurring recognition or hierarchy problem,
-and `minor` for a localized refinement. Explain the impact separately from a
-personal preference.
+If ranking findings, reserve blocker for an unreadable required choice or
+unreachable action, major for a recurring loss of recognition or hierarchy,
+and minor for local finish. Explain the effect of a creative opportunity in
+terms of the brief.

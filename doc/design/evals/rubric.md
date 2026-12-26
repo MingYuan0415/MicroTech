@@ -31,6 +31,28 @@ unreachable actions or unsupported claims as substantive regressions.
 An alternative style can improve the outcome even if it uses different
 colours, proportions or control groupings.
 
+## Open briefs and controls
+
+Use the `open-*` cases together to compare apps under the same hardware
+constraints. Give each author the target, actual input and brief. Leave
+the visual direction and spatial structure open when the case omits a
+profile and archetype. The compatibility matrix exercises named pairs
+separately. Keep example implementations and review questions out of the
+author's prompt.
+
+For a revision, run each version independently with the same model,
+content and output budget. Hide version labels and randomize which set is
+shown first. Compare each pair, then look across each set. Which decisions
+belong to the subject? Where does a repeated arrangement help orientation,
+and where could the same screen be reused by swapping text and icons?
+Check the `control-*` cases for restraint on a local repair, fidelity to an
+explicit style and efficiency in a simple tool.
+
+Judge critiques independently using the same original captures. Ask which
+observations can be verified in the image, which require interaction and
+which proposed experiment would clarify the decision. Retest material
+regressions on fresh tasks after revising the guidance.
+
 ## Optional evidence check
 
 From the repository root, set `CASE` to a case JSON file and `OUTPUT` to the
@@ -41,7 +63,8 @@ python3 doc/design/evals/check_output.py --case "$CASE" --output "$OUTPUT"
 ```
 
 The helper lists the review questions and checks declared JSON identifiers
-or resolution errors where available. It exits 1 for empty input or conflicting
+or resolution errors where available. Only identifiers declared by the
+case are compared. It exits 1 for empty input or conflicting
 claims and 2 for input errors. Exit 0 means `needs_review`. Free-form answers
 have no required wording, score or automatic visual verdict. Keep review
 artifacts local.
