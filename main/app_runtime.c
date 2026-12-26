@@ -1189,7 +1189,8 @@ static esp_err_t _app_runtime_start_platform(
     return result;
 }
 
-static esp_err_t _app_runtime_start_app_services(
+/* Release the display configuration frame before the SD/FatFs mount. */
+static esp_err_t _app_runtime_start_app_manager(
     const app_runtime_start_context_t *context)
 {
     static const uint16_t font_sizes[] = APP_THEME_FONT_SIZES;
@@ -1275,7 +1276,17 @@ static esp_err_t _app_runtime_start_app_services(
         return result;
     }
     s_ownership.wake_requester_registered = true;
+    return ESP_OK;
+}
 
+static esp_err_t _app_runtime_start_app_services(
+    const app_runtime_start_context_t *context)
+{
+    esp_err_t result = _app_runtime_start_app_manager(context);
+    if (result != ESP_OK)
+    {
+        return result;
+    }
     s_ownership.power_attempted = true;
     result = app_runtime_pm_prepare_power(context->capabilities);
     if (result != ESP_OK)
