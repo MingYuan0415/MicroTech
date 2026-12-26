@@ -34,6 +34,7 @@ CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y
 # The C6 owns the BT controller; the P4 runs only the NimBLE host, whose HCI
 # transport is bound to esp_hosted by the esp_hosted_bt_host_stack adapter.
 CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM=1
 # The P4 host's TinyCrypt uECC ECDH produces a shared secret that does not
 # match the peer's during LE Secure Connections pairing; NimBLE's mbedTLS
 # override (PSA ECDH) is correct on this target and shares the TLS crypto

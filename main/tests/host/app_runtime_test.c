@@ -14,6 +14,8 @@
 #endif
 #include "ble_nimble_port.h"
 #include "ble_nimble_port_revoke_journal.h"
+#include "device_link_file.h"
+#include "file_service.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
 #include "bsp_hal.h"
@@ -127,6 +129,7 @@ typedef struct test_runtime
     bool required_apps_present;
     bool connectivity_participant;
     bool device_link_participant;
+    bool file_handler_registered;
     bool imu_participant;
     bool audio_participant;
     bool time_participant;
@@ -1451,10 +1454,38 @@ const ble_runtime_host_port_t *ble_nimble_port_get(void)
     return &s_test_runtime_port;
 }
 
+esp_err_t device_link_file_register(bool enabled)
+{
+    assert(host_file_service_is_initialized());
+    assert(enabled != s_test.file_handler_registered);
+    s_test.file_handler_registered = enabled;
+    return ESP_OK;
+}
+
+esp_err_t file_service_get_snapshot(file_service_snapshot_t *snapshot)
+{
+    assert(host_file_service_is_initialized());
+    *snapshot = (file_service_snapshot_t)
+    {
+        .volume = FILE_SERVICE_VOLUME_READY,
+        .generation = 1,
+    };
+    return ESP_OK;
+}
+
+esp_err_t file_service_request_storage(file_service_storage_action_t action,
+                                       uint32_t generation, file_service_result_t *result)
+{
+    assert(action == FILE_SERVICE_STORAGE_REFRESH_SPACE && generation == 1);
+    assert(result == NULL);
+    return ESP_OK;
+}
+
 esp_err_t device_link_service_init(
     const device_link_service_config_t *config)
 {
     assert(config != NULL);
+    assert(s_test.file_handler_registered == host_file_service_is_initialized());
     assert(config->runtime_port == &s_test_runtime_port);
     assert(config->task_priority == 4U);
     assert(config->window_ms == 120000U);
@@ -2012,6 +2043,7 @@ static void _test_file_init_failure_is_degradable(void)
     assert(s_test.file_participant);
     assert(host_file_service_is_initialized());
     assert(app_runtime_stop() == ESP_OK);
+    assert(!s_test.file_handler_registered);
     assert(host_file_service_deinit_count() == 1U);
 }
 

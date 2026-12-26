@@ -25,6 +25,7 @@
 #include "power_service.h"
 #include "ble_nimble_port.h"
 #include "ble_nimble_port_revoke_journal.h"
+#include "device_link_file.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
 #include "file_service.h"
@@ -87,6 +88,7 @@ typedef struct app_runtime_ownership
     bool timer_attempted;
     bool recorder_attempted;
     bool file_attempted;
+    bool file_handler_registered;
     bool onboarding_attempted;
     bool sd_attempted;
     bool connectivity_owned;
@@ -611,6 +613,15 @@ static esp_err_t _app_runtime_stop_active_services(void)
         }
         s_ownership.connectivity_subscription =
             EVENT_BUS_SUB_HANDLE_INVALID;
+    }
+    if (s_ownership.file_handler_registered)
+    {
+        result = device_link_file_register(false);
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.file_handler_registered = false;
     }
     if (s_ownership.file_attempted)
     {
@@ -1445,24 +1456,15 @@ static esp_err_t _app_runtime_start_app_services(
             s_ownership.music_attempted = true;
         }
     }
-    if (s_ownership.sd_attempted)
+    if (s_ownership.sd_attempted && s_ownership.file_attempted)
     {
-        const file_service_config_t file_config =
+        file_service_snapshot_t files;
+        if (file_service_get_snapshot(&files) == ESP_OK)
         {
-            .mount_path = context->product->sd.mount_path,
-            .root_relative_path = NULL,
-            .max_files = context->product->sd.max_files,
-            .allocation_unit_size = context->product->sd.allocation_unit_size,
-        };
-        result = file_service_init(&file_config);
-        if (result != ESP_OK)
-        {
-            LOG_W("file service unavailable: %s", esp_err_to_name(result));
-        }
-        else
-        {
-            s_ownership.file_attempted = true;
-            app_runtime_pm_set_file_participant(true);
+            const file_service_storage_action_t action =
+                files.volume == FILE_SERVICE_VOLUME_UNAVAILABLE ?
+                FILE_SERVICE_STORAGE_MOUNT : FILE_SERVICE_STORAGE_REFRESH_SPACE;
+            (void)file_service_request_storage(action, files.generation, NULL);
         }
     }
     return ESP_OK;
@@ -1553,6 +1555,31 @@ static esp_err_t _app_runtime_start_connectivity(
     return result;
 }
 
+/* Factory recovery requires Device Link before BSP startup. Prepare the
+ * worker now and defer the first SD operation until its adapter is ready. */
+static void _app_runtime_prepare_files(const app_product_config_t *product)
+{
+    if (product->sd.mount_path == NULL)
+    {
+        return;
+    }
+    const file_service_config_t config =
+    {
+        .mount_path = product->sd.mount_path,
+        .max_files = product->sd.max_files,
+        .allocation_unit_size = product->sd.allocation_unit_size,
+        .defer_mount = true,
+    };
+    const esp_err_t result = file_service_init(&config);
+    if (result != ESP_OK)
+    {
+        LOG_W("file service unavailable: %s", esp_err_to_name(result));
+        return;
+    }
+    s_ownership.file_attempted = true;
+    app_runtime_pm_set_file_participant(true);
+}
+
 static esp_err_t _app_runtime_start_device_link(
     const app_product_config_t *product)
 {
@@ -1592,6 +1619,15 @@ static esp_err_t _app_runtime_start_device_link(
         return ESP_OK;
     }
 #endif
+    if (s_ownership.file_attempted)
+    {
+        const esp_err_t registration = device_link_file_register(true);
+        if (registration != ESP_OK)
+        {
+            return registration;
+        }
+        s_ownership.file_handler_registered = true;
+    }
     device_link.runtime_port = ble_nimble_port_get();
     device_link.startup_mode = s_factory_reset_pending ?
                                DEVICE_LINK_SERVICE_STARTUP_FACTORY_RESET_GATED :
@@ -1821,6 +1857,7 @@ esp_err_t app_runtime_start(void)
         goto failed;
     }
 
+    _app_runtime_prepare_files(context.product);
     result = _app_runtime_start_device_link(context.product);
     if (result != ESP_OK)
     {

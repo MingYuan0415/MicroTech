@@ -37,6 +37,7 @@ idf_component_register(
         file_service
         connectivity_manager
         device_link_service
+        device_link_file
         factory_reset_service
         app_core
         app_theme
