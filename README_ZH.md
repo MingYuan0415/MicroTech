@@ -122,6 +122,8 @@ idf.py flash monitor
 | 音频、网络、存储和传感器 | [中间件](https://github.com/MingYuan0415/middleware/blob/main/README_ZH.md)和[板级支持](https://github.com/MingYuan0415/bsp/blob/main/README_ZH.md) |
 | 复现页面与交互 | [模拟器指南](sim/README_ZH.md)、[页面状态](sim/ci/review/spec.json)和[场景用例](sim/ci/scenarios/) |
 
+能安全使用 PSRAM 的缓冲区和任务栈优先放入 PSRAM，为屏幕刷新和音频 DMA 留出连续的内部 SRAM。具体做法见[内存分配原则](doc/code-style.md#9-firmware-memory-placement)和[并发负载下的 DMA 余量检查](doc/verification.md#internal-sram-and-dma-headroom)。
+
 开发和验证流程见[开发指南](AGENTS.md)与[构建及测试指南](doc/verification.md)。模拟器可以验证页面布局和交互，实际无线连接、音频质量、屏幕传输时序和功耗仍需真机验证。
 
 ## 许可

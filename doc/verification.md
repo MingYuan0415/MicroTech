@@ -132,3 +132,39 @@ older manual build, remove the setting before diagnosing the default build.
 Hardware checks are not
 part of the default verification tier; run them only when the user asks for
 acceptance or a hardware diagnosis.
+
+### Internal SRAM and DMA headroom
+
+Compare [memory placement](code-style.md#9-firmware-memory-placement) on the
+same board, product and configuration. Check the linker map for static
+storage and measure heap use while tasks, queues and drivers are active.
+For a task created with `xTaskCreatePinnedToCoreWithCaps`, the task control
+block stays in internal RAM even when its stack uses PSRAM. Check the stack
+address with `esp_ptr_external_ram(xTaskGetStackStart(task))` while the task
+is alive.
+
+With [`--display-diagnostics`](agent-workflow.md#commands), the
+[display sampler](../layers/app_manager/app_core/src/app_manager_display_diagnostics.c)
+logs these values in bytes. Compare `heap_caps_get_free_size` and
+`heap_caps_get_largest_free_block` with the same capability mask.
+
+| Field | What to check |
+| --- | --- |
+| `internal_free` and `internal_largest` | Compare total free internal byte-addressable memory with the largest single allocation it can satisfy. |
+| `dma_free` and `dma_largest` | Track the minimum of `dma_largest` during the workload. An internal DMA allocation needs one contiguous block large enough for the request and its alignment. |
+| `psram_free` and `psram_largest` | Check that external memory can still accommodate the largest concurrent buffers. |
+
+For BLE playback, start each run with the same login state and confirm the
+phone route before opening Music.
+Sample decoder startup, track changes and pause/resume while the display
+refreshes. Include a concurrent file transfer on products that support it.
+Repeat start and stop cycles, then compare free memory after workers exit
+and caches settle. Check task stack high-water marks separately.
+
+Periodic samples can miss short dips. Correlate the first allocation failure
+with display submission, network and decoder errors. With
+`CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS` enabled, [Music Stream](../layers/middleware/components/music_service/src/music_stream.c)
+reports the minimum free internal 8-bit memory (`min_heap`) and the minimum
+of the largest contiguous internal DMA block (`dma_block`) across stream reads.
+Check playback progress and the physical display separately when assessing
+stalls or visible corruption.

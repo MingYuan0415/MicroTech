@@ -350,3 +350,38 @@ their owning repositories; raw `git ls-files` in the parent does not.
 Use the commit/acceptance tier in [`doc/verification.md`](verification.md).
 Review naming, Doxygen, logging and cleanup exits separately: AStyle does not
 check them. State the actual device verification scope for hardware changes.
+
+## 9. Firmware Memory Placement
+
+[SHOULD] Prefer PSRAM for data and task stacks when all callers, callbacks
+and drivers can use it safely. Reserve internal SRAM for allocations that
+require it. A large pool or an idle task's stack can occupy the contiguous
+space a display transfer or audio startup needs later.
+
+| Allocation | Placement and example |
+| --- | --- |
+| Zero-initialized tables, pools and snapshots | Use `EXT_RAM_BSS_ATTR` with external BSS enabled. Split large payloads from control state that needs internal memory, as in [Connectivity Manager](../layers/middleware/components/connectivity_manager/src/connectivity_manager.c). |
+| Runtime buffers | Request `MALLOC_CAP_SPIRAM \| MALLOC_CAP_8BIT` with `heap_caps_malloc` for byte buffers. Handle allocation failure explicitly. An automatic fallback to internal RAM can exhaust the DMA budget under load. |
+| Worker stacks | Check the full call chain for flash operations and cache restrictions. [BLE Stream](../layers/middleware/components/ble_runtime/src/device_stream.c) selects its stack placement at build time. |
+| Command queues | Budget item size times queue depth. [Music Service](../layers/middleware/components/music_service/src/music_service.c) uses PSRAM for queues. Connectivity Manager queues pointers to pool entries. |
+
+Pair `xTaskCreatePinnedToCoreWithCaps` with `vTaskDeleteWithCaps` and
+`xQueueCreateWithCaps` with `vQueueDeleteWithCaps`. In the owner-managed
+pattern used by Music Service, workers signal completion before the owner
+reclaims their stacks and queues. Apply the same ownership rules when
+initialization fails partway through.
+
+Check the driver's DMA capabilities and alignment requirements for the selected
+board. A driver may need an internal staging buffer even when the application
+buffer lives in PSRAM. Trace which code, stacks and data must remain
+accessible when the cache is disabled. For example,
+[music persistence](../layers/middleware/components/music_service/src/music_persistence.c)
+runs NVS writes on a short-lived internal stack. The caller keeps the input
+alive until the worker finishes.
+
+Reduce peak demand by shortening overlapping lifetimes. The
+[startup sequence](../main/app_runtime.c) keeps the display configuration
+local to a helper that returns before the SD mount. The
+[PCM converter](../layers/middleware/components/music_service/src/music_stream_format.h)
+shrinks samples in place because each write stays behind the next unread sample.
+Check the effect under [concurrent load](verification.md#internal-sram-and-dma-headroom).

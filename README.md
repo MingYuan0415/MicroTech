@@ -182,6 +182,11 @@ disabled.
 | Follow audio, networking, storage and sensors | [Middleware](https://github.com/MingYuan0415/middleware/blob/main/README.md) and [board support](https://github.com/MingYuan0415/bsp/blob/main/README.md) |
 | Reproduce a page or interaction | [Simulator guide](sim/README.md), [page states](sim/ci/review/spec.json) and [scenarios](sim/ci/scenarios/) |
 
+Prefer PSRAM for buffers and task stacks that can safely use it. This leaves
+contiguous internal SRAM available for display and audio DMA. See
+[memory placement](doc/code-style.md#9-firmware-memory-placement) and
+[checking DMA headroom under load](doc/verification.md#internal-sram-and-dma-headroom).
+
 See the [development guide](AGENTS.md) and [verification guide](doc/verification.md)
 for build and test workflows. The simulator exercises layout and interaction.
 Radio behavior, audio quality, display timing and power consumption need
