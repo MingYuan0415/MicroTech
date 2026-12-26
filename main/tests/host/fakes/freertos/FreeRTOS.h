@@ -2,6 +2,12 @@
 #define __FREERTOS_FREERTOS_H__
 
 #include <stdint.h>
+#include <pthread.h>
+
+typedef pthread_mutex_t portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED PTHREAD_MUTEX_INITIALIZER
+#define portENTER_CRITICAL(lock) pthread_mutex_lock(lock)
+#define portEXIT_CRITICAL(lock) pthread_mutex_unlock(lock)
 
 /** @brief Host representation of a FreeRTOS tick count. */
 typedef uint32_t TickType_t;

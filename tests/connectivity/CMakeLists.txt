@@ -186,3 +186,10 @@ endforeach()
 set_tests_properties(wifi_cycle PROPERTIES TIMEOUT 20)
 set_tests_properties(connectivity_pipeline PROPERTIES TIMEOUT 40)
 set_tests_properties(wifi_service_idf_port PROPERTIES TIMEOUT 10)
+
+add_executable(test_network_service test_network_service.c
+    "${MIDDLEWARE}/network_service/src/network_service.c")
+target_include_directories(test_network_service PRIVATE "${MIDDLEWARE}/network_service/include")
+target_compile_options(test_network_service PRIVATE -Wall -Wextra -Werror -Wpedantic -UNDEBUG)
+target_link_libraries(test_network_service PRIVATE Threads::Threads)
+add_test(NAME network_service COMMAND test_network_service)

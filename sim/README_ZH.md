@@ -313,7 +313,7 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤
 门控阻塞 RPC；仅当快照有效且无 transition/recovery 时 `page_stack_stable` 为真）、
 `sim.set_time {epoch,trust_time?}`（总返回 `time_quality`；`trust_time:true` 还会把 app 时钟标记为手动可信，缺省只改确定性测试时间）、`sim.set_power {voltage?,pct?,charging,vbus}`（voltage/pct 至少给一个；缺 pct 走电压回退显示）、
-`sim.set_wifi {state}`（connected/disconnected）、`sim.camera {mode?}`（把 camera fake
+`sim.set_wifi {state,phone?}`（connected/disconnected，更新 Wi-Fi 路由与天气代次。设置 `phone:true` 可模拟手机共享可用。连接 Wi-Fi 时优先直连，Wi-Fi 断开时使用前一步 `sim.set_time` 提供的 UTC 模拟手机校时。CI 连接 Wi-Fi 时若时钟尚未校准，使用模拟时钟作为手动时间供合成 HTTPS 数据使用）、`sim.camera {mode?}`（把 camera fake
 切到 `normal`/`missing`/`start_failed`/`interrupted`/`starting` 并返回 `mode`、`active`、
 `borrowed`、累计 `frames`、本次会话借出帧数 `session_frames`（start/stop 清零，切模式不清零）、
 `starts`（失败的 start 尝试也计入，同一活跃 session 幂等 start 不计）、`stops`（仅成功停止计入）；

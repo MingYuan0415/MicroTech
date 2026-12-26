@@ -16,6 +16,7 @@
 #include "audio_service.h"
 #include "connectivity_manager.h"
 #include "network_runtime.h"
+#include "network_service.h"
 #include "chore_service.h"
 #include "factory_reset_service.h"
 #include "host_device_link_service.h"
@@ -632,6 +633,7 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
             return result;
         }
 #ifdef SIM_MUSIC_REAL
+        network_service_set_wifi(1U);
         (void)time_service_set_network_ready(true);
         (void)time_service_request_sync();
 #endif

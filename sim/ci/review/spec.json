@@ -255,6 +255,16 @@
           ],
           "expect_visible": ["当前时间", "时间来源", "08:01", "Wi-Fi"],
           "single_line": ["时间设置", "时间来源", "联网后自动校时"]
+        },
+        {
+          "name": "phone_clock",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "call", "method": "sim.set_wifi", "params": {"state": "disconnected", "phone": true}}
+          ],
+          "expect_visible": ["当前时间", "08:01", "时间来源", "手机校时"],
+          "single_line": ["手机校时"]
         }
       ]
     },
@@ -2034,6 +2044,27 @@
       "page": "device",
       "states": [
         {
+          "name": "phone_route",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "set_time", "epoch": 1785888100},
+            {"cmd": "call", "method": "sim.set_wifi", "params": {"state": "disconnected", "phone": true}}
+          ],
+          "expect_rows": [["联网方式", "手机共享"]],
+          "expect_visible": ["设备状态", "联网方式", "手机共享"],
+          "single_line": ["手机共享"]
+        },
+        {
+          "name": "wifi_preferred",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "call", "method": "sim.set_wifi", "params": {"state": "connected", "phone": true}}
+          ],
+          "expect_rows": [["联网方式", "Wi-Fi"]],
+          "expect_visible": ["设备状态", "联网方式", "Wi-Fi"],
+          "expect_absent": ["手机共享"]
+        },
+        {
           "name": "info",
           "seed": [
             {
@@ -2047,6 +2078,7 @@
             "设备状态",
             "电量",
             "供电来源",
+            "联网方式",
             "已挂载",
             "立即熄屏",
             "时间设置",
@@ -3032,7 +3064,7 @@
           "expect_image": ["dynamic", "0x5792", "0x5780", "0x5753"],
           "seed": [],
           "expect_visible": [
-            "天气", "暂无天气", "Wi-Fi 设置"
+            "天气", "暂无天气", "Wi-Fi 设置", "连接 Wi-Fi 或开启手机共享"
           ],
           "expect_absent": ["当前无气象预警", "7 天预报", "逐小时"],
           "single_line": [],
@@ -5952,6 +5984,17 @@
           "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"],
           "allow_disabled_types": ["lv_button"],
           "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"]
+        },
+        {
+          "name": "interrupted",
+          "pre_seed": [
+            {"cmd": "music", "action": "fixture", "name": "catalog_interrupted"}
+          ],
+          "expect_visible": ["模拟曲目 01", "播放失败", "网络中断，点按重试"],
+          "single_line": ["网络中断，点按重试"],
+          "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"],
+          "allow_disabled_types": ["lv_button"],
+          "expect_image": ["0x5780"]
         },
         {
           "name": "playback_error",

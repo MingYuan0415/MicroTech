@@ -20,6 +20,8 @@
 #include "fs_storage/fs_storage.h"
 #include "imu_service.h"
 #include "network_runtime.h"
+#include "app_network.h"
+#include "network_service.h"
 #include "p4_radio_runtime.h"
 #include "nv_storage.h"
 #include "power_service.h"
@@ -91,6 +93,7 @@ typedef struct app_runtime_ownership
     bool file_handler_registered;
     bool onboarding_attempted;
     bool sd_attempted;
+    bool network_started;
     bool connectivity_owned;
     event_bus_sub_handle_t connectivity_subscription;
     event_bus_sub_handle_t power_subscription;
@@ -159,27 +162,7 @@ static void _app_runtime_connectivity_event(
     }
     connectivity_manager_status_snapshot_t snapshot;
     memcpy(&snapshot, payload, sizeof(snapshot));
-    const esp_err_t result = time_service_set_network_ready(
-                                 snapshot.ipv4_address != 0U);
-    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
-    {
-        LOG_W("time network update failed: %s", esp_err_to_name(result));
-    }
-    const esp_err_t weather_result = weather_service_set_network_ready(
-                                         snapshot.ipv4_address != 0U,
-                                         snapshot.ipv4_address);
-    if (weather_result != ESP_OK && weather_result != ESP_ERR_INVALID_STATE)
-    {
-        LOG_W("weather network update failed: %s",
-              esp_err_to_name(weather_result));
-    }
-    const esp_err_t music_result = music_service_set_network_ready(
-                                       snapshot.ipv4_address != 0U);
-    if (music_result != ESP_OK && music_result != ESP_ERR_INVALID_STATE)
-    {
-        LOG_W("music network update failed: %s",
-              esp_err_to_name(music_result));
-    }
+    app_network_wifi(snapshot.generation, snapshot.ipv4_address);
 }
 
 static void _app_runtime_time_event(
@@ -195,6 +178,7 @@ static void _app_runtime_time_event(
     }
     time_service_quality_t quality;
     memcpy(&quality, payload, sizeof(quality));
+    app_network_clock_changed();
     if (s_ownership.weather_attempted)
     {
         const esp_err_t weather_result = weather_service_notify_time_changed();
@@ -466,6 +450,7 @@ static bool _app_runtime_has_owned_resources(void)
                                   s_ownership.timer_attempted || s_ownership.recorder_attempted ||
                                   s_ownership.file_attempted ||
                                   s_ownership.onboarding_attempted ||
+                                  s_ownership.network_started ||
                                   s_ownership.connectivity_owned ||
                                   s_ownership.connectivity_subscription !=
                                   EVENT_BUS_SUB_HANDLE_INVALID ||
@@ -553,6 +538,26 @@ static esp_err_t _app_runtime_stop_active_services(void)
         }
         s_ownership.system_pm_cancelable = false;
     }
+    app_network_quiesce();
+    if (s_ownership.time_subscription != EVENT_BUS_SUB_HANDLE_INVALID)
+    {
+        result = event_bus_unsubscribe_sync(s_ownership.time_subscription,
+                                            1000U);
+        if (result != ESP_OK && result != ESP_ERR_NOT_FOUND)
+        {
+            return result;
+        }
+        s_ownership.time_subscription = EVENT_BUS_SUB_HANDLE_INVALID;
+    }
+    if (s_ownership.music_attempted)
+    {
+        result = music_service_deinit();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.music_attempted = false;
+    }
     if (s_ownership.weather_attempted)
     {
         result = weather_service_set_network_ready(false, 0U);
@@ -585,6 +590,19 @@ static esp_err_t _app_runtime_stop_active_services(void)
             return result;
         }
         s_ownership.recorder_attempted = false;
+    }
+    /* Device Link is stopped after the App Manager so pages that own a
+     * Device Link session can still close their windows during teardown. */
+    if (s_ownership.device_link_attempted)
+    {
+        result = device_link_service_deinit(
+                     DEVICE_LINK_SERVICE_WAIT_FOREVER);
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.device_link_attempted = false;
+        app_runtime_pm_set_device_link_participant(false);
     }
     if (s_ownership.connectivity_owned)
     {
@@ -623,6 +641,11 @@ static esp_err_t _app_runtime_stop_active_services(void)
         }
         s_ownership.file_handler_registered = false;
     }
+    if (s_ownership.network_started)
+    {
+        app_network_stop();
+        s_ownership.network_started = false;
+    }
     if (s_ownership.file_attempted)
     {
         result = file_service_deinit();
@@ -642,15 +665,6 @@ static esp_err_t _app_runtime_stop_active_services(void)
         }
         s_ownership.sd_attempted = false;
         s_runtime_sd = NULL;
-    }
-    if (s_ownership.music_attempted)
-    {
-        result = music_service_deinit();
-        if (result != ESP_OK)
-        {
-            return result;
-        }
-        s_ownership.music_attempted = false;
     }
     if (s_ownership.audio_attempted)
     {
@@ -732,19 +746,6 @@ static esp_err_t _app_runtime_stop_app_services(void)
             return result;
         }
     }
-    /* Device Link is stopped after the App Manager so pages that own a
-     * Device Link session can still close their windows during teardown. */
-    if (s_ownership.device_link_attempted)
-    {
-        result = device_link_service_deinit(
-                     DEVICE_LINK_SERVICE_WAIT_FOREVER);
-        if (result != ESP_OK)
-        {
-            return result;
-        }
-        s_ownership.device_link_attempted = false;
-        app_runtime_pm_set_device_link_participant(false);
-    }
     if (s_ownership.ui_dispatch_registered)
     {
         result = _app_runtime_unregister_ui_dispatch();
@@ -777,16 +778,6 @@ static esp_err_t _app_runtime_stop_platform_services(void)
             return result;
         }
         s_ownership.chore_attempted = false;
-    }
-    if (s_ownership.time_subscription != EVENT_BUS_SUB_HANDLE_INVALID)
-    {
-        result = event_bus_unsubscribe_sync(s_ownership.time_subscription,
-                                            1000U);
-        if (result != ESP_OK && result != ESP_ERR_NOT_FOUND)
-        {
-            return result;
-        }
-        s_ownership.time_subscription = EVENT_BUS_SUB_HANDLE_INVALID;
     }
     if (s_ownership.time_attempted)
     {
@@ -1470,6 +1461,26 @@ static esp_err_t _app_runtime_start_app_services(
     return ESP_OK;
 }
 
+static bool _app_runtime_sharing(void)
+{
+    return network_service_get_status().phone_available;
+}
+
+static bool _app_runtime_recovery_idle(void)
+{
+    if (!app_runtime_is_running() || app_manager_screen_is_suspended() ||
+            music_service_is_playing() || file_service_is_busy())
+    {
+        return false;
+    }
+    const char *active = app_manager_get_active_app_id();
+    return active && strcmp(active, APP_MANAGER_ID_SETUP) != 0 &&
+           strcmp(active, APP_MANAGER_ID_SETTINGS) != 0 &&
+           strcmp(active, APP_MANAGER_ID_FILES) != 0 &&
+           (strcmp(active, APP_MANAGER_ID_WEATHER) != 0 ||
+            !app_page_is_actived(APP_MANAGER_ID_WEATHER, APP_MANAGER_ID_SETTINGS_WIFI));
+}
+
 static esp_err_t _app_runtime_start_connectivity(
     const app_product_config_t *product)
 {
@@ -1501,7 +1512,10 @@ static esp_err_t _app_runtime_start_connectivity(
     }
     else
     {
-        result = connectivity_manager_init(&product->connectivity);
+        connectivity_manager_config_t config = product->connectivity;
+        config.sharing_available = _app_runtime_sharing;
+        config.recovery_idle = _app_runtime_recovery_idle;
+        result = connectivity_manager_init(&config);
         if (result != ESP_OK)
         {
             LOG_W("connectivity manager unavailable; continuing offline: %s",
@@ -1528,31 +1542,13 @@ static esp_err_t _app_runtime_start_connectivity(
             {
                 return result;
             }
-            result = time_service_set_network_ready(
-                         status.ipv4_address != 0U);
-            if (result != ESP_OK)
-            {
-                return result;
-            }
-            result = weather_service_set_network_ready(
-                         status.ipv4_address != 0U, status.ipv4_address);
-            if (result != ESP_OK)
-            {
-                return result;
-            }
-            if (s_ownership.music_attempted)
-            {
-                result = music_service_set_network_ready(
-                             status.ipv4_address != 0U);
-                if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
-                {
-                    return result;
-                }
-            }
+            app_network_wifi(status.generation, status.ipv4_address);
         }
     }
 
-    return result;
+    const char *origin = product->weather.server_base_url;
+    return app_network_activate(s_ownership.music_attempted,
+                                origin && strncmp(origin, "https://", 8U) == 0);
 }
 
 /* Factory recovery requires Device Link before BSP startup. Prepare the
@@ -1621,19 +1617,29 @@ static esp_err_t _app_runtime_start_device_link(
 #endif
     if (s_ownership.file_attempted)
     {
+#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM >= 2
         const esp_err_t registration = device_link_file_register(true);
+#else
+        const esp_err_t registration = device_link_file_register_with_activity(app_network_file_activity);
+#endif
         if (registration != ESP_OK)
         {
             return registration;
         }
         s_ownership.file_handler_registered = true;
     }
+    esp_err_t result = app_network_start();
+    if (result != ESP_OK)
+    {
+        return result;
+    }
+    s_ownership.network_started = true;
     device_link.runtime_port = ble_nimble_port_get();
     device_link.startup_mode = s_factory_reset_pending ?
                                DEVICE_LINK_SERVICE_STARTUP_FACTORY_RESET_GATED :
                                DEVICE_LINK_SERVICE_STARTUP_NORMAL;
     s_ownership.device_link_attempted = true;
-    esp_err_t result = device_link_service_init(&device_link);
+    result = device_link_service_init(&device_link);
 
     if (result != ESP_OK)
     {

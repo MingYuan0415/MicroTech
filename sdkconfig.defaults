@@ -133,3 +133,7 @@ CONFIG_MUSIC_SERVICE_LOGIN_TASK_STACK_SIZE=16384
 # The API worker peaked at 8,180 B in the same run; 12 KiB keeps about 33%
 # headroom for catalog/playback JSON and future service growth.
 CONFIG_MUSIC_SERVICE_API_TASK_STACK_SIZE=12288
+
+# Device Link HTTPS transport and certificate validity checks
+CONFIG_ESP_HTTP_CLIENT_ENABLE_CUSTOM_TRANSPORT=y
+CONFIG_MBEDTLS_HAVE_TIME_DATE=y

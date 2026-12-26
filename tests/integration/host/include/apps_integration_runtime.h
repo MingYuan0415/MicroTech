@@ -98,6 +98,11 @@ bool host_time_alarm_is_enabled(void);
  * @param epoch is a Unix timestamp, zero for the default clock, or negative for invalid time.
  */
 void host_time_set_local_epoch(int64_t epoch);
+/**
+ * @brief Change the clock source for a UI refresh.
+ * @param quality The source to present.
+ */
+void host_time_set_quality(int quality);
 /** @brief Return whether the fake SNTP request is owned by the clock page. */
 bool host_time_sync_is_owned(void);
 /** @brief Block or release the fake SNTP request inside its worker call. */

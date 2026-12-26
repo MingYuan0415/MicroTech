@@ -15,6 +15,11 @@
 #include "ble_nimble_port.h"
 #include "ble_nimble_port_revoke_journal.h"
 #include "device_link_file.h"
+#include "device_link_network.h"
+#include "network_service.h"
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+    #include "network_http.h"
+#endif
 #include "file_service.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
@@ -139,7 +144,7 @@ typedef struct test_runtime
     bool factory_reset_marker_durable;
     bool revoke_pending;
     bool device_link_started_gated;
-    uint32_t weather_ipv4_address;
+    uint32_t weather_generation;
     bool sd_mounted;
     uint32_t imu_sample_rate_hz;
     esp_err_t sd_mount_result;
@@ -915,10 +920,10 @@ esp_err_t weather_service_deinit(uint32_t timeout_ms)
 }
 
 esp_err_t weather_service_set_network_ready(bool ready,
-        uint32_t ipv4_address)
+        uint32_t route_generation)
 {
     s_test.weather_network_ready = ready;
-    s_test.weather_ipv4_address = ipv4_address;
+    s_test.weather_generation = route_generation;
     return ESP_OK;
 }
 
@@ -1454,12 +1459,24 @@ const ble_runtime_host_port_t *ble_nimble_port_get(void)
     return &s_test_runtime_port;
 }
 
+static void (*s_file_activity)(bool);
+
 esp_err_t device_link_file_register(bool enabled)
 {
     assert(host_file_service_is_initialized());
     assert(enabled != s_test.file_handler_registered);
     s_test.file_handler_registered = enabled;
+    if (!enabled)
+    {
+        s_file_activity = NULL;
+    }
     return ESP_OK;
+}
+
+esp_err_t device_link_file_register_with_activity(void (*activity)(bool))
+{
+    s_file_activity = activity;
+    return device_link_file_register(true);
 }
 
 esp_err_t file_service_get_snapshot(file_service_snapshot_t *snapshot)
@@ -1481,11 +1498,132 @@ esp_err_t file_service_request_storage(file_service_storage_action_t action,
     return ESP_OK;
 }
 
+static void (*s_phone)(bool, bool);
+static void (*s_sync)(uint64_t);
+static uint8_t s_route;
+static uint64_t s_phone_utc;
+static bool s_early_sharing;
+
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+static void (*s_diagnostic)(uint8_t, uint32_t);
+static unsigned s_probes;
+
+esp_err_t music_service_diagnostic(uint32_t kbps)
+{
+    (void)kbps;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t time_service_get_last_rtc_error(void)
+{
+    return ESP_OK;
+}
+
+void network_http_diagnostic_stop(void)
+{
+    assert(s_phone);
+    s_probes |= 32U;
+}
+
+bool network_http_diagnostic(uint8_t id, uint32_t param)
+{
+    assert(id == 1U && param == 2U);
+    s_probes |= 1U;
+    return true;
+}
+
+esp_err_t weather_service_request_refresh(void)
+{
+    s_probes |= 2U;
+    return ESP_OK;
+}
+
+esp_err_t weather_service_get_status(weather_service_status_snapshot_t *status)
+{
+    (void)status;
+    s_probes |= 4U;
+    return ESP_OK;
+}
+
+esp_err_t music_service_get_status(music_service_status_t *status)
+{
+    (void)status;
+    s_probes |= 8U;
+    return ESP_OK;
+}
+
+esp_err_t connectivity_manager_resume(uint32_t timeout_ms)
+{
+    assert(timeout_ms > 0);
+    s_probes |= 16U;
+    return ESP_OK;
+}
+#endif
+
+esp_err_t dln_start(void (*state)(bool, bool), void (*sync_time)(uint64_t),
+                    void (*diagnostic)(uint8_t, uint32_t))
+{
+    assert(!s_phone);
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+    assert(diagnostic);
+    s_diagnostic = diagnostic;
+    s_probes = 0U;
+#else
+    assert(!diagnostic);
+#endif
+    s_phone = state;
+    s_sync = sync_time;
+    s_phone_utc = 0U;
+    return ESP_OK;
+}
+
+void dln_set_route(uint8_t route)
+{
+    s_route = route;
+}
+
+void dln_stop(void)
+{
+    assert(s_phone && !s_test.device_link_participant);
+    s_phone = NULL;
+    s_sync = NULL;
+}
+
+esp_err_t time_service_set_phone_utc(uint64_t epoch_ms)
+{
+    s_phone_utc = epoch_ms;
+    return ESP_OK;
+}
+
+bool app_manager_screen_is_suspended(void)
+{
+    return false;
+}
+
+bool app_page_is_actived(const char *app_id, const char *page_id)
+{
+    (void)app_id;
+    (void)page_id;
+    return false;
+}
+
+const char *app_manager_get_active_app_id(void)
+{
+    return APP_MANAGER_ID_HOME;
+}
+
 esp_err_t device_link_service_init(
     const device_link_service_config_t *config)
 {
     assert(config != NULL);
     assert(s_test.file_handler_registered == host_file_service_is_initialized());
+    assert(s_phone && s_sync);
+    if (s_early_sharing)
+    {
+        s_phone(true, false);
+        s_sync(UINT64_C(1760000000000));
+        assert(s_phone_utc == 0U);
+    }
     assert(config->runtime_port == &s_test_runtime_port);
     assert(config->task_priority == 4U);
     assert(config->window_ms == 120000U);
@@ -1617,13 +1755,15 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_TIME_NETWORK_READY,
+        TEST_EVENT_TIME_NETWORK_READY,
+        TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_POWER_UNSUBSCRIBE,
         TEST_EVENT_UNREGISTER_WAKE_REQUESTER,
         TEST_EVENT_APP_MANAGER_DEINIT,
         TEST_EVENT_ABANDON_PENDING_UI,
-        TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_UNREGISTER_UI_DISPATCH,
         TEST_EVENT_SYSTEM_PM_CANCEL,
+        TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_CONNECTIVITY_DEINIT,
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_CONNECTIVITY_UNSUBSCRIBE,
@@ -1654,7 +1794,7 @@ static void _test_successful_lifecycle(void)
     assert(s_test.weather_participant);
     assert(s_test.time_network_ready);
     assert(s_test.weather_network_ready);
-    assert(s_test.weather_ipv4_address == UINT32_C(0x0102a8c0));
+    assert(s_test.weather_generation == network_service_get_status().generation);
     assert(s_test.imu_sample_rate_hz == 100U);
     assert(s_test.connectivity_callback != NULL);
     connectivity_manager_status_snapshot_t status =
@@ -1667,6 +1807,18 @@ static void _test_successful_lifecycle(void)
         &status, sizeof(status), s_test.connectivity_callback_context);
     assert(!s_test.time_network_ready);
     assert(!s_test.weather_network_ready);
+    s_phone(true, true);
+    assert(s_route == NETWORK_ROUTE_PHONE && s_test.weather_network_ready);
+#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2
+    assert(s_file_activity);
+    s_file_activity(true);
+    assert(!s_test.weather_network_ready && s_route == NETWORK_ROUTE_PHONE);
+    s_file_activity(false);
+    assert(s_test.weather_network_ready);
+#endif
+    assert(!s_test.time_network_ready);
+    s_sync(UINT64_C(1760000000000));
+    assert(s_phone_utc == UINT64_C(1760000000000));
     status.state = CONNECTIVITY_MANAGER_STATE_IP_READY;
     status.ipv4_address = UINT32_C(0x0102a8c0);
     s_test.connectivity_callback(
@@ -1674,7 +1826,16 @@ static void _test_successful_lifecycle(void)
         CONNECTIVITY_MANAGER_MSG_SUB_TYPE_STATUS_SNAPSHOT,
         &status, sizeof(status), s_test.connectivity_callback_context);
     assert(s_test.time_network_ready);
-    assert(s_test.weather_network_ready);
+    assert(s_route == NETWORK_ROUTE_WIFI && s_test.weather_network_ready);
+    s_sync(UINT64_C(1760000010000));
+    assert(s_phone_utc == UINT64_C(1760000000000));
+    status.ipv4_address = 0U;
+    s_test.connectivity_callback(
+        CONNECTIVITY_MANAGER_MSG,
+        CONNECTIVITY_MANAGER_MSG_SUB_TYPE_STATUS_SNAPSHOT,
+        &status, sizeof(status), s_test.connectivity_callback_context);
+    assert(s_route == NETWORK_ROUTE_PHONE && s_phone_utc == UINT64_C(1760000010000));
+    status.ipv4_address = UINT32_C(0x0102a8c0);
     status.state = CONNECTIVITY_MANAGER_STATE_SCANNING;
     s_test.connectivity_callback(
         CONNECTIVITY_MANAGER_MSG,
@@ -1913,9 +2074,9 @@ static void _test_cleanup_retry_before_restart(void)
         TEST_EVENT_UNREGISTER_WAKE_REQUESTER,
         TEST_EVENT_APP_MANAGER_DEINIT,
         TEST_EVENT_ABANDON_PENDING_UI,
-        TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_UNREGISTER_UI_DISPATCH,
         TEST_EVENT_SYSTEM_PM_CANCEL,
+        TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_CONNECTIVITY_DEINIT,
     };
 
@@ -2268,8 +2429,33 @@ static void _test_camera_lifecycle(void)
 }
 #endif
 
+static void _test_early_network(void)
+{
+    _test_reset();
+    s_test.connectivity_state = CONNECTIVITY_MANAGER_STATE_IDLE;
+    s_early_sharing = true;
+    assert(app_runtime_start() == ESP_OK);
+    assert(!s_test.time_network_ready && s_phone_utc == UINT64_C(1760000000000));
+    assert(s_route == NETWORK_ROUTE_PHONE && s_test.weather_network_ready);
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+    s_diagnostic(1U, 2U);
+    s_diagnostic(20U, 0U);
+    s_diagnostic(21U, 0U);
+    s_diagnostic(22U, 0U);
+    assert(s_probes == 31U);
+#endif
+    s_phone(false, false);
+    assert(s_route == NETWORK_ROUTE_OFFLINE && !s_test.weather_network_ready);
+    assert(app_runtime_stop() == ESP_OK);
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+    assert(s_probes == 63U);
+#endif
+    s_early_sharing = false;
+}
+
 int main(void)
 {
+    _test_early_network();
     if (MT_PRODUCT_HOSTED_RADIO)
     {
         _test_hosted_radio_failures();
@@ -2308,5 +2494,5 @@ esp_err_t time_service_get_local(struct tm *local_time)
 
 time_service_quality_t time_service_get_quality(void)
 {
-    return TIME_SERVICE_QUALITY_INVALID;
+    return TIME_SERVICE_QUALITY_RTC;
 }

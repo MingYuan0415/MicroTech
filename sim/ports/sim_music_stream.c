@@ -391,6 +391,14 @@ cleanup:
     return NULL;
 }
 
+#if CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS
+esp_err_t music_stream_diagnostic(uint32_t kbps)
+{
+    (void)kbps;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+#endif
+
 esp_err_t music_stream_init(uint32_t priority)
 {
     (void)priority;

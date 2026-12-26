@@ -38,7 +38,9 @@
 #include "sd_storage_service.h"
 #include "recorder_service.h"
 #include "nv_storage.h"
+#include "network_http_fake.h"
 #include "network_runtime.h"
+#include "network_service.h"
 #include "app_product_config.h"
 #include "connectivity_manager.h"
 #include "wifi_service.h"
@@ -1402,11 +1404,13 @@ static cJSON *_handle(cJSON *request, bool *ok)
     {
         const cJSON *state = params != NULL ?
                              cJSON_GetObjectItemCaseSensitive(params, "state") : NULL;
+        const cJSON *shared = cJSON_GetObjectItemCaseSensitive(params, "phone");
+        const bool phone = cJSON_IsTrue(shared);
         const char *value = cJSON_GetStringValue(state);
         const bool valid_state = (value != NULL) &&
                                  ((strcmp(value, "connected") == 0) ||
                                   (strcmp(value, "disconnected") == 0));
-        if (!valid_state)
+        if (!valid_state || (shared && !cJSON_IsBool(shared)))
         {
             *ok = false;
             cJSON_AddStringToObject(result, "error", "invalid wifi state");
@@ -1417,10 +1421,45 @@ static cJSON *_handle(cJSON *request, bool *ok)
             esp_err_t res = ESP_OK;
             if (app_product_config_get()->radio_enabled)
             {
-                res = weather_service_set_network_ready(
-                          connected, connected ? 0x0A000001U : 0U);
+                network_service_set_wifi(connected ? 1U : 0U);
+                network_service_set_phone(phone, false);
+                const network_status_t network = network_service_get_status();
+                network_http_fake_expect(network.route == NETWORK_ROUTE_PHONE, ESP_OK);
+                if (network.route == NETWORK_ROUTE_PHONE)
+                {
+                    res = time_service_set_network_ready(false);
+                    const int64_t epoch = sim_time_port_epoch();
+                    if (res == ESP_OK && epoch > 0 && epoch <= INT64_MAX / 1000)
+                    {
+                        res = time_service_set_phone_utc((uint64_t)epoch * 1000U);
+                    }
+                }
+                else if (connected && time_service_get_quality() == TIME_SERVICE_QUALITY_INVALID)
+                {
+                    /* CI disables SNTP. Give synthetic HTTPS fixtures the
+                     * injected wall clock without initiating external I/O. */
+                    if (sim_lv_ci_enabled())
+                    {
+                        struct tm local;
+                        res = time_service_get_local(&local);
+                        if (res == ESP_OK)
+                        {
+                            res = time_service_set_local(&local);
+                        }
+                    }
+                    else
+                    {
+                        res = time_service_set_network_ready(true);
+                    }
+                }
+                if (res == ESP_OK)
+                {
+                    const bool usable = connected || (phone &&
+                                                      time_service_get_quality() != TIME_SERVICE_QUALITY_INVALID);
+                    res = weather_service_set_network_ready(usable, network.generation);
+                }
             }
-            else if (connected)
+            else if (connected || phone)
             {
                 res = ESP_ERR_NOT_SUPPORTED;
             }

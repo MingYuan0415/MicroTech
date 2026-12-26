@@ -325,6 +325,16 @@ static size_t _write_cb(char *data, size_t size, size_t nitems, void *userp)
     return len;
 }
 
+esp_err_t esp_http_client_set_timeout_ms(esp_http_client_handle_t client, int timeout_ms)
+{
+    if (!client || timeout_ms <= 0)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    client->timeout_ms = timeout_ms;
+    return ESP_OK;
+}
+
 esp_err_t esp_http_client_perform(esp_http_client_handle_t client)
 {
     if (client == NULL)

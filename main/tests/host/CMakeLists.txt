@@ -92,12 +92,18 @@ add_executable(app_runtime_test
     app_runtime_test.c
     ../../app_product_config.c
     ../../app_runtime.c
+    ../../app_network.c
+    network_worker_fake.c
+    ../../../layers/middleware/components/network_service/src/network_service.c
     ../../app_runtime_control.c
     timer_service_fake.c
     music_service_fake.c
 )
 
+target_link_libraries(app_runtime_test PRIVATE Threads::Threads)
 target_include_directories(app_runtime_test PRIVATE
+    ../../../layers/middleware/components/network_service/include
+    ../../../layers/middleware/components/device_link_network/include
     fakes
     ../..
     ../../../layers/app_manager/app_core/include
@@ -137,7 +143,11 @@ add_main_host_test(app_runtime_test app_runtime_test)
 get_target_property(runtime_sources app_runtime_test SOURCES)
 get_target_property(runtime_includes app_runtime_test INCLUDE_DIRECTORIES)
 add_executable(app_runtime_hosted_test ${runtime_sources})
-target_include_directories(app_runtime_hosted_test PRIVATE ${runtime_includes})
+target_link_libraries(app_runtime_hosted_test PRIVATE Threads::Threads)
+target_include_directories(app_runtime_hosted_test PRIVATE ${runtime_includes}
+    ../../../layers/middleware/components/network_http/include
+    ../../../layers/middleware/components/weather_service/tests/host/port_include)
+target_compile_definitions(app_runtime_hosted_test PRIVATE CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS=1)
 configure_main_host_target(app_runtime_hosted_test)
 target_compile_options(app_runtime_hosted_test PRIVATE
     "SHELL:-include ${MAIN_P4_PRODUCT_HEADER}")

@@ -411,7 +411,12 @@ clock as manually trusted, while the default only changes deterministic test
 time), `sim.set_power {voltage?,pct?,charging,vbus}` (at least one of
 voltage/pct is required; a missing pct falls back to the voltage-derived
 display),
-`sim.set_wifi {state}` (connected/disconnected),
+`sim.set_wifi {state,phone?}` (connected/disconnected, updates the Wi-Fi route
+and weather generation. Set `phone:true` to model an available phone relay.
+Wi-Fi takes priority when connected. With disconnected Wi-Fi, a preceding
+`sim.set_time` supplies UTC for phone clock sync. In CI a Wi-Fi connection with
+invalid clock quality uses the simulated wall clock as manual time for synthetic
+HTTPS fixtures),
 `sim.camera {mode?}` (sets the fake camera mode to `normal`, `missing`,
 `start_failed`, `interrupted`, or `starting` and returns `mode`, `active`,
 `borrowed`, `frames` (cumulative), `session_frames` (borrowed in the current

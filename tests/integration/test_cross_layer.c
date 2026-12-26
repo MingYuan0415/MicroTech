@@ -19,6 +19,7 @@
 #include "host_factory_reset_service.h"
 #include "host_power.h"
 #include "music_service.h"
+#include "network_service.h"
 #include "music_app_internal.h"
 #include "home_shortcuts_page.h"
 #include "nv_storage.h"
@@ -33,6 +34,7 @@
 #include "app_manager_charging.h"
 #include "esp_timer.h"
 #include "timer_service.h"
+#include "time_service.h"
 #include <assert.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -3682,6 +3684,10 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "root"));
     _complete_animations();
+    const time_service_quality_t previous_quality = time_service_get_quality();
+    host_time_set_quality(TIME_SERVICE_QUALITY_PHONE);
+    assert(_wait_for_text_with_timers("手机校时"));
+    host_time_set_quality(previous_quality);
     _click_action("秒表");
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "stopwatch"));
     _complete_animations();
@@ -3809,10 +3815,19 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_SETTINGS, "device", "供电来源", 1U, 0U, 0U, 0U);
 
+    network_service_set_phone(true, false);
+    assert(_wait_for_text_with_timers("手机共享"));
+    network_service_set_wifi(1U);
+    assert(_wait_for_text_with_timers("Wi-Fi"));
+    network_service_reset();
+    assert(_wait_for_text_with_timers("离线"));
+    const time_service_quality_t stored_quality = time_service_get_quality();
+    host_time_set_quality(TIME_SERVICE_QUALITY_PHONE);
     _click_action("时间设置");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "time"));
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "time", "时间设置", 1U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "time", "手机校时", 1U, 0U, 0U, 0U);
+    host_time_set_quality(stored_quality);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
 

@@ -2825,6 +2825,89 @@ static bool _test_guarded_removal(void)
     return true;
 }
 
+static atomic_bool s_shared;
+static atomic_bool s_idle;
+
+static bool _test_sharing(void)
+{
+    return atomic_load(&s_shared);
+}
+
+static bool _test_idle(void)
+{
+    return atomic_load(&s_idle);
+}
+
+static bool _wait_parked(void)
+{
+    for (unsigned attempt = 0; attempt < TEST_TIMEOUT_MS; ++attempt)
+    {
+        connectivity_manager_status_snapshot_t status;
+        if (connectivity_manager_get_status(&status) == ESP_OK && status.recovery_waiting &&
+                status.retry_delay_ms > 590000U && status.wifi_enabled && !status.manual_hold)
+        {
+            return true;
+        }
+        _sleep_one_ms();
+    }
+    return false;
+}
+
+static bool _test_shared_wifi_recovery(void)
+{
+    host_nv_storage_reset();
+    host_wifi_port_reset();
+    _terminal_observer_reset();
+    connectivity_manager_config_t config = s_manager_config;
+    config.recovery_window_ms = 300000U;
+    config.sharing_available = _test_sharing;
+    config.recovery_idle = _test_idle;
+    atomic_store(&s_shared, true);
+    atomic_store(&s_idle, false);
+    CHECK(connectivity_manager_init(&config) == ESP_OK);
+    connectivity_manager_operation_id_t operation = 0U;
+    CHECK(_save_profile("Saved", "synthetic", &operation));
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    _set_scan_record("Other", WIFI_SERVICE_SECURITY_PERSONAL);
+    CHECK(connectivity_manager_request_wifi_power_on(&operation) == ESP_OK);
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    CHECK(_wait_scan(true, ESP_OK, NULL));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE, WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_RETRY_WAIT, NULL));
+    host_freertos_advance_ticks(301000U);
+    CHECK(_wait_parked());
+    const unsigned scans = host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START);
+    host_freertos_advance_ticks(601000U);
+    CHECK(_wait_parked());
+    atomic_store(&s_shared, false);
+    atomic_store(&s_idle, true);
+    host_freertos_advance_ticks(601000U);
+    CHECK(_wait_parked());
+    atomic_store(&s_shared, true);
+    CHECK(connectivity_manager_suspend(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    host_freertos_advance_ticks(601000U);
+    CHECK(connectivity_manager_resume(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(_wait_parked());
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START) == scans);
+    host_freertos_advance_ticks(601000U);
+    CHECK(_wait_scan(true, ESP_OK, NULL));
+    CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_SCAN_DONE, WIFI_SERVICE_FAILURE_NONE, 0U) == ESP_OK);
+    CHECK(_wait_parked());
+    CHECK(connectivity_manager_request_wifi_disable(&operation) == ESP_OK);
+    CHECK(_wait_terminal(operation, ESP_OK, false));
+    host_freertos_advance_ticks(601000U);
+    connectivity_manager_status_snapshot_t status;
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
+    CHECK(!status.wifi_enabled && status.manual_hold && !status.recovery_waiting);
+    CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_SCAN_START) == scans + 1U);
+    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(connectivity_manager_init(&config) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
+    CHECK(!status.wifi_enabled && status.saved_profile);
+    CHECK(connectivity_manager_deinit(CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    return true;
+}
+
 static bool _test_recovery_window(void)
 {
     host_nv_storage_reset();
@@ -3840,6 +3923,7 @@ static bool _run_pipeline(void)
     CHECK(_test_paused_cycle_terminal());
     CHECK(_test_guarded_removal());
     CHECK(_test_recovery_window());
+    CHECK(_test_shared_wifi_recovery());
     CHECK(_test_forget_store_failure_rolls_back());
     CHECK(_test_status_reports_attempt_cursor());
     CHECK(_test_manager_deinit_terminal());

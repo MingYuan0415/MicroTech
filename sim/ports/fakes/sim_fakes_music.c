@@ -578,6 +578,12 @@ static esp_err_t _prepare_fixture(const char *name,
                                 SIM_MUSIC_CATALOG_COUNT,
                                 SIM_MUSIC_CATALOG_COUNT, 8000U, fixture);
     }
+    if (strcmp(name, "catalog_interrupted") == 0)
+    {
+        return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_NETWORK,
+                                MUSIC_PLAYBACK_ERROR, SIM_MUSIC_CATALOG_COUNT,
+                                SIM_MUSIC_CATALOG_COUNT, 42000U, fixture);
+    }
     if (strcmp(name, "catalog_error") == 0)
     {
         return _prepare_catalog(name, MUSIC_SERVICE_FAILURE_DECODE,

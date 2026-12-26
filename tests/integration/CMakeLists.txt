@@ -77,6 +77,7 @@ add_executable(test_cross_layer
     "${MIDDLEWARE}/app_storage/src/app_storage.c"
     "${MIDDLEWARE}/event_bus/src/event_bus.c"
     "${MIDDLEWARE}/event_bus/src/event_bus_core.c"
+    "${MIDDLEWARE}/network_service/src/network_service.c"
     "${MIDDLEWARE}/music_service/src/music_snapshot.c"
     "${MIDDLEWARE}/device_link_service/src/device_link_confirmation.c"
     ${INTEGRATION_APP_SOURCES}
@@ -131,6 +132,7 @@ target_include_directories(test_cross_layer PRIVATE
     "${MIDDLEWARE}/audio_service/include"
     "${MIDDLEWARE}/sd_storage_service/include"
     "${MIDDLEWARE}/file_service/include"
+    "${MIDDLEWARE}/network_service/include"
     "${MIDDLEWARE}/time_service/include"
     "${MIDDLEWARE}/timer_service/include"
     "${MIDDLEWARE}/nv_storage/include"

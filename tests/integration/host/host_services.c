@@ -797,6 +797,11 @@ esp_err_t time_service_get_utc(struct tm *utc_time)
     return ESP_OK;
 }
 
+void host_time_set_quality(int quality)
+{
+    atomic_store(&s_time_quality, quality);
+}
+
 time_service_quality_t time_service_get_quality(void)
 {
     if (!atomic_load(&s_time_available))

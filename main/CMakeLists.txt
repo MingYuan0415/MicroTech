@@ -6,7 +6,7 @@ endif()
 idf_component_register(
     SRCS "app_main.c" "app_product_config.c" "app_runtime.c" "app_runtime_pm.c"
          "app_runtime_control.c" "app_runtime_power.c"
-         "network_runtime.c"
+         "network_runtime.c" "app_network.c"
          "p4_radio_runtime.c"
          "fs_storage/fs_storage.c"
     INCLUDE_DIRS "." "${CMAKE_CURRENT_BINARY_DIR}"
@@ -38,6 +38,9 @@ idf_component_register(
         connectivity_manager
         device_link_service
         device_link_file
+        device_link_network
+        network_http
+        network_service
         factory_reset_service
         app_core
         app_theme
