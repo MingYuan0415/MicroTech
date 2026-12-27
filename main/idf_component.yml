@@ -2,15 +2,21 @@
 dependencies:
   idf:
     version: '>=5.0'
-  espressif/esp_lvgl_adapter: '0.7.3'
-  joltwallet/littlefs: '1.23.0'
+  espressif/esp_lvgl_adapter: '0.8.0~1'
+  joltwallet/littlefs: '1.23.4'
   espressif/esp_hosted:
-    version: '3.0.10'
+    version: '3.1.0'
     rules:
       - if: "target == esp32p4"
   # The ESP32-P4 board carries rev v1.3 silicon; esp_audio_codec 2.6+ hard-fails
   # that revision, so this target uses the 2.5 line that still supports it.
   espressif/esp_audio_codec:
     version: ">=2.5,<2.6"
+    rules:
+      - if: "target == esp32p4"
+  # esp_video selects 1.4.x when an existing P4 configuration opts out
+  # of the custom codec. The P4 defaults select the newer 1.5.x line.
+  espressif/esp_h264:
+    version: ">=1.4.1,<1.6"
     rules:
       - if: "target == esp32p4"

@@ -56,7 +56,7 @@ S3 的[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。P4 固件�
 
 ## 构建固件
 
-在已激活 ESP-IDF 6.1 的终端中操作，并准备好 CMake 3.22 或更高版本和 Ninja。[S3](dependencies.lock.esp32s3) 和 [P4](dependencies.lock.esp32p4) 的依赖锁文件都指定了 LVGL 9.6.1。
+在已激活 ESP-IDF 6.1.1 的终端中操作，并准备好 CMake 3.22 或更高版本和 Ninja。[S3](dependencies.lock.esp32s3) 和 [P4](dependencies.lock.esp32p4) 的依赖锁文件都指定了 LVGL 9.6.1。
 
 ```sh
 git clone --recurse-submodules https://github.com/MingYuan0415/MicroTech.git

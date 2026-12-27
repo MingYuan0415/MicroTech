@@ -1,8 +1,8 @@
 # ESP32-C6 coprocessor (ESP-Hosted CP) for the ESP32-P4 board.
 #
-# The host is the P4 with esp_hosted 3.0.10 over SDIO; this CP image must use
-# the same 3.0.10 wire version. Wi-Fi is always enabled; the BT controller is
-# handed to the P4 host (the P4 runs NimBLE and the Device Link).
+# Match the ESP-Hosted version in the P4 host manifest for the SDIO link.
+# Wi-Fi is always enabled. The P4 runs NimBLE and Device Link using the
+# C6 Bluetooth controller.
 CONFIG_ESP_HOSTED=y
 CONFIG_ESP_HOSTED_CP=y
 CONFIG_ESP_HOSTED_CP_FOR_MCU=y

@@ -2,7 +2,7 @@
 
 # ESP32-C6 协处理器固件
 
-用于 ESP32-P4-WIFI6-Touch-LCD-3.5 的 ESP-Hosted 3.0.10 协处理器（CP）固件。
+用于 ESP32-P4-WIFI6-Touch-LCD-3.5 的 ESP-Hosted 3.1.0 协处理器（CP）固件。
 P4 通过 SDIO 运行 host 侧；C6 负责 Wi-Fi 与 BT controller，并把 BLE HCI 交给
 P4 的 NimBLE/Device Link。
 
@@ -12,7 +12,7 @@ P4 的 NimBLE/Device Link。
 
 | 项目 | 值 |
 | --- | --- |
-| 线协议版本 | ESP-Hosted 3.0.10（与 P4 host 一致） |
+| 线协议版本 | ESP-Hosted 3.1.0（与 P4 host 一致） |
 | Wi-Fi | CP Wi-Fi 开启 |
 | 蓝牙 | 仅 CP BT controller（`BT_CONTROLLER_ONLY`），HCI 走 SDIO VHCI |
 | 传输 | SDIO（C6 SDIO slave） |
@@ -53,7 +53,7 @@ esptool.py --chip esp32c6 -p /dev/ttyUSB0 read_flash 0 0x800000 c6-factory.bin
    `eh_host_port_reset` 日志。
 
 新板的工厂 CP 是 esp_hosted 1.x，不带 hosted CP OTA RPC（2.6.0 才加入）。本镜像
-为 3.0.10、已提供该 RPC，但 P4 侧尚无 CP 更新入口，因此仍以 UART 升级为准。
+为 3.1.0、已提供该 RPC，但 P4 侧尚无 CP 更新入口，因此仍以 UART 升级为准。
 
 ## 说明
 

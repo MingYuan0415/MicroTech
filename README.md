@@ -84,7 +84,7 @@ if the ESP-Hosted link fails to start.
 
 ## Build
 
-Start in a shell with ESP-IDF 6.1 activated, CMake 3.22 or newer and Ninja.
+Start in a shell with ESP-IDF 6.1.1 activated, CMake 3.22 or newer and Ninja.
 The [S3](dependencies.lock.esp32s3) and [P4](dependencies.lock.esp32p4)
 dependency locks both select LVGL 9.6.1.
 

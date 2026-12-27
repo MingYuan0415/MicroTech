@@ -2,7 +2,7 @@
 
 # ESP32-C6 coprocessor firmware
 
-ESP-Hosted 3.0.10 coprocessor (CP) for the ESP32-P4-WIFI6-Touch-LCD-3.5
+ESP-Hosted 3.1.0 coprocessor (CP) for the ESP32-P4-WIFI6-Touch-LCD-3.5
 board. The P4 runs the host side over SDIO; the C6 owns Wi-Fi and the BT
 controller and hands BLE HCI to the P4's NimBLE/Device Link stack.
 
@@ -12,7 +12,7 @@ This is a standalone ESP-IDF project and is not part of the root build.
 
 | Item | Value |
 | --- | --- |
-| Wire version | ESP-Hosted 3.0.10 (same as the P4 host) |
+| Wire version | ESP-Hosted 3.1.0 (same as the P4 host) |
 | Wi-Fi | CP Wi-Fi enabled |
 | Bluetooth | CP BT controller only (`BT_CONTROLLER_ONLY`), HCI over SDIO VHCI |
 | Transport | SDIO (C6 SDIO slave) |
@@ -56,7 +56,7 @@ esptool.py --chip esp32c6 -p /dev/ttyUSB0 read_flash 0 0x800000 c6-factory.bin
    visible in the `eh_sdio` / `eh_host_port_reset` lines.
 
 The factory CP on a new board is an esp_hosted 1.x image without the hosted CP
-OTA RPC (added in 2.6.0). This image is 3.0.10 and does expose that RPC, but the
+OTA RPC (added in 2.6.0). This image is 3.1.0 and does expose that RPC, but the
 P4 side has no CP update entry point yet, so UART remains the supported
 upgrade path.
 
