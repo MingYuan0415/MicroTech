@@ -31,23 +31,23 @@ The sky in Weather reflects local conditions and the time of day. The app
 labels cached and expired readings.
 
 **Navigation.** Swipe inward from either side to go back. By default, HOME
-opens the app list from the watch face and returns to the watch face from an
+opens the app grid from the watch face and returns to the watch face from an
 app. Double-press HOME for recent tasks. In “系统设置” → “按键设置”, you can
 assign actions to single, double and long presses of HOME and POWER.
 
 **P4** · Recorder, Control Center and volume
 
 <p align="center">
-  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="Voice recorder four seconds into a recording, with a stop and save button"></a>
+  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="Four seconds into a recording, with stop and pause buttons side by side"></a>
   <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="Control Center shows the recording at seven seconds above brightness and volume"></a>
   <a href="assets/readme/p4-volume.png"><img src="assets/readme/p4-volume.png" width="32%" alt="Volume at 60 percent above a large horizontal drag area"></a>
 </p>
 
 **Record in the background.** With an SD card mounted, start a voice memo and
 switch apps. Swipe down from the middle of the top edge to open Control Center.
-The “语音备忘录” card shows elapsed time. Tap it to return to the recorder,
-where the ellipsis menu lets you pause or resume. Tap the square to stop and
-save a WAV file.
+The “语音备忘录” card shows elapsed time. Tap it to return to the recorder.
+Tap the button on the right to pause or resume. Tap the square on the left
+to stop and save a WAV file.
 
 **Brightness and volume.** Tap either value in Control Center to open a
 dedicated adjustment screen. Drag a short distance left or right for fine

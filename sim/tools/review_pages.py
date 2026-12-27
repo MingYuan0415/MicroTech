@@ -30,6 +30,7 @@ Spec schema (JSON):
           "allow_disabled": ["忘记网络"],
           "allow_disabled_types": ["lv_switch"],   # unlabeled intentional
           "expect_image":   [],
+          "expect_absent_image": [],
           "hardware_only": false}
        ]}
     ]
@@ -372,9 +373,7 @@ def _capture_full_page(runner, name, vw, vh, wait_idle=True, tree=None):
             return frame, 'full-page skipped: page top not reachable'
         remaining = anchored[2]
 
-    step = max(40, (box['h'] - 24) // 4)
-    if modal:
-        step = max(40, box['h'] - 2 * MODAL_EDGE_BAND)
+    step = max(40, (box['h'] - 24) // 5)
     stripe_limit = max(40, (remaining + step - 1) // step + 2)
 
     stripes = []
@@ -383,10 +382,7 @@ def _capture_full_page(runner, name, vw, vh, wait_idle=True, tree=None):
         stripes.append((y_off, _shot('%s__%02d.png' % (name, index))))
         if remaining <= 0:
             break
-        # A quarter-page stripe keeps the momentum overshoot below one
-        # viewport; the dynamic limit lets very long pages still be stitched
-        # without silently truncating them at the old 40-stripe cap. A modal
-        # stripe is shorter so consecutive stripes overlap by its edge band.
+        # Leave room for LVGL momentum and the rounded edges of modal panels.
         _scroll_owner_drag(runner, box, step, vw, vh, modal)
         runner.call('sim.wait_idle', {'timeout_ms': 4000})
         fresh = _scroll_owner(_review_tree(runner), vw, vh,
@@ -471,13 +467,11 @@ def _scroll_owner_drag(runner, box, distance, vw, vh, allow_embedded=False):
     """
     x = box['x'] + box['w'] // 2
     if distance >= 0:
-        start = min(box['y'] + box['h'] - 12, 440)
-        end = start - distance
+        start = min(box['y'] + box['h'] - 12, vh - 8)
     else:
-        start = max(box['y'] + 12, 8)
-        end = start - distance
-    start = max(8, min(440, start))
-    end = max(8, min(440, end))
+        # The top edge of a full-screen viewport opens the control center.
+        start = max(box['y'] + 12, 32)
+    end = max(8, min(vh - 8, start - distance))
     moves = max(4, min(12, abs(distance) // 24))
     runner.call('sim.touch', {'action': 'down', 'x': x, 'y': start})
     for i in range(1, moves + 1):
@@ -789,6 +783,9 @@ def _lint(tree, page, state, vw, vh):
     for want in state.get('expect_image', []):
         if want not in present_images:
             v.append('expected image %s not shown' % want)
+    for forbidden in state.get('expect_absent_image', []):
+        if forbidden in present_images:
+            v.append('unexpected image %s' % forbidden)
     return v
 
 

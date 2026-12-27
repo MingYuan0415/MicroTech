@@ -174,6 +174,13 @@ class TouchTargetTest(unittest.TestCase):
             point = self.runner._resolve_touch(command)
         return point, move
 
+    def test_inline_action_at_top_of_full_screen(self):
+        page = self._list(4)
+        page['coords'].update(y=0, h=448)
+        point, move = self._resolve({'cmd': 'tap_text', 'text': '曲目'}, [page])
+        self.assertEqual(point, (184, 39))
+        move.assert_not_called()
+
     def test_label_partially_visible_above_fixed_footer(self):
         for cmd in ('tap_text', 'long_press_text'):
             with self.subTest(cmd=cmd):

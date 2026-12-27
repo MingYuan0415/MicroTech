@@ -13,7 +13,7 @@
     {"cmd": "assert_result", "method": "sim.pm", "params": {"get": true}, "expect": {"pm_state": 0, "off_ms": 15000}},
     {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
     {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}},
-    {"cmd": "tap_image", "semantic": "0x5792"},
+    {"cmd": "drag", "x0": 2, "y0": 210, "x1": 112, "y1": 210, "steps": 9, "hold_steps": 2, "settle_ms": 495},
     {"cmd": "step", "times": 25},
     {"cmd": "camera", "active": false, "borrowed": false},
     {"cmd": "sleep_ms", "ms": 18000},

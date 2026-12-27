@@ -136,13 +136,17 @@ class AppResourceTest(unittest.TestCase):
             size = 44 if glyph in {"ui_play", "ui_pause", "ui_stop", "ui_record"} else 28
             self.assertIn(f"{glyph}.svg|{glyph}.png|{token}|{size}|{size}|SVG", manifest)
 
-    def test_builtin_svg_colors_are_palette_tokens(self) -> None:
-        """Every built-in SVG bakes colors from the theme palette."""
+    def test_final_svg_colors_and_system_palette(self) -> None:
+        """Shared system SVGs bake palette colors; every SVG has final colors."""
         palette = _theme_palette()
-        svgs = sorted(APPS_DIR.rglob("*.svg")) + sorted(
-            (APP_THEME_DIR / "assets").glob("*.svg"))
+        theme_svgs = sorted((APP_THEME_DIR / "assets").glob("*.svg"))
+        shared_svgs = sorted(
+            (APPS_DIR / "common" / "assets").glob("*.svg")) + theme_svgs
+        svgs = sorted(APPS_DIR.rglob("*.svg")) + theme_svgs
         self.assertGreaterEqual(len(svgs), 60)
         for path in svgs:
+            _assert_final_colored_svg(path)
+        for path in shared_svgs:
             text = path.read_text(encoding="utf-8")
             for color in re.findall(r"#[0-9A-Fa-f]{6}", text):
                 self.assertIn(color.lower(), palette,

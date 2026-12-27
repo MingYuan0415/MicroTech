@@ -165,16 +165,16 @@ def _image_targets(node, semantic):
         yield label, target
 
 
-def _target_position(label, target, ancestors, width, height, min_y):
+def _target_position(label, target, ancestors, width, height):
     """Return a safe tap point or a drag within the owning scroll viewport."""
     box = target['coords']
     x, y = box['x'] + box['w'] // 2, box['y'] + box['h'] // 2
     mark = label['coords']
     top, bottom = mark['y'], mark['y'] + mark['h']
     left, right = mark['x'], mark['x'] + mark['w']
-    x0, y0, x1, y1 = 0, min_y, width, height
+    x0, y0, x1, y1 = 0, 0, width, height
     drag = None
-    center_visible = 0 <= x < width and min_y <= y < height
+    center_visible = 0 <= x < width and 0 <= y < height
     # A row can be partially visible under a pinned header or footer. LVGL
     # still reports the label as visible when only a few pixels intersect.
     for parent in ancestors:
@@ -836,7 +836,6 @@ class Runner:
         image = step['cmd'] == 'tap_image'
         field = 'image_semantic_id' if image else 'text'
         value = step['semantic'] if image else step['text']
-        min_y = 0 if image or step.get('include_header') else 64
         for _ in range(12):
             tree = self._tree(step.get('include_layers', False))
             time.sleep(0.05)
@@ -845,7 +844,7 @@ class Runner:
                 points = []
                 for label, target, ancestors in _action_targets(root, field, value):
                     point, move = _target_position(label, target, ancestors,
-                                                   self.width, self.height, min_y)
+                                                   self.width, self.height)
                     if point:
                         # A visible label may still sit behind a modal sibling.
                         hit = self.call('sim.hit_test', {'x': point[0], 'y': point[1]})

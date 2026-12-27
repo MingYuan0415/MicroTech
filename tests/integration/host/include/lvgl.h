@@ -333,6 +333,7 @@ typedef int lv_flex_align_t;
 #define LV_LABEL_LONG_CLIP            3
 #define LV_LABEL_LONG_SCROLL          4
 #define LV_BORDER_SIDE_TOP            0x02
+#define LV_BORDER_SIDE_LEFT           0x04
 #define LV_ROLLER_MODE_NORMAL         0
 #define LV_ROLLER_MODE_INFINITE       1
 #define LV_OBJ_FLAG_HIDDEN            (1U << 0)

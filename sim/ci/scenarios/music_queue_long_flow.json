@@ -33,7 +33,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "共 137 首 · 第 1 / 137 首"
+    "text": "第 1 / 137 首"
    }
   },
   {"cmd": "tap_image", "semantic": "0x578D"},

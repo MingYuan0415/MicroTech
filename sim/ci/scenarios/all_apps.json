@@ -147,7 +147,8 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "当前与预报"
+    "text": "天气",
+    "flags.visible": true
    }
   },
   {
@@ -277,7 +278,8 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_obj",
-    "coords.y": 64,
+    "coords.y": 0,
+    "coords.h": 448,
     "flags.scrollable": false
    }
   },
@@ -296,14 +298,21 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "水平仪"
+    "text": "校准当前位置"
    }
   },
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "左右 -3.5°\n前后 +2.0°"
+    "text": "左右 -3.5°"
+   }
+  },
+  {
+   "cmd": "tree_assert",
+   "contains": {
+    "type": "lv_label",
+    "text": "前后 +2.0°"
    }
   },
   {
@@ -325,7 +334,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "日历"
+    "text": "今天"
    }
   },
   {
@@ -340,7 +349,7 @@
   {"cmd": "tap_image", "semantic": "0x5798"},
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5782"}},
   {"cmd": "tap_image", "semantic": "0x5781"},
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 64, "coords.h": 384, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calendar.png"
@@ -360,90 +369,14 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "计算器"
+    "text": "C"
    }
   },
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 56,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 3
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 56,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 5
-  },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 311,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 3
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 311,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 5
-  },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 141,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 3
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 141,
-   "y": 247
-  },
-  {
-   "cmd": "step",
-   "times": 5
-  },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 311,
-   "y": 407
-  },
-  {
-   "cmd": "step",
-   "times": 3
-  },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 311,
-   "y": 407
-  },
-  {
-   "cmd": "step",
-   "times": 5
-  },
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 128, "coords.h": 320, "flags.scrollable": false}},
+  {"cmd": "tap_text", "text": "7"},
+  {"cmd": "tap_text", "text": "×"},
+  {"cmd": "tap_text", "text": "8"},
+  {"cmd": "tap_text", "text": "="},
   {
    "cmd": "tree_assert",
    "contains": {
@@ -472,7 +405,7 @@
     "text": "56"
    }
   },
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 60, "coords.h": 388, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 128, "coords.h": 320, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calculator.png"
@@ -488,18 +421,20 @@
   {
    "cmd": "wait_idle"
   },
+  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "IMU"}},
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "IMU：有效采样"
+    "text": "有效采样"
    }
   },
+  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "SD"}},
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "SD：已挂载"
+    "text": "已挂载"
    }
   },
   {
@@ -802,7 +737,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "录音详情"
+    "text": "REC_ci.wav"
    }
   },
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5794"}},
@@ -848,8 +783,10 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_obj",
-    "coords.y": 64,
-    "flags.scrollable": false
+    "coords.y": 0,
+    "coords.h": 448,
+    "flags.scrollable": true,
+    "scroll.y": {"min": 1}
    }
   },
   {
@@ -879,7 +816,7 @@
   {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_label", "text": "待机"}},
   {"cmd": "tap_text", "text": "待机", "include_layers": true},
   {"cmd": "tree_assert", "contains": {"text": "立即待机"}, "params": {"include_layers": true}},
-  {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+  {"cmd": "tap_text", "text": "取消", "include_layers": true},
   {"cmd": "drag", "x0": 184, "y0": 438, "x1": 184, "y1": 360, "steps": 6, "hold_steps": 2, "settle_ms": 495},
   {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {
@@ -1025,7 +962,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "重新挂载"
+    "text": "刷新容量"
    }
   },
   {
@@ -1043,7 +980,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "文件管理"
+    "text": "存储卡 /"
    }
   },
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5780"}},

@@ -20,17 +20,17 @@ MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）�
 
 **表盘快捷操作。** 点时间打开时钟，点日期打开日历，左滑查看最多四个常用应用。点天气摘要查看实况，点「逐小时」查看[气温曲线和每小时降水概率](assets/readme/s3-hourly.png)。天气页的天空背景随当地天气和昼夜变化，使用缓存或数据过期时会显示提示。
 
-**返回与切换应用。** 从屏幕左侧或右侧边缘向内滑动即可返回。默认情况下，单击 HOME 键可从表盘打开应用列表，或从应用回到表盘。双击 HOME 键可查看最近任务。在「系统设置」→「按键设置」中，可以分别设置主页键和电源键的单击、双击和长按动作。
+**返回与切换应用。** 从屏幕左侧或右侧边缘向内滑动即可返回。默认情况下，单击 HOME 键可从表盘打开应用网格，或从应用回到表盘。双击 HOME 键可查看最近任务。在「系统设置」→「按键设置」中，可以分别设置主页键和电源键的单击、双击和长按动作。
 
 **P4** · 录音、控制中心与音量调节
 
 <p align="center">
-  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="录音进行到第 4 秒，中央是停止并保存按钮"></a>
+  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="录音进行到第 4 秒，停止和暂停按钮并排显示"></a>
   <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="控制中心显示录音已进行 7 秒，下方是亮度和音量"></a>
   <a href="assets/readme/p4-volume.png"><img src="assets/readme/p4-volume.png" width="32%" alt="音量为 60%，读数下方是大面积左右滑动区"></a>
 </p>
 
-**后台录音。** 挂载 SD 卡并开始录音后，可以切到其他应用。从屏幕顶部中央下拉打开控制中心，「语音备忘录」卡片会显示已录时长。点卡片回到录音页，从右上角的省略号菜单中选择暂停或继续。点中央的方形按钮可停止录音并保存为 WAV 文件。
+**后台录音。** 挂载 SD 卡并开始录音后，可以切到其他应用。从屏幕顶部中央下拉打开控制中心，「语音备忘录」卡片会显示已录时长。点卡片回到录音页。点右侧按钮暂停或继续录音，点左侧方块停止录音并保存为 WAV 文件。
 
 **调节亮度或音量。** 在控制中心点对应的读数，进入独立调节页。左右短拖可以微调，拖得更远可以快速调节。在滑动区内松手保留改动，移出后松手取消。静音时调节音量不会解除静音。
 
@@ -112,7 +112,7 @@ idf.py flash monitor
 
 [架构图](assets/readme/architecture-zh.svg)展示了应用和服务如何连接开发板或模拟器。应用管理器负责导航和页面生命周期。表盘和天气应用从 `weather_service` 读取同一份天气数据。录音由 `recorder_service` 负责，切换应用后仍会继续写入 SD 卡。
 
-构建时，所选字体和图片会打包进 `res` 分区。备忘录保存在独立的 `data` 分区，详见 [16 MB 分区表](partitions_16m_single_app_res_data.csv)。想了解如何裁剪应用，可以参考 S3 的测试产品 [`minimal`](products/minimal/product.cmake)。它只包含表盘、应用列表和设置，关闭了无线功能。
+构建时，所选字体和图片会打包进 `res` 分区。备忘录保存在独立的 `data` 分区，详见 [16 MB 分区表](partitions_16m_single_app_res_data.csv)。想了解如何裁剪应用，可以参考 S3 的测试产品 [`minimal`](products/minimal/product.cmake)。它只包含表盘、应用目录和设置，关闭了无线功能。
 
 | 想了解的内容 | 阅读入口 |
 | --- | --- |

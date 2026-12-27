@@ -90,8 +90,8 @@
           "seed": [
             {"cmd": "tap_text", "text": "亮度"}
           ],
-          "expect_visible": ["亮度", "100%", "左右滑动", "短拖微调 · 长拖快调"],
-          "expect_image": ["0x5792"],
+          "expect_visible": ["亮度", "100%", "左右滑动", "短拖微调 · 长拖快调", "完成"],
+          "expect_absent_image": ["0x5792"],
           "single_line": ["短拖微调 · 长拖快调"]
         },
         {
@@ -102,8 +102,8 @@
             {"cmd": "drag", "x0": 180, "y0": 278, "x1": 130, "y1": 278, "steps": 8},
             {"cmd": "drag", "x0": 135, "y0": 255, "x1": 186, "y1": 360, "steps": 8}
           ],
-          "expect_visible": ["亮度", "左右滑动", "已取消 · 数值未变"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["亮度", "左右滑动", "已取消 · 数值未变", "完成"],
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "timeout_options",
@@ -126,7 +126,7 @@
           "expect_visible": ["声音", "音量", "扬声器静音", "60%"],
           "single_line": ["音量", "扬声器静音"],
           "allow_disabled": [],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "muted",
@@ -144,8 +144,8 @@
           "seed": [
             {"cmd": "tap_text", "text": "音量"}
           ],
-          "expect_visible": ["音量", "60%", "左右滑动", "短拖微调 · 长拖快调"],
-          "expect_image": ["0x5792"],
+          "expect_visible": ["音量", "60%", "左右滑动", "短拖微调 · 长拖快调", "完成"],
+          "expect_absent_image": ["0x5792"],
           "single_line": ["短拖微调 · 长拖快调"]
         },
         {
@@ -156,8 +156,8 @@
             {"cmd": "drag", "x0": 180, "y0": 278, "x1": 130, "y1": 278, "steps": 8},
             {"cmd": "drag", "x0": 135, "y0": 255, "x1": 186, "y1": 360, "steps": 8}
           ],
-          "expect_visible": ["音量", "左右滑动", "已取消 · 数值未变"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["音量", "左右滑动", "已取消 · 数值未变", "完成"],
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "mute_confirm",
@@ -1961,7 +1961,7 @@
         {
           "name": "off_unknown",
           "seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": false, "binding_unknown": true, "active": false}],
-          "expect_visible": ["已关闭", "开启蓝牙查看绑定状态"],
+          "expect_visible": ["已关闭", "开启蓝牙查看绑定"],
           "expect_absent": ["尚无配对", "解除绑定"]
         },
         {
@@ -2029,6 +2029,8 @@
           ],
           "expect_visible": [
             "482913",
+            "核对手机上的数字后确认",
+            "窗口剩余",
             "确认",
             "拒绝"
           ],
@@ -2162,12 +2164,12 @@
             "安全卸载",
             "格式化存储卡"
           ],
+          "expect_absent": ["重新挂载"],
           "single_line": [
             "挂载状态",
             "总容量",
             "剩余空间",
             "当前操作",
-            "重新挂载",
             "刷新容量",
             "安全卸载"
           ],
@@ -2199,6 +2201,7 @@
             "重新挂载",
             "格式化并恢复挂载"
           ],
+          "expect_absent": ["安全卸载"],
           "single_line": [
             "挂载状态",
             "总容量",
@@ -2240,6 +2243,7 @@
             "重新挂载",
             "格式化并恢复挂载"
           ],
+          "expect_absent": ["安全卸载"],
           "single_line": [
             "挂载状态",
             "总容量",
@@ -2330,6 +2334,33 @@
     },
     {
       "app": "settings",
+      "page": "factory-reset",
+      "states": [
+        {
+          "name": "warning",
+          "seed": [],
+          "expect_visible": ["将清除的内容", "设备绑定授权", "确认恢复出厂设置"],
+          "single_line": ["确认恢复出厂设置"]
+        },
+        {
+          "name": "confirm",
+          "seed": [{"cmd": "tap_text", "text": "确认恢复出厂设置"}],
+          "expect_modal": ["恢复出厂设置", "取消"]
+        },
+        {
+          "name": "cancel",
+          "seed": [
+            {"cmd": "tap_text", "text": "确认恢复出厂设置"},
+            {"cmd": "tap_text", "text": "取消"}
+          ],
+          "expect_absent": ["取消"],
+          "expect_visible": ["设备绑定授权", "确认恢复出厂设置"],
+          "single_line": ["确认恢复出厂设置"]
+        }
+      ]
+    },
+    {
+      "app": "settings",
       "page": "about",
       "states": [
         {
@@ -2371,6 +2402,7 @@
           ],
           "expect_absent": ["计算器", "未连接", "不可用"],
           "single_line": ["08:01", "40", "暂无天气", "82%"],
+          "expect_image": ["0x5777"],
           "allow_disabled": []
         },
         {
@@ -2383,7 +2415,8 @@
           ],
           "expect_visible": ["1月1日", "00:00", "00", "100%"],
           "expect_absent": ["时间未校准", "逐小时", "充电中"],
-          "single_line": ["1月1日", "00:00", "100%"]
+          "single_line": ["1月1日", "00:00", "100%"],
+          "expect_image": ["0x5778"]
         },
         {
           "name": "current_weather",
@@ -2491,13 +2524,14 @@
           "seed": [
             {"cmd": "call", "method": "sim.switcher", "params": {}}
           ],
-          "expect_visible": ["最近任务", "暂无最近任务", "全部应用", "RAM", "PSRAM"],
+          "expect_visible": ["最近任务", "暂无最近任务", "全部应用", "RAM", "PSRAM", "完成"],
           "expect_absent": ["清除", "后台运行", "前台运行"],
           "single_line": ["最近任务", "全部应用", "RAM"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "switcher_full",
+          "expect_absent_image": ["0x5792"],
           "fresh": true,
           "seed": [
             {"cmd": "navigate", "app": "menu"},
@@ -2508,9 +2542,9 @@
             {"cmd": "step", "times": 20},
             {"cmd": "call", "method": "sim.switcher", "params": {}}
           ],
-          "expect_visible": ["最近任务", "系统设置", "计算器", "应用", "前台运行", "后台运行", "108/204 KB"],
+          "expect_visible": ["最近任务", "系统设置", "计算器", "应用", "前台运行", "后台运行", "108/204 KB", "完成"],
           "single_line": ["最近任务", "系统设置", "计算器", "前台运行", "后台运行", "KB", "MB"],
-          "expect_image": ["0x5792", "0x5783", "0x5781"]
+          "expect_image": ["0x5783", "0x5781"]
         },
         {
           "name": "switcher_confirm",
@@ -2559,7 +2593,7 @@
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "静音", "include_layers": true},
             {"cmd": "tap_text", "text": "开启静音", "include_layers": true},
-            {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+            {"cmd": "tap_text", "text": "完成", "include_layers": true},
             {"cmd": "step", "ms": 1056}
           ],
           "expect_visible": ["已静音", "音量", "60%", "熄屏", "不可用"],
@@ -2607,23 +2641,7 @@
               "params": {"get": true},
               "expect": {"visible": true}
             },
-            {
-              "cmd": "tree_assert",
-              "params": {"include_layers": true},
-              "contains": {
-                "type": "lv_obj",
-                "coords.x": 8,
-                "coords.y": 8,
-                "coords.w": {"min": 300},
-                "coords.h": {"min": 340},
-                "flags.visible": true,
-                "flags.clickable": true,
-                "flags.scrollable": true,
-                "scroll.dir": 12,
-                "scroll.y": 0,
-                "scroll.bottom": {"min": 1}
-              }
-            },
+            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}},
             {
               "cmd": "tree_assert",
               "contains": {"text": "模拟曲目 01", "flags.visible": true},
@@ -2645,7 +2663,7 @@
               "params": {"include_layers": true}
             }
           ],
-          "expect_visible": ["模拟曲目 01", "正在播放 · 确定性乐队", "Wi-Fi", "音量"],
+          "expect_visible": ["模拟曲目 01", "正在播放 · 确定性乐队", "Wi-Fi", "音量", "熄屏"],
           "single_line": ["模拟曲目 01", "正在播放 · 确定性乐队"],
           "allow_disabled": ["蓝牙"],
           "allow_truncation": [],
@@ -2673,6 +2691,10 @@
           "name": "control_center_app_cards_scrolled",
           "pre_seed": [
             {"cmd": "set_bluetooth", "enabled": false},
+            {"cmd": "navigate", "app": "clock", "page": "stopwatch"},
+            {"cmd": "wait_idle"},
+            {"cmd": "tap_image", "semantic": "0x5794"},
+            {"cmd": "step", "ms": 330},
             {"cmd": "music", "action": "fixture", "name": "catalog_playing"},
             {"cmd": "navigate", "app": "home"},
             {"cmd": "wait_idle"}
@@ -2871,23 +2893,7 @@
               "params": {"get": true},
               "expect": {"visible": true}
             },
-            {
-              "cmd": "tree_assert",
-              "params": {"include_layers": true},
-              "contains": {
-                "type": "lv_obj",
-                "coords.x": 8,
-                "coords.y": 8,
-                "coords.w": {"min": 300},
-                "coords.h": {"min": 340},
-                "flags.visible": true,
-                "flags.clickable": true,
-                "flags.scrollable": true,
-                "scroll.dir": 12,
-                "scroll.y": 0,
-                "scroll.bottom": {"min": 1}
-              }
-            },
+            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}},
             {
               "cmd": "tree_assert",
               "contains": {"text": "语音备忘录", "flags.visible": true},
@@ -2902,22 +2908,6 @@
               "cmd": "tree_assert",
               "contains": {"app_id": "recorder", "flags.visible": true, "flags.scrollable": false},
               "params": {"include_layers": true}
-            },
-            {"cmd": "drag", "x0": 164, "y0": 300, "x1": 164, "y1": 105, "steps": 8},
-            {"cmd": "wait_idle"},
-            {
-              "cmd": "tree_assert",
-              "params": {"include_layers": true},
-              "contains": {
-                "type": "lv_obj",
-                "coords.x": 8,
-                "coords.y": 8,
-                "coords.w": {"min": 300},
-                "coords.h": {"min": 340},
-                "flags.scrollable": true,
-                "scroll.dir": 12,
-                "scroll.y": {"min": 1}
-              }
             },
             {
               "cmd": "tree_assert",
@@ -2939,8 +2929,8 @@
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "静音", "include_layers": true}
           ],
-          "expect_visible": ["静音", "未静音", "开启静音", "保持当前音量"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["静音", "未静音", "开启静音", "保持当前音量", "完成"],
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "control_center_off",
@@ -2950,8 +2940,8 @@
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "熄屏", "include_layers": true}
           ],
-          "expect_visible": ["熄屏", "关闭屏幕", "立即熄屏"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["熄屏", "关闭屏幕", "立即熄屏", "取消"],
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "control_center_volume",
@@ -2961,8 +2951,8 @@
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "音量", "include_layers": true}
           ],
-          "expect_visible": ["音量", "60%", "左右滑动"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["音量", "60%", "左右滑动", "完成"],
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "control_center_brightness",
@@ -2972,8 +2962,8 @@
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "亮度", "include_layers": true}
           ],
-          "expect_visible": ["亮度", "100%", "左右滑动"],
-          "expect_image": ["0x5792"]
+          "expect_visible": ["亮度", "100%", "左右滑动", "完成"],
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -2985,7 +2975,8 @@
           "name": "panel",
           "expect_visible": ["常用应用", "应用", "计算器", "备忘录", "音乐"],
           "single_line": ["应用", "计算器", "备忘录", "音乐"],
-          "expect_image": ["0x5798", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5798"]
         },
         {
           "name": "empty_panel",
@@ -3001,7 +2992,8 @@
           ],
           "expect_visible": ["暂无常用应用"],
           "expect_absent": ["计算器"],
-          "expect_image": ["0x5786", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5786"]
         }
       ]
     },
@@ -3061,7 +3053,8 @@
       "states": [
         {
           "name": "no_data",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5753"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5753"],
           "seed": [],
           "expect_visible": [
             "天气", "暂无天气", "Wi-Fi 设置", "连接 Wi-Fi 或开启手机共享"
@@ -3072,7 +3065,8 @@
         },
         {
           "name": "populated",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5744"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5744"],
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
             {"cmd": "set_wifi", "state": "connected"},
@@ -3091,7 +3085,8 @@
         },
         {
           "name": "stale_current",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5744"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5744"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3111,7 +3106,8 @@
         },
         {
           "name": "offline_previous_day",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5744"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5744"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3133,7 +3129,8 @@
         },
         {
           "name": "clear_day",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5740"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5740"],
           "fresh": true,
           "seed": [
             {
@@ -3191,7 +3188,8 @@
         },
         {
           "name": "clear_night",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5741"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5741"],
           "fresh": true,
           "seed": [
             {
@@ -3249,7 +3247,8 @@
         },
         {
           "name": "partly_night",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5743"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5743"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3269,7 +3268,8 @@
         },
         {
           "name": "rain_heavy",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5748"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5748"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3289,7 +3289,8 @@
         },
         {
           "name": "snow",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x574C"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x574C"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3309,7 +3310,8 @@
         },
         {
           "name": "fog",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x574F"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x574F"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3329,7 +3331,8 @@
         },
         {
           "name": "alert_history",
-          "expect_image": ["dynamic", "0x5792", "0x5780"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780"],
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
@@ -3356,7 +3359,8 @@
         },
         {
           "name": "no_alert",
-          "expect_image": ["dynamic", "0x5792", "0x5780"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780"],
           "seed": [
             {
               "cmd": "set_time",
@@ -3417,7 +3421,8 @@
         },
         {
           "name": "stale_empty_alerts",
-          "expect_image": ["dynamic", "0x5792", "0x5780"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780"],
           "fresh": true,
           "seed": [
             {
@@ -3477,7 +3482,8 @@
         },
         {
           "name": "extreme",
-          "expect_image": ["dynamic", "0x5792", "0x5780", "0x5749"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic", "0x5780", "0x5749"],
           "animated": true,
           "fresh": true,
           "seed": [
@@ -3544,7 +3550,8 @@
       "states": [
         {
           "name": "current",
-          "expect_image": ["dynamic", "0x5792"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic"],
           "seed": [
             {
               "cmd": "set_time",
@@ -3592,7 +3599,9 @@
             }
           ],
           "expect_visible": [
-            "详细预报",
+            "实况",
+            "逐小时",
+            "7 天",
             "35.6°C",
             "1004 hPa"
           ],
@@ -3604,7 +3613,8 @@
         },
         {
           "name": "hourly",
-          "expect_image": ["dynamic", "0x5792"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic"],
           "seed": [
             {
               "cmd": "set_time",
@@ -3650,22 +3660,7 @@
             {
               "cmd": "wait_idle"
             },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 180,
-              "y": 99
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 180,
-              "y": 99
-            },
+            {"cmd": "tap_text", "text": "逐小时"},
             {
               "cmd": "step",
               "times": 20
@@ -3675,7 +3670,9 @@
             }
           ],
           "expect_visible": [
-            "详细预报",
+            "实况",
+            "逐小时",
+            "7 天",
             "降水 10%"
           ],
           "single_line": [],
@@ -3702,7 +3699,8 @@
         },
         {
           "name": "daily",
-          "expect_image": ["dynamic", "0x5792"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic"],
           "fresh": true,
           "seed": [
             {
@@ -3749,22 +3747,7 @@
             {
               "cmd": "wait_idle"
             },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 287,
-              "y": 99
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 287,
-              "y": 99
-            },
+            {"cmd": "tap_text", "text": "7 天"},
             {
               "cmd": "step",
               "times": 20
@@ -3774,9 +3757,14 @@
             }
           ],
           "expect_visible": [
-            "详细预报",
+            "实况",
+            "逐小时",
+            "7 天",
             "Sunny / Clear",
-            "27°", "34°", "降水 0.0 mm", "UV 8"
+            "27°",
+            "34°",
+            "降水 0.0 mm",
+            "UV 8"
           ],
           "single_line": [],
           "allow_disabled": []
@@ -3870,7 +3858,9 @@
             }
           ],
           "expect_visible": [
-            "详细预报",
+            "实况",
+            "逐小时",
+            "7 天",
             "35.6°C",
             "请求受限，显示已有数据"
           ],
@@ -4038,22 +4028,7 @@
               "cmd": "step",
               "times": 80
             },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 180,
-              "y": 99
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 180,
-              "y": 99
-            },
+            {"cmd": "tap_text", "text": "逐小时"},
             {
               "cmd": "step",
               "times": 20
@@ -4082,7 +4057,8 @@
       "states": [
         {
           "name": "active",
-          "expect_image": ["dynamic", "0x5792"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic"],
           "seed": [
             {
               "cmd": "set_time",
@@ -4205,7 +4181,8 @@
       "states": [
         {
           "name": "active",
-          "expect_image": ["dynamic", "0x5792"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["dynamic"],
           "seed": [
             {
               "cmd": "set_time",
@@ -4260,22 +4237,7 @@
               "cmd": "step",
               "times": 20
             },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 184,
-              "y": 150
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 184,
-              "y": 150
-            },
+            {"cmd": "tap_text", "text": "深圳市暴雨黄色预警"},
             {
               "cmd": "step",
               "times": 40
@@ -4285,9 +4247,10 @@
             }
           ],
           "expect_visible": [
-            "预警详情",
             "深圳市暴雨黄色预警",
-            "有效时段", "防护建议", "预警说明"
+            "有效时段",
+            "防护建议",
+            "预警说明"
           ],
           "single_line": [
             "深圳市暴雨黄色预警"
@@ -4354,22 +4317,7 @@
               "cmd": "step",
               "times": 20
             },
-            {
-              "cmd": "touch",
-              "action": "down",
-              "x": 184,
-              "y": 150
-            },
-            {
-              "cmd": "step",
-              "ms": 66
-            },
-            {
-              "cmd": "touch",
-              "action": "up",
-              "x": 184,
-              "y": 150
-            },
+            {"cmd": "tap_text", "text": "深圳市暴雨黄色预警"},
             {
               "cmd": "step",
               "times": 40
@@ -4379,7 +4327,7 @@
             }
           ],
           "expect_visible": [
-            "预警详情",
+            "深圳市暴雨黄色预警",
             "类型",
             "风风风风风风风风风风风风"
           ],
@@ -4396,7 +4344,7 @@
           "name": "hub",
           "seed": [],
           "expect_visible": [
-            "时钟",
+            "今日",
             "倒计时",
             "秒表",
             "专注"
@@ -4409,15 +4357,16 @@
         },
         {
           "name": "active",
-          "expect_image": ["0x5792"],
+          "expect_absent_image": ["0x5792"],
           "seed": [
             {"cmd": "navigate", "app": "clock", "page": "countdown"},
+            {"cmd": "wait_idle"},
             {"cmd": "tap_image", "semantic": "0x5794"},
             {"cmd": "navigate", "app": "clock", "page": "root"},
             {"cmd": "wait_idle"},
             {"cmd": "tree_assert", "contains": {"type": "lv_arc", "flags.visible": true, "flags.clickable": false}}
           ],
-          "expect_visible": ["时钟", "倒计时", "剩余", "秒表", "专注"],
+          "expect_visible": ["今日", "倒计时", "剩余", "秒表", "专注"],
           "single_line": [],
           "allow_disabled": [],
           "fresh": true
@@ -4434,7 +4383,8 @@
           "expect_visible": ["倒计时", "已选 5 分钟"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5794", "0x5792", "0x5798"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794", "0x5798"]
         },
         {
           "name": "running",
@@ -4448,7 +4398,8 @@
           "single_line": [],
           "allow_disabled": [],
           "fresh": true,
-          "expect_image": ["0x5795", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5795", "0x5790"]
         },
         {
           "name": "paused",
@@ -4462,7 +4413,8 @@
           "single_line": ["已暂停"],
           "allow_disabled": [],
           "fresh": true,
-          "expect_image": ["0x5794", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794", "0x5790"]
         },
         {
           "name": "durations",
@@ -4510,7 +4462,8 @@
           "expect_visible": ["秒表", "轻触开始计时", "还没有分段"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5794", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794"]
         },
         {
           "name": "running",
@@ -4523,7 +4476,8 @@
           "allow_disabled": [],
           "fresh": true,
           "animated": true,
-          "expect_image": ["0x5795", "0x5792", "0x5790", "0x57A0"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5795", "0x5790", "0x57A0"]
         },
         {
           "name": "lap",
@@ -4539,7 +4493,8 @@
           "allow_disabled": [],
           "fresh": true,
           "animated": true,
-          "expect_image": ["0x5795", "0x5792", "0x5790", "0x57A0"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5795", "0x5790", "0x57A0"]
         },
         {
           "name": "paused",
@@ -4550,7 +4505,8 @@
           ],
           "expect_visible": ["秒表", "已暂停", "继续后可记录分段"],
           "single_line": ["继续后可记录分段"],
-          "expect_image": ["0x5794", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794", "0x5790"]
         }
       ]
     },
@@ -4564,7 +4520,8 @@
           "expect_visible": ["专注", "25 分专注 · 5 分休息", "已完成 0 轮"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5794", "0x5792", "0x5798"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794", "0x5798"]
         },
         {
           "name": "running",
@@ -4576,7 +4533,8 @@
           "single_line": ["专注中"],
           "allow_disabled": [],
           "fresh": true,
-          "expect_image": ["0x5795", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5795", "0x5790"]
         },
         {
           "name": "toast",
@@ -4590,7 +4548,8 @@
           "fresh": true,
           "animated": true,
           "expect_absent": ["45 分 / 10 分"],
-          "expect_image": ["0x5795", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5795", "0x5790"]
         },
         {
           "name": "paused",
@@ -4603,7 +4562,8 @@
           "single_line": ["已暂停"],
           "allow_disabled": [],
           "fresh": true,
-          "expect_image": ["0x5794", "0x5792", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5794", "0x5790"]
         },
         {
           "name": "durations",
@@ -4741,7 +4701,7 @@
             {"cmd": "tap_text", "text": "0:03"},
             {"cmd": "step", "ms": 990}
           ],
-          "expect_visible": ["录音详情", "录制时间", "时长", "大小", "0:03"],
+          "expect_visible": ["REC_20261019_215000.wav", "录制时间", "时长", "大小", "0:03"],
           "single_line": [],
           "allow_disabled": [],
           "expect_image": ["0x5794", "0x5783"]
@@ -4783,7 +4743,7 @@
             {"cmd": "step", "ms": 660}
           ],
           "expect_modal": ["删除录音", "REC_20261019_215013.wav", "此操作无法撤销", "取消"],
-          "expect_visible": ["录音详情", "删除录音", "取消"],
+          "expect_visible": ["REC_20261019_215013.wav", "删除录音", "取消"],
           "single_line": [],
           "allow_disabled": []
         },
@@ -4988,7 +4948,7 @@
             {"cmd": "sleep_ms", "ms": 400},
             {"cmd": "step", "ms": 1320}
           ],
-          "expect_visible": ["录音详情", "内容已变化"],
+          "expect_visible": ["REC_20261019_215000.wav", "内容已变化"],
           "expect_absent": ["播放中"],
           "single_line": [],
           "allow_disabled": ["0x5783", "0x5794"]
@@ -5016,7 +4976,7 @@
             {"cmd": "sleep_ms", "ms": 400},
             {"cmd": "step", "ms": 1320}
           ],
-          "expect_visible": ["录音详情", "内容已变化"],
+          "expect_visible": ["REC_20261019_215000.wav", "内容已变化"],
           "expect_absent": ["删除录音"],
           "single_line": [],
           "allow_disabled": ["0x5783", "0x5794"]
@@ -5064,10 +5024,11 @@
             {"cmd": "files_root"},
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["文件管理", "存储卡 /", "审查目录"],
+          "expect_visible": ["存储卡 /", "审查目录"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         },
         {
           "name": "long_names",
@@ -5078,7 +5039,8 @@
           "expect_visible": ["当前目录详情", "空目录", "多层路径"],
           "single_line": ["当前目录详情"],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780", "0x579B", "0x578D"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x579B", "0x578D"]
         },
         {
           "name": "next_batch",
@@ -5090,7 +5052,8 @@
           "expect_visible": ["第 2 批", "当前目录详情"],
           "single_line": ["当前目录详情"],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780", "0x579B", "0x579A"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x579B", "0x579A"]
         },
         {
           "name": "empty_directory",
@@ -5102,7 +5065,8 @@
           "expect_visible": ["目录为空", "当前目录详情"],
           "single_line": ["当前目录详情"],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         },
         {
           "name": "unmounted",
@@ -5112,11 +5076,12 @@
             {"cmd": "sd", "action": "umount"},
             {"cmd": "tap_image", "semantic": "0x5780"}
           ],
-          "expect_visible": ["文件管理", "存储卡未挂载，请前往存储管理重新挂载"],
+          "expect_visible": ["存储卡 /", "存储卡未挂载，请前往存储管理重新挂载"],
           "expect_absent": ["正在使用", "审查目录", "第 1 批"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         },
         {
           "name": "failed_navigation",
@@ -5133,7 +5098,8 @@
           "expect_absent": ["完整中文文件名称", "空目录", "第 1 批"],
           "single_line": ["当前目录详情"],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         },
         {
           "name": "recording_browse",
@@ -5148,7 +5114,8 @@
           "expect_visible": ["当前目录详情", "空目录"],
           "single_line": ["当前目录详情"],
           "allow_disabled": [],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         }
       ]
     },
@@ -5168,7 +5135,7 @@
             {"cmd": "tap_image", "semantic": "0x5783"}
           ],
           "expect_modal": ["删除空目录", "审查目录/空目录", "仅可删除空目录，无法撤销", "取消"],
-          "expect_visible": ["文件详情", "删除空目录", "取消"],
+          "expect_visible": ["空目录", "删除空目录", "取消"],
           "single_line": ["仅可删除空目录，无法撤销"],
           "allow_disabled": []
         },
@@ -5182,7 +5149,7 @@
             {"cmd": "tap_image", "semantic": "0x5783"},
             {"cmd": "tap_text", "text": "取消"}
           ],
-          "expect_visible": ["文件详情", "可以删除", "空目录"],
+          "expect_visible": ["空目录", "可以删除"],
           "single_line": [],
           "allow_disabled": []
         },
@@ -5198,7 +5165,7 @@
             {"cmd": "tap_image", "semantic": "0x5783"},
             {"cmd": "tap_text", "text": "删除"}
           ],
-          "expect_visible": ["文件详情", "正在使用"],
+          "expect_visible": ["空目录", "正在使用"],
           "single_line": [],
           "allow_disabled": []
         },
@@ -5239,7 +5206,7 @@
             }
           ],
           "expect_visible": [
-            "文件详情",
+            "另一个完整中文名称用于验证路径不截断的目录",
             "位置",
             "审查目录/多层路径/完整中文路径换行显示的子目录/另一个完整中文名称用于验证路径不截断的目录"
           ],
@@ -5264,7 +5231,8 @@
           "expect_visible": ["录音", "就绪", "上限 30:00"],
           "single_line": ["就绪", "可用"],
           "allow_disabled": [],
-          "expect_image": ["0x5797", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5797"]
         },
         {
           "name": "recording",
@@ -5277,7 +5245,29 @@
           "expect_visible": ["录音中", "停止并保存"],
           "single_line": [],
           "allow_disabled": [],
-          "expect_image": ["0x5790", "0x5796"]
+          "expect_image": ["0x5795", "0x5796"]
+        },
+        {
+          "name": "paused",
+          "seed": [
+            {"cmd": "tap_image", "semantic": "0x5795"},
+            {"cmd": "step", "ms": 1320}
+          ],
+          "expect_visible": ["已暂停", "停止并保存"],
+          "single_line": [],
+          "allow_disabled": [],
+          "expect_image": ["0x5794", "0x5796"]
+        },
+        {
+          "name": "resumed",
+          "seed": [
+            {"cmd": "tap_image", "semantic": "0x5794"},
+            {"cmd": "step", "ms": 1320}
+          ],
+          "expect_visible": ["录音中", "停止并保存"],
+          "single_line": [],
+          "allow_disabled": [],
+          "expect_image": ["0x5795", "0x5796"]
         },
         {
           "name": "stopped",
@@ -5288,7 +5278,8 @@
           "expect_visible": ["已保存", "1 个录音"],
           "single_line": ["已保存"],
           "allow_disabled": [],
-          "expect_image": ["0x5797", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5797"]
         }
       ]
     },
@@ -5306,7 +5297,8 @@
             }
           ],
           "expect_visible": [
-            "水平仪"
+            "校准当前位置",
+            "已水平"
           ],
           "single_line": [],
           "allow_disabled": []
@@ -5321,7 +5313,8 @@
             }
           ],
           "expect_visible": [
-            "水平仪"
+            "校准当前位置",
+            "明显倾斜"
           ],
           "single_line": [],
           "allow_disabled": []
@@ -5337,10 +5330,11 @@
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100}
           ],
-          "expect_visible": ["日历", "2026年8月", "今天"],
+          "expect_visible": ["2026年8月", "今天"],
           "single_line": ["8月5日"],
           "allow_disabled": [],
-          "expect_image": ["0x5798", "0x579A", "0x578D", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5798", "0x579A", "0x578D"]
         },
         {
           "name": "choose_day",
@@ -5363,7 +5357,8 @@
           "name": "idle",
           "seed": [],
           "expect_visible": [
-            "计算器",
+            "C",
+            "=",
             "0"
           ],
           "single_line": [],
@@ -5378,7 +5373,7 @@
             {"cmd": "tap_text", "text": "8", "settle_ms": 132},
             {"cmd": "tap_text", "text": "=", "settle_ms": 132}
           ],
-          "expect_visible": ["计算器", "7 × 8 =", "56"],
+          "expect_visible": ["C", "=", "7 × 8 =", "56"],
           "single_line": ["7 × 8 ="],
           "allow_disabled": []
         },
@@ -5439,30 +5434,11 @@
           "name": "index",
           "seed": [],
           "expect_visible": [
-            "天气",
-            "当前与预报",
-            "计算器",
-            "四则运算",
-            "系统设置",
-            "设备与电源",
-            "文件管理",
-            "浏览存储卡文件"
+            "天气", "计算器", "备忘录", "音乐", "时钟", "日历",
+            "飞鸟", "录音", "水平仪", "相册", "系统设置", "文件管理"
           ],
-          "expect_absent": [
-            "主页",
-            "全部功能"
-          ],
-          "single_line": [
-            "天气",
-            "当前与预报",
-            "计算器",
-            "四则运算",
-            "系统设置",
-            "设备与电源",
-            "文件管理",
-            "浏览存储卡文件"
-          ],
-          "allow_disabled": []
+          "expect_absent": ["主页", "全部功能", "当前与预报"],
+          "single_line": ["天气", "计算器", "系统设置", "文件管理"]
         }
       ]
     },
@@ -5476,7 +5452,7 @@
           "seed": [],
           "expect_visible": ["连接向导", "联网后同步时间和天气", "手机配网", "在设备上配网"],
           "single_line": ["连接向导", "联网后同步时间和天气", "手机配网", "在设备上配网"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "connected",
@@ -5489,7 +5465,7 @@
           ],
           "expect_visible": ["Wi-Fi 已连接", "HomeNet", "完成并返回设置", "更换网络"],
           "single_line": ["Wi-Fi 已连接", "完成并返回设置", "更换网络"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "connected_other_selected",
@@ -5505,7 +5481,7 @@
           ],
           "expect_visible": ["尚未连接所选网络", "手机配网"],
           "expect_absent": ["完成并返回设置"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "fallback",
@@ -5526,7 +5502,7 @@
           ],
           "expect_visible": ["未连上目标网络", "当前：HomeNet", "手机配网", "在设备上配网", "使用当前网络"],
           "expect_absent": ["完成并返回设置", "Wi-Fi 已连接"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -5543,7 +5519,7 @@
           "seed": [],
           "expect_visible": ["手机配网", "正在解除绑定"],
           "expect_absent": ["已绑定", "重新配对"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "pairing",
@@ -5551,7 +5527,7 @@
           "seed": [],
           "expect_visible": ["手机配网", "MT", "在配套 App 中查找 MT", "改用本机配网"],
           "single_line": ["手机配网", "在配套 App 中查找 MT", "改用本机配网"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "confirm",
@@ -5569,7 +5545,7 @@
           ],
           "expect_visible": ["123456", "核对手机上的数字后确认", "确认绑定", "拒绝"],
           "single_line": ["123456", "确认绑定", "拒绝"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "expired",
@@ -5578,7 +5554,7 @@
             {"cmd": "set_bluetooth", "enabled": true, "bound": false, "active": false, "window_remaining_ms": 0}
           ],
           "expect_visible": ["配对窗口已关闭", "重新配对", "改用本机配网"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "unavailable",
@@ -5588,7 +5564,7 @@
           ],
           "seed": [],
           "expect_visible": ["蓝牙不可用，请重试", "重试", "改用本机配网"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "bound",
@@ -5599,7 +5575,7 @@
           "seed": [],
           "expect_visible": ["已绑定", "用手机为设备连接 Wi-Fi", "改用本机配网"],
           "single_line": ["用手机为设备连接 Wi-Fi"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "profiles_full",
@@ -5617,7 +5593,7 @@
           ],
           "expect_visible": ["网络列表已满\n请在设置中删除旧网络", "改用本机配网"],
           "expect_absent": ["连接已保存网络", "Cafe4"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "retry_target",
@@ -5641,7 +5617,7 @@
           ],
           "expect_visible": ["未连上目标网络", "MicroTech-LivingRoom-Workshop-01", "重试连接", "改用本机配网"],
           "expect_absent": ["Wi-Fi 已连接"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -5664,9 +5640,10 @@
             },
             {"cmd": "step", "ms": 660}
           ],
-          "expect_visible": ["连接 Wi-Fi", "HomeNet", "Cafe Guest"],
-          "single_line": ["连接 Wi-Fi"],
-          "expect_image": ["0x5792", "0x5780", "0x5786"]
+          "expect_visible": ["Wi-Fi", "HomeNet", "Cafe Guest"],
+          "single_line": ["Wi-Fi"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x5786"]
         },
         {
           "name": "long_names",
@@ -5685,7 +5662,8 @@
             {"cmd": "step", "ms": 660}
           ],
           "expect_visible": ["仅显示部分网络", "MicroTech-LivingRoom-Workshop-01", "MicroTech-LivingRoom-Workshop-02"],
-          "expect_image": ["0x5792", "0x5780", "0x5786"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x5786"]
         },
         {
           "name": "rescan_failed",
@@ -5711,7 +5689,8 @@
           ],
           "expect_visible": ["扫描失败，显示上次结果", "Cafe"],
           "single_line": ["扫描失败，显示上次结果"],
-          "expect_image": ["0x5792", "0x5780", "0x5786"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x5786"]
         },
         {
           "name": "empty",
@@ -5721,7 +5700,8 @@
             {"cmd": "step", "ms": 660}
           ],
           "expect_visible": ["未发现网络，可重新扫描"],
-          "expect_image": ["0x5792", "0x5780", "0x5786"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780", "0x5786"]
         }
       ]
     },
@@ -5735,7 +5715,7 @@
           "seed": [],
           "expect_visible": ["连接网络", "网络名称", "安全类型", "密码", "开放", "加密", "连接"],
           "single_line": ["连接网络", "连接"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "connecting",
@@ -5751,7 +5731,7 @@
           "expect_visible": ["连接网络", "开放网络，无需密码", "连接中…"],
           "allow_disabled": ["开放", "加密", "连接中…"],
           "allow_disabled_types": ["lv_textarea"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -5762,10 +5742,11 @@
         {
           "name": "ready",
           "seed": [],
-          "expect_visible": ["飞鸟", "最高 0"],
+          "expect_visible": ["最高 0"],
           "expect_absent": ["得分", "再来一局"],
-          "expect_image": ["0x57E0", "0x57E2", "0x57E3", "0x5794", "0x5785", "0x5792"],
-          "single_line": ["飞鸟", "最高 0"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x57E0", "0x57E2", "0x57E3", "0x5794", "0x5785"],
+          "single_line": ["最高 0"]
         },
         {
           "name": "sound",
@@ -5809,8 +5790,8 @@
           "name": "binding_unknown",
           "pre_seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": false, "binding_unknown": true, "active": false}],
           "seed": [],
-          "expect_visible": ["蓝牙：待确认"],
-          "expect_absent": ["蓝牙：未绑定"]
+          "expect_visible": ["蓝牙", "待确认"],
+          "expect_absent": ["未绑定"]
         },
         {
           "name": "diag",
@@ -5829,6 +5810,7 @@
       "states": [
         {
           "name": "waiting_network",
+          "expect_absent": ["QQ 音乐"],
           "pre_seed": [
             {
               "cmd": "music",
@@ -5837,21 +5819,20 @@
             }
           ],
           "expect_visible": [
-            "QQ 音乐",
             "正在连接网络…"
           ],
           "single_line": [
-            "QQ 音乐",
             "正在连接网络…"
           ]
         },
         {
           "name": "service_error",
+          "expect_absent": ["QQ 音乐"],
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "service_error"}
           ],
-          "expect_visible": ["QQ 音乐", "音乐服务返回异常"],
-          "single_line": ["QQ 音乐", "音乐服务返回异常"],
+          "expect_visible": ["音乐服务返回异常"],
+          "single_line": ["音乐服务返回异常"],
           "expect_image": ["0x5780"]
         }
       ]
@@ -5865,20 +5846,22 @@
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "catalog_idle"}
           ],
-          "expect_visible": ["QQ 音乐", "暂无播放", "听点什么？", "每日推荐", "我喜欢的音乐", "全部歌单"],
-          "single_line": ["QQ 音乐", "暂无播放", "听点什么？", "每日推荐", "我喜欢的音乐", "全部歌单"],
+          "expect_visible": ["QQ 音乐", "暂无播放", "听点什么？", "每日推荐", "模拟晨间歌单", "我喜欢的音乐", "全部歌单"],
+          "single_line": ["QQ 音乐", "暂无播放", "听点什么？", "每日推荐", "模拟晨间歌单", "我喜欢的音乐", "全部歌单"],
           "expect_absent": ["停止", "列表循环"],
-          "expect_image": ["0x5792", "0x5785", "0x57C7"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C7"]
         },
         {
           "name": "playing",
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "catalog_playing"}
           ],
-          "expect_visible": ["模拟曲目 01", "确定性乐队", "落在安静的屏幕", "节拍沿着时间向前", "我们把此刻留在歌里", "1 / 5 · 高品质", "0:42", "3:00"],
-          "single_line": ["正在播放", "1 / 5 · 高品质"],
+          "expect_visible": ["模拟曲目 01", "确定性乐队", "落在安静的屏幕", "节拍沿着时间向前", "我们把此刻留在歌里", "1 / 5 · 高品质", "0:42", "3:00", "列表循环"],
+          "single_line": ["正在播放", "1 / 5 · 高品质", "列表循环"],
           "expect_absent": ["全部歌单"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2", "0x5784"]
         },
         {
           "name": "max_queue",
@@ -5893,7 +5876,8 @@
           ],
           "expect_visible": ["模拟曲目 65535", "65535 / 65535"],
           "single_line": ["模拟曲目 65535", "65535 / 65535"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
         },
         {
           "name": "long_track",
@@ -5908,7 +5892,8 @@
           ],
           "expect_visible": ["海边的清晨与远处的汽笛声", "确定性乐队", "2 / 5 · 高品质"],
           "single_line": ["海边的清晨与远处的汽笛声"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
         },
         {
           "name": "long_lyric",
@@ -5918,7 +5903,8 @@
           ],
           "expect_visible": ["模拟曲目 01", "落在安静的屏幕", "我们把此刻留在歌里"],
           "allow_truncation": ["当坊间最善舞"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
         },
         {
           "name": "lyric_failed",
@@ -5928,7 +5914,8 @@
           ],
           "expect_visible": ["歌词加载失败"],
           "expect_absent": ["落在安静的屏幕", "我们把此刻留在歌里"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C2"]
         },
         {
           "name": "no_permission",
@@ -5938,7 +5925,8 @@
           "expect_visible": ["播放失败", "该歌曲暂无播放权限"],
           "single_line": ["该歌曲暂无播放权限"],
           "allow_disabled_types": ["lv_button"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"],
           "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"]
         },
         {
@@ -5946,10 +5934,58 @@
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "catalog_paused"}
           ],
-          "expect_visible": ["模拟曲目 01", "确定性乐队", "已暂停"],
-          "single_line": ["已暂停"],
+          "expect_visible": ["模拟曲目 01", "确定性乐队", "已暂停", "列表循环"],
+          "single_line": ["已暂停", "列表循环"],
           "allow_disabled_types": ["lv_button"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C1"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790", "0x57C1", "0x5784"]
+        },
+        {
+          "name": "repeat_one",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "music", "action": "fixture", "name": "catalog_playing"}
+          ],
+          "seed": [
+            {"cmd": "tap_text", "text": "列表循环"}
+          ],
+          "expect_visible": ["模拟曲目 01", "确定性乐队", "1 / 5 · 高品质", "单曲循环", "正在播放"],
+          "single_line": ["单曲循环"],
+          "expect_absent": ["播放选项"],
+          "allow_disabled": ["0x57C0"],
+          "expect_image": ["0x57C2", "0x57CE"]
+        },
+        {
+          "name": "shuffle",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "music", "action": "fixture", "name": "catalog_playing"}
+          ],
+          "seed": [
+            {"cmd": "tap_text", "text": "列表循环"},
+            {"cmd": "tap_text", "text": "单曲循环"}
+          ],
+          "expect_visible": ["模拟曲目 01", "确定性乐队", "1 / 5 · 高品质", "随机播放", "正在播放"],
+          "single_line": ["随机播放"],
+          "expect_absent": ["播放选项"],
+          "expect_image": ["0x57C2", "0x57CD"]
+        },
+        {
+          "name": "sequential",
+          "fresh": true,
+          "pre_seed": [
+            {"cmd": "music", "action": "fixture", "name": "catalog_playing"}
+          ],
+          "seed": [
+            {"cmd": "tap_text", "text": "列表循环"},
+            {"cmd": "tap_text", "text": "单曲循环"},
+            {"cmd": "tap_text", "text": "随机播放"}
+          ],
+          "expect_visible": ["模拟曲目 01", "确定性乐队", "1 / 5 · 高品质", "顺序播放", "正在播放"],
+          "single_line": ["顺序播放"],
+          "expect_absent": ["播放选项"],
+          "allow_disabled": ["0x57C0"],
+          "expect_image": ["0x57C2", "0x57CF"]
         },
         {
           "name": "starting",
@@ -5960,7 +5996,8 @@
           "expect_visible": ["缓冲中", "正在加载歌曲"],
           "expect_absent": ["暂无播放", "听点什么？", "未知歌手"],
           "allow_disabled_types": ["lv_button"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"],
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"],
           "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"]
         },
         {
@@ -5971,7 +6008,8 @@
           ],
           "expect_visible": ["播放失败", "网络不可用", "全部歌单"],
           "expect_absent": ["缓冲中", "正在加载歌曲", "暂无播放"],
-          "expect_image": ["0x5792", "0x5785", "0x57C7"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C7"]
         },
         {
           "name": "buffering",
@@ -5983,7 +6021,8 @@
           "single_line": ["缓冲中"],
           "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"],
           "allow_disabled_types": ["lv_button"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"]
         },
         {
           "name": "interrupted",
@@ -6005,7 +6044,8 @@
           "single_line": ["播放失败", "音频解码失败"],
           "allow_disabled": ["0x57C0", "0x57C1", "0x57C3"],
           "allow_disabled_types": ["lv_button"],
-          "expect_image": ["0x5792", "0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C0", "0x57C3", "0x57C6", "0x5790"]
         },
         {
           "name": "service_unavailable",
@@ -6015,7 +6055,8 @@
           "expect_visible": ["音乐服务不可用"],
           "single_line": ["音乐服务不可用"],
           "expect_absent": ["每日推荐", "我喜欢的音乐", "停止"],
-          "expect_image": ["0x5792", "0x5785", "0x57C7", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5785", "0x57C7", "0x5780"]
         },
         {
           "name": "options",
@@ -6026,7 +6067,7 @@
           "seed": [
             {"cmd": "tap_image", "semantic": "0x5790"}
           ],
-          "expect_visible": ["播放队列", "模式 · 列表循环", "停止播放"]
+          "expect_modal": ["播放选项", "播放队列", "停止播放"]
         },
         {
           "name": "options_start_failed",
@@ -6258,6 +6299,7 @@
         },
         {
           "name": "populated",
+          "navigate_args": {"playlist_ref": {"id": 1001, "dirid": 0, "tid": 1001, "kind": 2}},
           "pre_seed": [
             {
               "cmd": "music",
@@ -6266,7 +6308,6 @@
             }
           ],
           "expect_visible": [
-            "歌单",
             "模拟晨间歌单",
             "共 5 首",
             "确定性乐队 · 模拟现场"
@@ -6275,7 +6316,7 @@
             "dynamic"
           ],
           "single_line": [
-            "歌单",
+            "模拟晨间歌单",
             "共 5 首",
             "确定性乐队 · 模拟现场"
           ]
@@ -6306,7 +6347,6 @@
             "模拟曲目 03"
           ],
           "single_line": [
-            "歌单",
             "晨光里的吉他与钢琴合奏集",
             "共 5 首"
           ],
@@ -6318,9 +6358,9 @@
         {
           "name": "partial",
           "navigate_args": {"playlist_ref": {"id": 1001, "dirid": 0, "tid": 1001, "kind": 2}},
-          "expect_visible": ["歌单", "共 12 首", "第 1 / 2 页"],
+          "expect_visible": ["模拟晨间歌单", "共 12 首", "第 1 / 2 页"],
           "expect_image": ["dynamic", "0x578D"],
-          "single_line": ["歌单", "共 12 首", "第 1 / 2 页"],
+          "single_line": ["模拟晨间歌单", "共 12 首", "第 1 / 2 页"],
           "expect_absent": ["其余歌曲暂未由服务提供", "显示更多"],
           "fresh": true,
           "pre_seed": [
@@ -6333,9 +6373,9 @@
         {
           "name": "long",
           "navigate_args": {"playlist_ref": {"id": 1001, "dirid": 0, "tid": 1001, "kind": 2}},
-          "expect_visible": ["歌单", "共 137 首", "第 1 / 14 页"],
+          "expect_visible": ["模拟晨间歌单", "共 137 首", "第 1 / 14 页"],
           "expect_image": ["dynamic", "0x578D"],
-          "single_line": ["歌单", "共 137 首", "第 1 / 14 页"],
+          "single_line": ["模拟晨间歌单", "共 137 首", "第 1 / 14 页"],
           "expect_absent": ["显示更多", "当前版本最多显示前 100 首"],
           "fresh": true,
           "pre_seed": [
@@ -6417,7 +6457,7 @@
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "catalog_long"}
           ],
-          "expect_visible": ["播放列表", "共 137 首 · 第 1 / 137 首", "模拟曲目 01", "模拟曲目 20", "第 1 / 7 页"],
+          "expect_visible": ["播放列表", "第 1 / 137 首", "模拟曲目 01", "模拟曲目 20", "第 1 / 7 页"],
           "single_line": ["播放列表"],
           "expect_image": ["0x578D"]
         },
@@ -6494,13 +6534,10 @@
             }
           ],
           "expect_visible": [
-            "歌词",
             "暂无播放",
             "播放歌曲后显示歌词"
           ],
-          "single_line": [
-            "歌词"
-          ],
+          "single_line": [],
           "allow_disabled_types": [
             "lv_button"
           ]
@@ -6515,13 +6552,11 @@
             }
           ],
           "expect_visible": [
-            "歌词",
             "模拟曲目 01",
             "第一束模拟晨光",
             "落在安静的屏幕"
           ],
           "single_line": [
-            "歌词",
             "第一束模拟晨光"
           ]
         },
@@ -6547,12 +6582,10 @@
             }
           ],
           "expect_visible": [
-            "歌词",
             "海边的清晨与远处的汽笛声",
             "确定性乐队"
           ],
           "single_line": [
-            "歌词",
             "海边的清晨与远处的汽笛声"
           ]
         },
@@ -6566,12 +6599,9 @@
             }
           ],
           "expect_visible": [
-            "歌词",
             "正在加载歌词…"
           ],
-          "single_line": [
-            "歌词"
-          ],
+          "single_line": [],
           "allow_disabled_types": [
             "lv_button"
           ]
@@ -6586,12 +6616,10 @@
             }
           ],
           "expect_visible": [
-            "歌词",
             "模拟曲目 01",
             "当坊间最善舞的女儿死了这一句故意写得很长"
           ],
           "single_line": [
-            "歌词",
             "模拟曲目 01"
           ]
         },
@@ -6600,8 +6628,8 @@
           "pre_seed": [
             {"cmd": "music", "action": "fixture", "name": "lyric_failed"}
           ],
-          "expect_visible": ["歌词", "歌词加载失败"],
-          "single_line": ["歌词", "歌词加载失败"],
+          "expect_visible": ["歌词加载失败"],
+          "single_line": ["歌词加载失败"],
           "allow_disabled_types": ["lv_button"],
           "expect_image": ["0x5780"]
         }
@@ -6901,7 +6929,8 @@
           "expect_visible": ["备忘录", "0 条", "还没有备忘录", "记下想法，或添加待办"],
           "expect_absent": ["清理已完成"],
           "single_line": ["备忘录", "0 条", "还没有备忘录"],
-          "expect_image": ["0x5786", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5786"]
         },
         {
           "name": "load_failure",
@@ -6929,7 +6958,8 @@
           "expect_visible": ["0 条", "还没有备忘录", "记下想法，或添加待办"],
           "expect_absent": ["加载失败", "无法读取备忘录", "重试"],
           "single_line": ["0 条", "还没有备忘录"],
-          "expect_image": ["0x5786", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5786"]
         },
         {
           "name": "pending",
@@ -6946,13 +6976,14 @@
             }
           ],
           "seed": [
-            {"cmd": "tap_text", "text": "待办", "include_header": true},
+            {"cmd": "tap_text", "text": "待办"},
             {"cmd": "step", "ms": 330}
           ],
           "expect_visible": ["4 条", "置顶", "取快递", "买牛奶"],
           "expect_absent": ["日记", "寄出包裹", "清理已完成"],
           "single_line": ["4 条", "待办", "全部"],
-          "expect_image": ["0x5786", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5786"]
         },
         {
           "name": "mixed",
@@ -7140,7 +7171,8 @@
           "seed": [],
           "expect_visible": ["笔记", "空白草稿", "换行"],
           "single_line": ["笔记", "空白草稿", "换行"],
-          "expect_image": ["0x5782", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5782"]
         },
         {
           "name": "new_todo",
@@ -7155,7 +7187,8 @@
           ],
           "expect_visible": ["待办", "空白草稿", "换行"],
           "single_line": ["待办", "空白草稿", "换行"],
-          "expect_image": ["0x5782", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5782"]
         },
         {
           "name": "keyboard",
@@ -7169,7 +7202,8 @@
           ],
           "expect_visible": ["笔记", "空白草稿", "空格", "换行"],
           "single_line": ["笔记", "空白草稿", "换行"],
-          "expect_image": ["0x5782", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5782"]
         },
         {
           "name": "existing",
@@ -7186,7 +7220,8 @@
           ],
           "expect_visible": ["笔记", "已保存", "周末采购"],
           "single_line": ["笔记", "已保存"],
-          "expect_image": ["0x5798", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5798"]
         },
         {
           "name": "limit_newline",
@@ -7428,7 +7463,8 @@
           "expect_visible": ["笔记", "空白草稿", "换行"],
           "expect_absent": ["加载失败", "无法读取备忘录存储，请重试", "重试", "放弃并返回"],
           "single_line": ["笔记", "空白草稿", "换行"],
-          "expect_image": ["0x5782", "0x5792"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5782"]
         },
         {
           "name": "discard_failure",
@@ -7474,7 +7510,7 @@
           "expect_absent": ["IP 地址"],
           "single_line": ["尚未保存任何网络"],
           "allow_disabled": [],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -7489,7 +7525,7 @@
           "single_line": ["网络名称", "安全类型", "密码", "连接"],
           "expect_absent": ["完成"],
           "allow_disabled": [],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         }
       ]
     },
@@ -7511,7 +7547,7 @@
             {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 2},
             {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}}
           ],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "missing",
@@ -7525,7 +7561,7 @@
           ],
           "expect_visible": ["未检测到摄像头", "关机检查排线后再开机"],
           "expect_absent": ["重试"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "start_failed",
@@ -7539,7 +7575,7 @@
           ],
           "expect_visible": ["相机启动失败", "重试"],
           "expect_rows": [["重试"]],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "starting",
@@ -7553,7 +7589,7 @@
           ],
           "expect_visible": ["正在启动相机"],
           "expect_absent": ["重试"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "interrupted",
@@ -7568,7 +7604,7 @@
           ],
           "expect_visible": ["预览中断", "重试"],
           "expect_rows": [["重试"]],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "recovered",
@@ -7590,7 +7626,7 @@
             {"cmd": "tree_assert", "fullscreen": true, "contains": {"type": "lv_image", "flags.visible": true}}
           ],
           "expect_absent": ["预览中断", "重试"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "no_card",
@@ -7618,7 +7654,7 @@
           "name": "empty",
           "seed": [{"cmd": "wait_text", "text": "暂无照片"}],
           "expect_visible": ["相册", "暂无照片", "SD / DCIM"],
-          "expect_image": ["0x5792"]
+          "expect_absent_image": ["0x5792"]
         },
         {
           "name": "no_card",
@@ -7637,7 +7673,8 @@
             {"cmd": "step", "times": 100}
           ],
           "expect_visible": ["相册  24"],
-          "expect_image": ["0x5792", "0x5780"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5780"]
         }
       ]
     },
@@ -7654,7 +7691,8 @@
           "seed": [{"cmd": "wait_text", "text": "View24.png"}],
           "expect_visible": ["View24.png", "1 / 24"],
           "expect_absent": ["无法显示图片", "正在加载"],
-          "expect_image": ["0x5792", "0x5783"]
+          "expect_absent_image": ["0x5792"],
+          "expect_image": ["0x5783"]
         },
         {
           "name": "delete",

@@ -49,7 +49,7 @@
           "center_x": true, "bottom_margin": 6,
           "contains": {"type": "lv_obj", "coords.w": 20, "coords.h": 6}
         },
-        {"cmd": "drag", "x0": 40, "y0": 30, "x1": 260, "y1": 30, "steps": 8, "hold_steps": 1, "settle_ms": 330},
+        {"cmd": "drag", "x0": 310, "y0": 30, "x1": 130, "y1": 30, "steps": 8, "hold_steps": 1, "settle_ms": 330},
         {"cmd": "tree_assert", "contains": {"text": "常用应用"}},
         {"cmd": "drag", "x0": 100, "y0": 63, "x1": 270, "y1": 63, "steps": 8, "hold_steps": 1, "settle_ms": 330},
         {"cmd": "step", "times": 30},

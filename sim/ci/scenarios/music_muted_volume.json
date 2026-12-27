@@ -23,7 +23,7 @@
         {"cmd": "tree_assert", "contains": {"text": "已静音 · 解除后生效", "flags.visible": true}, "params": {"include_layers": true}},
         {"cmd": "drag", "x0": 110, "y0": 286, "x1": 130, "y1": 286, "steps": 6, "hold_steps": 2, "settle_ms": 660},
         {"cmd": "tree_assert", "contains": {"text": "61%", "flags.visible": true}, "params": {"include_layers": true}},
-        {"cmd": "tap_image", "semantic": "0x5792", "include_layers": true},
+        {"cmd": "tap_text", "text": "完成", "include_layers": true},
         {"cmd": "step", "times": 25},
         {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x579F", "flags.visible": true}},
         {"cmd": "navigate", "app": "settings", "page": "sound"},

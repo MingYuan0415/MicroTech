@@ -589,18 +589,15 @@ firmware UI snapshot. During GUI adjustment a `run_ci.sh` FAIL is a regression
 signal — update the scenario assertions in the same commit for intentional
 changes; an unexpected change means the gate is working.
 
-**Full-page snapshot (`review_pages.py`)**: when a page's scroll container
-reaches the bottom of the viewport (content is clipped by the screen's lower
-edge), the harness drags in segments to capture strips (a `sim.touch` drag plus
-the `scroll.top`/`bottom` ground truth from `sim.tree`) and stitches them into a
-`368 x (448 + reachable scroll amount)` full-page image: these examples use the
-368x448 S3 panel; a P4 build uses 320x480 and the same stitched-geometry rules.
-The snapshot size is the page's real height (for example `368x674` for
-`settings/about`), and the first 448 rows are byte-identical to a single-frame
-screenshot in the same state (the page chrome is preserved). A page whose scroll
-container lies entirely within the viewport (such as the `recorder/files` list),
-or whose tail does not exceed the LVGL drag threshold (`MIN_REACHABLE_TRAVEL`),
-is output as a single `368x448` frame.
+**Full-page snapshots.** When a page scrolls to the screen edge,
+`review_pages.py` uses `sim.touch` drags and the `scroll.top` and
+`scroll.bottom` values in `sim.tree` to assemble a full-page image.
+The snapshot width matches the panel. Its height is the viewport height
+plus the reachable scroll distance. The first screen shows the top of the
+page, including any heading that scrolls with the content. The panel is
+368 × 448 on S3 and 320 × 480 on P4. An inset list inside an ordinary
+page, or a page whose remaining travel is below the drag threshold
+(`MIN_REACHABLE_TRAVEL`) at the top, produces a single frame.
 
 Overlay surfaces are reviewed in their composed system-layer tree. An inset,
 scrollable overlay such as the control center is stitched between its static
@@ -611,10 +608,10 @@ intermediate stripes discard the edge band and repaint those rows from the next
 stripe, so no seam cuts through a control row. Review lint also walks
 system-layer overlays, so disabled controls and text in an overlay are checked
 in the state where that overlay is actually visible.
-Content below the fold (`flags.visible` false) participates in the checks as
-well: lint uses `_walk_on_screen` (skipping only `flags.hidden` subtrees), and
-`single_line`, `expect_visible`, `expect_image`, and the snapshots all cover
-rows below the fold.
+`_walk_on_screen` skips hidden subtrees and includes rows below the fold.
+Snapshots, `single_line` and `expect_visible` cover that content.
+`expect_image` and `expect_absent_image` check for the presence and absence
+of semantic image IDs across the same rows.
 
 For the initial viewport, `expect_rows` takes groups of exact label texts.
 Each group must occur together in one visible `lv_button`. For example,
@@ -682,14 +679,13 @@ recorder lifecycle, Flybirds, Music, charging, control center, storage, and the
 agent and acceptance contracts. Tree assertions are the primary gate.
 
 `tap_image` selects an image by its hexadecimal `semantic` ID. `tap_text`
-and `long_press_text` match exact text. These actions resolve a clickable
-ancestor, skip hidden or disabled branches, and scroll inside the enclosing
-viewport if a fixed header or footer clips the requested target. Before
-touching the screen, the runner checks the layer, path, widget type and
-bounds returned by `sim.hit_test`. The tap must hit the requested control and an automatic
-scroll must start within the owning viewport's subtree.
+and `long_press_text` match exact text. These actions skip hidden and disabled
+branches, find a clickable ancestor and scroll its viewport if the target
+is clipped. The runner checks the layer, path, widget type and bounds from
+`sim.hit_test` before each gesture. A tap must hit the requested control and
+a scroll must start inside the owning viewport's subtree.
 `include_layers: true` searches system overlays from front to back before
-the page. `include_header: true` includes the header in text searches.
+the page. Titles and top controls are searchable by default.
 `index` is zero-based among visible matches. Image actions default to the
 first match and text actions to the last. `tree_assert` can use
 `fullscreen: true` with `contains` to verify exact panel bounds.

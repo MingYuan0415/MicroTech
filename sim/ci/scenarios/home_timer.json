@@ -61,7 +61,7 @@
     {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "倒计时", "flags.visible": true}},
     {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
     {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5795"}},
-    {"cmd": "tap_image", "semantic": "0x5792"},
+    {"cmd": "drag", "x0": 2, "y0": 210, "x1": 112, "y1": 210, "steps": 9, "hold_steps": 2, "settle_ms": 495},
     {"cmd": "step", "ms": 660},
     {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
     {"cmd": "wait_idle"},

@@ -1,24 +1,29 @@
 # Warm Dark color language
 
-`warm_dark` v1 uses a black canvas, warm neutral surfaces, ivory text and
-apricot actions. The ESP32-S3 AMOLED and ESP32-P4 IPS products share this
-mapping. The AMOLED can turn black pixels off. IPS backlighting, panel
-brightness, viewing angle and bloom need separate hardware checks.
+`warm_dark` v1 gives Settings, Control Center and recent tasks a black canvas,
+warm neutral surfaces, ivory text and apricot actions. Shared controls and
+the LVGL fallback use these defaults on both the ESP32-S3 AMOLED and the
+ESP32-P4 IPS. The AMOLED can turn black
+pixels off. IPS backlighting, panel brightness, viewing angle and bloom need
+separate hardware checks.
 
 ## Ownership
 
 | Source | Responsibility |
 | --- | --- |
 | [Active selection](design/active.json) and [profile](design/profiles/warm_dark.json) | Design and review roles, scales and contrast pairs |
-| [app_theme_colors.h](../layers/app_manager/app_theme/include/app_theme_colors.h) | Runtime `APP_THEME_COLOR_*` values used by system surfaces |
-| [app_ui_theme.h](../layers/apps/common/include/app_ui_theme.h) | `APP_UI_COLOR_*` aliases used by pages and shared widgets |
-| [theme_contrast_test.c](../layers/apps/tests/host/theme_contrast_test.c) | Host checks for contrast pairs, black canvas and surface ordering |
+| [app_theme_colors.h](../layers/app_manager/app_theme/include/app_theme_colors.h) | Runtime `APP_THEME_COLOR_*` defaults for the system and LVGL |
+| [app_ui_theme.h](../layers/apps/common/include/app_ui_theme.h) | `APP_UI_COLOR_*` aliases used by pages and standard shared widgets |
+| [app_ui.h](../layers/apps/common/include/app_ui.h) | `app_ui_palette_t` and the page and canvas bindings for app-owned colors |
+| [theme_contrast_test.c](../layers/apps/tests/host/theme_contrast_test.c) | Host checks for system contrast pairs, black canvas and surface ordering |
 
-The profile describes the compiled palette. Changing the review selection
-alone leaves the running firmware unchanged. SVG source files carry final
-colors because the asset rasterizer requires them. Shared glyphs can be
-recolored at runtime through `app_ui_icon_set_color()`. Launcher and weather
-artwork preserve their internal color relationships.
+The profile describes the compiled system palette. Changing the review
+selection alone leaves the running firmware unchanged. SVG files in
+`app_theme/assets` and `apps/common/assets` carry final colors because the asset
+rasterizer requires them. App-owned SVGs use their own final colors, `viewBox`
+and no `currentColor`. Shared glyphs can be recolored at runtime through
+`app_ui_icon_set_color()`. Launcher and weather artwork preserve their internal
+color relationships.
 
 ## Role mapping
 
@@ -41,11 +46,24 @@ layer selects the destructive role, while `SUN` selects caution and time.
 | Text and icons on bright fills | `ON_ACCENT` | `ON_ACCENT` | `#24160D` |
 | Primary action or active state | `AZURE` | `RAIN` | `#FFBA88` |
 | Pressed primary action | `AZURE_HI` | `RAIN_HI` | `#FFCCA3` |
-| Time, brightness and caution | `AMBER` | `SUN` | `#F4CE78` |
+| Completed timers, pending changes and caution | `AMBER` | `SUN` | `#F4CE78` |
 | Success | `MINT` | `SUCCESS` | `#A2D5AE` |
 | Destructive action or error | `CORAL` | `WARNING` | `#FF9288` |
 
-## Applying the palette
+## App colors
+
+An app can use one static `app_ui_palette_t` across its pages. Call
+`app_ui_page_set_palette()` on a standard page or `app_ui_palette_bind()`
+on a custom root before adding controls. Grouped rows, buttons, sheets and
+toasts inherit colors from the nearest bound ancestor. A filled primary
+button uses the local accent with the canvas color for its text or glyph.
+Success, caution and destructive messages keep their semantic roles.
+
+Artwork and content such as the Weather sky can use their own colors.
+System Wi-Fi pages, brightness and volume editors, and activity cards inside
+Control Center use the system defaults across apps.
+
+## Applying system colors
 
 - Group related readings on a tonal surface. A bright fill draws attention
   to the primary action, such as play or pause between two track controls.
@@ -61,7 +79,8 @@ layer selects the destructive role, while `SUN` selects caution and time.
 ## Verification
 
 `python3 .agents/skills/design-contract/scripts/design_profile.py check-current`
-compares the active profile and header mapping. `python3 tools/agent/mt.py test apps`
+compares the active profile and system header mapping. `python3 tools/agent/mt.py test apps`
 runs the host contrast tests. `python3 tools/agent/mt.py py resources` checks
-SVG colors and resource records. Follow the [visible-change workflow](verification.md)
+resource records, SVG geometry and final colors. Palette membership applies
+to `app_theme/assets` and `apps/common/assets`. Follow the [visible-change workflow](verification.md)
 for screenshots, interaction scenarios and builds.

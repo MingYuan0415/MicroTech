@@ -10,7 +10,7 @@
         {"cmd": "navigate", "app": "clock"},
         {"cmd": "step", "times": 25},
         {"cmd": "wait_idle"},
-        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "时钟"}},
+        {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "倒计时"}},
         {"cmd": "screenshot", "name": "smoke_clock.png"},
         {"cmd": "touch", "action": "down", "x": 1, "y": 224},
         {"cmd": "step", "times": 2},

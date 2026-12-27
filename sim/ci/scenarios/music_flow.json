@@ -166,7 +166,7 @@
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
-    "text": "歌词"
+    "text": "暂停跟随"
    }
   },
   {

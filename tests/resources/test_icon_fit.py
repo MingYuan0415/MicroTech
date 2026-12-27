@@ -2,10 +2,10 @@
 
 LVGL draws a plain `lv_image` at its natural size inside the object box and
 clips the overflow, so a record exported larger than the object a consumer
-creates is silently cropped. The launcher draws app icons in its 72 px well,
-the task switcher uses its own icon window size, Home uses the shared launcher
-tile in its quick panel and a smaller window in the picker, and the
-Applications list scales it inside a 56 px row window.
+creates is silently cropped. Menu and Home share the launcher tile whose image
+is taller than its clipping chip, the task switcher uses its own icon window
+size, Home uses a smaller window in the shortcut picker, and the grouped list
+scales an App icon inside a 56 px row window.
 
 The window sizes are read from the consumers' own constants, not restated here:
 changing a consumer's size re-derives this table and fails the icons that no
@@ -24,10 +24,10 @@ APPS_DIR = PROJECT_ROOT / "layers" / "apps"
 APP_CORE_SRC = PROJECT_ROOT / "layers" / "app_manager" / "app_core" / "src"
 
 # Which draw sites each icon record appears in. Sizes come from the code below.
-#   launcher_tile - shared `app_ui_add_icon_tile` image used in Home's panel
+#   launcher_tile - shared `app_ui_add_icon_tile` image used by Menu and Home
 #   switcher      - task-switcher row icon
-#   menu_row      - Applications list image inside its App-icon row well
-APP_ICON = ("launcher_tile", "switcher", "menu_row", "shortcut_picker")
+#   grouped_row   - grouped list image inside its App-icon row well
+APP_ICON = ("launcher_tile", "switcher", "grouped_row", "shortcut_picker")
 HOME_ICON_ROLES = {
     "APP_IMAGE_HOME_ICON": APP_ICON,
     "APP_IMAGE_MENU_ICON": APP_ICON,
@@ -56,14 +56,13 @@ CLEARANCE = 1
 
 
 def _launcher_tile_image_px() -> int:
-    """Image size `app_ui_add_icon_tile` gives its picture."""
+    """Smallest visible dimension of the launcher tile image and chip."""
     text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(
         encoding="utf-8")
-    start = text.index("lv_obj_t *app_ui_add_icon_tile(")
-    match = re.search(r"lv_obj_set_size\(image, (\d+), (\d+)\)",
-                      text[start:])
-    assert match, "app_ui_add_icon_tile no longer sizes its image"
-    return int(match.group(1))
+    image = re.search(r"#define APP_UI_APP_ICON_ARTWORK\s+(\d+)", text)
+    window = re.search(r"#define APP_UI_TILE_WINDOW_HEIGHT\s+(\d+)", text)
+    assert image and window, "launcher artwork or window dimensions missing"
+    return min(int(image.group(1)), int(window.group(1)))
 
 
 def _switcher_icon_px() -> int:
@@ -74,7 +73,7 @@ def _switcher_icon_px() -> int:
     return int(match.group(1))
 
 
-def _menu_row_px() -> int:
+def _grouped_row_px() -> int:
     """Clipping window used for a scaled App icon in a grouped list row."""
     text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(
         encoding="utf-8")
@@ -95,7 +94,7 @@ def _draw_windows() -> dict:
     sizes = {
         "launcher_tile": _launcher_tile_image_px(),
         "switcher": _switcher_icon_px(),
-        "menu_row": _menu_row_px(),
+        "grouped_row": _grouped_row_px(),
         "shortcut_picker": _shortcut_picker_px(),
     }
     return {token: tuple(sizes[role] for role in roles)

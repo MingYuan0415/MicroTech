@@ -2204,11 +2204,11 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
         _ui_label_input(hourly_anchor, hourly_font);
     assert(hourly_layout.found);
     assert(!hourly_input.parent_scrollable);
-    _set_label_ancestor_scroll_y(hourly_anchor, hourly_font, 2U, 4096);
+    _set_label_ancestor_scroll_y(hourly_anchor, hourly_font, 3U, 4096);
     const int32_t hourly_scroll =
-        _ui_label_ancestor_scroll_y(hourly_anchor, hourly_font, 2U);
+        _ui_label_ancestor_scroll_y(hourly_anchor, hourly_font, 3U);
     const int32_t hourly_requested =
-        _ui_label_ancestor_requested_scroll_y(hourly_anchor, hourly_font, 2U);
+        _ui_label_ancestor_requested_scroll_y(hourly_anchor, hourly_font, 3U);
     assert(hourly_requested == 4096);
     assert(hourly_scroll > 0);
     assert(hourly_scroll < hourly_requested);
@@ -2217,10 +2217,10 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(_ui_has_text(hourly_anchor));
     assert(_ui_has_text("请求受限，显示已有数据"));
-    assert(_ui_label_ancestor_scroll_y(hourly_anchor, hourly_font, 2U) ==
+    assert(_ui_label_ancestor_scroll_y(hourly_anchor, hourly_font, 3U) ==
            hourly_scroll);
     assert(_ui_label_ancestor_requested_scroll_y(hourly_anchor, hourly_font,
-            2U) == hourly_requested);
+            3U) == hourly_requested);
     host_weather_set_service_state(WEATHER_SERVICE_STATE_READY, 0U);
     assert(host_weather_publish(true) == ESP_OK);
     assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
@@ -2525,11 +2525,11 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
         const char *visible_text;
     } product_apps[] =
     {
-        {"时钟", APP_MANAGER_ID_CLOCK, "时钟"},
-        {"计算器", APP_MANAGER_ID_CALCULATOR, "计算器"},
+        {"时钟", APP_MANAGER_ID_CLOCK, "倒计时"},
+        {"计算器", APP_MANAGER_ID_CALCULATOR, "="},
         {"录音", APP_MANAGER_ID_RECORDER, "录音服务不可用"},
-        {"水平仪", APP_MANAGER_ID_LEVEL, "水平仪"},
-        {"飞鸟", APP_MANAGER_ID_FLYBIRDS, "飞鸟"},
+        {"水平仪", APP_MANAGER_ID_LEVEL, "校准当前位置"},
+        {"飞鸟", APP_MANAGER_ID_FLYBIRDS, "最高 0"},
     };
     for (size_t index = 0U; index < sizeof(product_apps) /
             sizeof(product_apps[0]); ++index)
@@ -2594,7 +2594,7 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
     assert(host_connectivity_manager_current_operation() == 0U);
     assert(_wait_for_text("手机配网"));
     assert(_ui_has_text("在设备上配网"));
-    assert(_ui_has_text(LV_SYMBOL_LEFT));
+    assert(!_ui_has_text(LV_SYMBOL_LEFT));
     assert(!_ui_has_text("忘记网络"));
 
     assert(device_link_service_set_enabled(false, 0U) == ESP_OK);
@@ -3321,7 +3321,7 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
     assert(_wait_for_text("Wi-Fi 服务不可用，请重启设备"));
     assert(!_ui_has_text("重试"));
     assert(!_ui_has_text("手机配网"));
-    assert(_ui_has_text(LV_SYMBOL_LEFT));
+    assert(!_ui_has_text(LV_SYMBOL_LEFT));
     _complete_animations();
     connectivity_manager_status_snapshot_t radio_fault = offline;
     radio_fault.available = true;
@@ -3601,7 +3601,7 @@ static void MT_TEST_MAYBE_UNUSED _test_weather_page_screen_lifecycles(void)
                                  WEATHER_PAGE_FORECAST));
     _exercise_real_page_screen_lifecycle(
         APP_MANAGER_ID_WEATHER, WEATHER_PAGE_FORECAST,
-        "详细预报", 1U, 0U, 1U, 1U);
+        "逐小时", 1U, 0U, 1U, 1U);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_WEATHER, "root"));
 
@@ -3655,7 +3655,7 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_CLOCK));
     _complete_animations();
-    assert(_ui_has_text("时钟"));
+    assert(_ui_has_text("倒计时"));
 
     _click_action("倒计时");
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "countdown"));
@@ -3755,11 +3755,11 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
         size_t timers;
     } product_apps[] =
     {
-        {"时钟", APP_MANAGER_ID_CLOCK, "时钟", 1U},
+        {"时钟", APP_MANAGER_ID_CLOCK, "倒计时", 1U},
         /* The calculator is a static page: it owns no timer or subscription. */
-        {"计算器", APP_MANAGER_ID_CALCULATOR, "计算器", 0U},
-        {"录音", APP_MANAGER_ID_RECORDER, "录音", 1U},
-        {"水平仪", APP_MANAGER_ID_LEVEL, "水平仪", 1U},
+        {"计算器", APP_MANAGER_ID_CALCULATOR, "=", 0U},
+        {"录音", APP_MANAGER_ID_RECORDER, "播放库", 1U},
+        {"水平仪", APP_MANAGER_ID_LEVEL, "校准当前位置", 1U},
     };
     for (size_t index = 0U; index < sizeof(product_apps) /
             sizeof(product_apps[0]); ++index)
@@ -4007,15 +4007,15 @@ static void MT_TEST_MAYBE_UNUSED _test_music_page_screen_lifecycles(void)
     assert(app_manager_is_actived(APP_MANAGER_ID_HOME));
     host_music_seed_success();
 
-    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, NULL) ==
-           ESP_OK);
-    /* The music start gate keeps its first frame for one second before it
-     * routes. Advance the host LVGL clock twice so the timer callback runs. */
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, "player"));
+    const size_t start_mounts = _lifecycle_observed(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START,
+        APP_MANAGER_MSG_ONMOUNT, APP_MANAGER_LIFECYCLE_OBSERVER_AFTER);
+    _start_first_frame_navigation(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, MUSIC_PAGE_PLAYER,
+                                  "测试曲目 1", "正在启动音乐服务…");
+    assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_PLAYER));
+    assert(_wait_for_first_frame_completion());
+    _assert_first_frame_probe(1U);
+    assert(_lifecycle_observed(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START,
+                               APP_MANAGER_MSG_ONMOUNT, APP_MANAGER_LIFECYCLE_OBSERVER_AFTER) == start_mounts);
     _exercise_music_page_screen_lifecycle(
         "player", "测试曲目 1", -1, false);
 
@@ -4107,8 +4107,13 @@ static esp_err_t _flybirds_progress_on_ui(void *arg)
             return ESP_ERR_NOT_FOUND;
         }
         lv_obj_t *button = lv_obj_get_parent(launch.object);
-        lv_obj_t *ready = lv_obj_get_parent(lv_obj_get_parent(button));
-        progress->field = lv_obj_get_parent(ready);
+        /* The launch control may be nested in passive layout objects. */
+        progress->field = lv_obj_get_parent(button);
+        while (progress->field != NULL && !lv_obj_is_clickable(progress->field))
+        {
+            progress->field = lv_obj_get_parent(progress->field);
+        }
+        assert(progress->field != NULL);
         assert(lv_obj_send_event(progress->field, LV_EVENT_PRESSED, NULL) == LV_RESULT_OK);
     }
     lv_obj_t *field = progress->field;
@@ -4909,11 +4914,13 @@ static void MT_TEST_MAYBE_UNUSED _test_system_edge_back_gesture(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(_system_gesture_snapshot().visible_edge_count == 0U);
     assert(app_manager_back_gesture_set_enabled(true) == ESP_OK);
+    assert(!_ui_has_text(LV_SYMBOL_LEFT));
     assert(_system_gesture_snapshot().visible_edge_count == 2U);
 
     assert(app_manager_back_gesture_set_enabled(false) == ESP_OK);
     assert(!app_manager_back_gesture_is_enabled());
     assert(_system_gesture_snapshot().visible_edge_count == 0U);
+    assert(_ui_has_text(LV_SYMBOL_LEFT));
     assert(_touch(TOUCH_ACTION_PRESS, 0, 220));
     assert(_touch(TOUCH_ACTION_MOVE, 80, 220));
     assert(!_system_gesture_snapshot().arrow_visible);
@@ -5410,39 +5417,6 @@ static void _test_pull_refresh_hold(void)
     assert(!s_pull_refresh.refreshing);
 }
 
-typedef struct cc_band_bounds
-{
-    int32_t x;
-    int32_t y;
-    int32_t width;
-    int32_t height;
-    int32_t display_width;
-    bool found;
-} cc_band_bounds_t;
-
-static esp_err_t _cc_band_query_on_ui(void *arg)
-{
-    cc_band_bounds_t *bounds = arg;
-    bounds->display_width = lv_display_get_horizontal_resolution(lv_display_get_default());
-    lv_obj_t *system_layer = lv_display_get_layer_sys(
-                                 lv_display_get_default());
-    const uint32_t child_count = lv_obj_get_child_count(system_layer);
-    for (uint32_t index = 0U; index < child_count; ++index)
-    {
-        lv_obj_t *child = lv_obj_get_child(system_layer, index);
-        if (lv_obj_get_x(child) == 76 && lv_obj_get_width(child) > 0)
-        {
-            bounds->x = lv_obj_get_x(child);
-            bounds->y = lv_obj_get_y(child);
-            bounds->width = lv_obj_get_width(child);
-            bounds->height = lv_obj_get_height(child);
-            bounds->found = true;
-            break;
-        }
-    }
-    return bounds->found ? ESP_OK : ESP_ERR_NOT_FOUND;
-}
-
 static esp_err_t _control_center_init_on_ui(void *arg)
 {
     (void)arg;
@@ -5823,11 +5797,7 @@ static void _cc_probe_event(lv_event_t *event)
     }
 }
 
-/* Stand-in for a page-header action button: app_ui_page_set_action() places a
- * 52 px button at the top right of the header, which reaches into the band's
- * rows. lv_obj_align() is a no-op in the host fake, so place it explicitly at
- * the same geometry the real button occupies.
- */
+/* One wide page action covers both the system pull origin and the corners. */
 static esp_err_t _cc_probe_create_on_ui(void *arg)
 {
     (void)arg;
@@ -5838,8 +5808,8 @@ static esp_err_t _cc_probe_create_on_ui(void *arg)
     {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_set_pos(button, width - 68, 8);
-    lv_obj_set_size(button, 52, 52);
+    lv_obj_set_pos(button, 24, 0);
+    lv_obj_set_size(button, width - 48, 112);
     lv_obj_add_event_cb(button, _cc_probe_event, LV_EVENT_CLICKED, NULL);
     s_cc_probe.button = button;
     s_cc_probe.clicks = 0U;
@@ -5865,28 +5835,37 @@ static void MT_TEST_MAYBE_UNUSED _test_control_center_band_and_entering_toggle(v
 
     assert(app_manager_ui_call(_control_center_init_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    const int32_t edge_width = app_manager_back_gesture_edge_width();
-    assert(edge_width > 0);
-
-    /* Both top corners reserve room for page controls: 52 px control plus
-     * 24 px margin. Keep the centre of the display available for the pull. */
-    cc_band_bounds_t band = {0};
-    assert(app_manager_ui_call(_cc_band_query_on_ui, &band,
-                               UI_TIMEOUT_MS) == ESP_OK);
-    const int32_t display_width = band.display_width;
-    assert(band.y == 0);
-    assert(band.height == 52);
-    assert(band.x == 76);
-    assert(band.x + band.width == display_width - 76);
-    assert(edge_width > 0);
-
-    /* A tap inside the reserved action-button area must reach the page, not
-     * be swallowed by the armed band. */
     assert(app_manager_ui_call(_cc_probe_create_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    assert(_touch(TOUCH_ACTION_PRESS, display_width - 54, 24));
-    assert(_touch(TOUCH_ACTION_RELEASE, display_width - 54, 24));
-    assert(s_cc_probe.clicks == 1U);
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 8));
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 8));
+    assert(_touch(TOUCH_ACTION_PRESS, 314, 8));
+    assert(_touch(TOUCH_ACTION_RELEASE, 314, 8));
+    assert(s_cc_probe.clicks == 2U);
+
+    /* Outside the top centre, below the edge, diagonally or short of the
+     * trigger, the page keeps the gesture. */
+    const lv_point_t starts[] = {{75, 8}, {292, 8}, {184, 24}, {184, 8}, {184, 8}};
+    const lv_point_t ends[] = {{75, 82}, {292, 82}, {184, 92}, {260, 70}, {184, 55}};
+    for (size_t index = 0; index < sizeof(starts) / sizeof(starts[0]); ++index)
+    {
+        assert(_touch(TOUCH_ACTION_PRESS, starts[index].x, starts[index].y));
+        assert(_touch(TOUCH_ACTION_MOVE, ends[index].x, ends[index].y));
+        assert(_touch(TOUCH_ACTION_RELEASE, ends[index].x, ends[index].y));
+        assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+        assert(!app_manager_control_center_is_visible());
+    }
+
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 23));
+    assert(_touch(TOUCH_ACTION_MOVE, 184, 36));
+    assert(_touch(TOUCH_ACTION_MOVE, 184, 71));
+    assert(!app_manager_control_center_is_visible());
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 71));
+    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_control_center_is_visible());
+    assert(s_cc_probe.clicks == 2U);
+    assert(app_manager_ui_call(_control_center_hide_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_cc_probe_delete_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
 
@@ -6033,11 +6012,11 @@ static void _test_control_center_volume_row(void)
     assert(_cc_system_has_text("60%"));
     const unsigned sets = host_audio_set_volume_count();
     /* A horizontal swipe can start and finish inside the same summary row. */
-    cc_system_text_query_t summary = {.text = "音量"};
+    cc_system_text_query_t summary = {.text = "60%"};
     assert(app_manager_ui_call(_query_cc_system_text_on_ui, &summary, UI_TIMEOUT_MS) == ESP_OK);
-    assert(summary.parent != NULL && _touch_object(summary.parent, 84, 186));
-    assert(_touch(TOUCH_ACTION_MOVE, 230, 186));
-    assert(_touch(TOUCH_ACTION_RELEASE, 230, 186));
+    assert(summary.parent != NULL && _touch_object(summary.parent, 204, 116));
+    assert(_touch(TOUCH_ACTION_MOVE, 320, 116));
+    assert(_touch(TOUCH_ACTION_RELEASE, 320, 116));
     assert(!_cc_system_has_text("左右滑动"));
     assert(_cc_system_has_text("亮度"));
     assert(host_audio_set_volume_count() == sets);
@@ -6360,8 +6339,21 @@ static void _test_control_center_page_gestures(void)
                                UI_TIMEOUT_MS) == ESP_OK);
 
 #if defined(MT_PRODUCT_HAS_CLOCK_APP)
+    /* A single compact timer fits above the controls. Two rows overflow. */
     assert(timer_service_countdown_start(10U * 60000U) == ESP_OK);
     _step_cc_poll();
+    assert(_cc_system_has_text("倒计时"));
+    assert(_cc_page_snapshot().scroll_bottom == 0);
+    assert(!_cc_system_has_text(LV_SYMBOL_DOWN));
+    assert(_touch(TOUCH_ACTION_PRESS, 184, 424));
+    assert(_touch(TOUCH_ACTION_RELEASE, 184, 424));
+    _complete_animations();
+    assert(!app_manager_control_center_is_visible());
+
+    assert(timer_service_stopwatch_start() == ESP_OK);
+    assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
+    assert(_cc_system_has_text("秒表"));
     assert(_cc_system_has_text(LV_SYMBOL_DOWN));
     assert(_cc_page_snapshot().scroll_bottom > 0);
 
@@ -6423,6 +6415,7 @@ static void _test_control_center_page_gestures(void)
     assert(!app_manager_control_center_is_visible());
     _complete_animations();
 #if defined(MT_PRODUCT_HAS_CLOCK_APP)
+    assert(timer_service_stopwatch_reset() == ESP_OK);
     assert(timer_service_countdown_reset() == ESP_OK);
 #endif
 
@@ -6680,12 +6673,10 @@ static void _test_control_center_recorder_card(void)
     assert(!app_manager_control_center_is_visible());
     assert(host_recorder_pause_count() == pause_count);
     host_recorder_fail_next_command(ESP_ERR_INVALID_STATE);
-    _tap_action(LV_SYMBOL_LIST);
     _tap_action(LV_SYMBOL_PAUSE);
     assert(host_recorder_pause_count() == pause_count + 1U);
     assert(_ui_has_text("存储卡或音频不可用"));
     assert(!_ui_has_text("处理中"));
-    _tap_action(LV_SYMBOL_LIST);
     _tap_action(LV_SYMBOL_PAUSE);
     assert(host_recorder_pause_count() == pause_count + 2U);
     assert(_ui_has_text("处理中"));
@@ -6707,7 +6698,6 @@ static void _test_control_center_recorder_card(void)
     _complete_animations();
     _step_cc_poll();
     const unsigned resume_count = host_recorder_resume_count();
-    _tap_action(LV_SYMBOL_LIST);
     _tap_action(LV_SYMBOL_PLAY);
     assert(host_recorder_resume_count() == resume_count + 1U);
     assert(_ui_has_text("处理中"));
@@ -6771,7 +6761,7 @@ static void _test_control_center_card_provider_order(void)
     _tap_action(recorder_title);
     assert(_wait_for_page_active(APP_MANAGER_ID_RECORDER, "root"));
     assert(!app_manager_control_center_is_visible());
-    assert(_ui_has_text("录音"));
+    assert(_ui_has_text("播放库"));
 
     host_music_reset();
     host_recorder_reset();
@@ -6927,10 +6917,14 @@ static void _test_control_center_app_card(void)
     _tap_action("测试曲目 1");
     _assert_music_player_back_to_home();
 
+    assert(music_service_set_network_ready(false) == ESP_OK);
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
     assert(app_page_is_actived(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_OK);
     assert(app_manager_is_page_present(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
+    host_music_reset();
+    host_music_seed_success();
+    host_music_set_player_state(MUSIC_PLAYBACK_PLAYING, MUSIC_SERVICE_FAILURE_NONE);
     assert(app_manager_ui_call(_cc_show_settled_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_open_music_card_with_pressure_on_ui, NULL,
@@ -6943,14 +6937,7 @@ static void _test_control_center_app_card(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_open_music_card_then_start_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
-    assert(_wait_for_page_active(APP_MANAGER_ID_MUSIC, MUSIC_PAGE_START));
-    assert(app_manager_ui_call(_ui_barrier, NULL, UI_TIMEOUT_MS) == ESP_OK);
-    assert(app_manager_get_page_stack(APP_MANAGER_ID_MUSIC, &stack) == ESP_OK);
-    assert(stack.page_count == 2U);
-    assert(strcmp(stack.page_ids[0], MUSIC_PAGE_PLAYER) == 0);
-    assert(strcmp(stack.page_ids[1], MUSIC_PAGE_START) == 0);
-    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_MUSIC, NULL) == ESP_OK);
-    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    _assert_music_player_back_to_home();
 
     _assert_music_card_from_login(false);
     _assert_music_card_from_login(true);

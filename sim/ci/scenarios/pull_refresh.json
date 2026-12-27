@@ -71,7 +71,7 @@
   },
   {
    "cmd": "tree_assert",
-   "contains": {"image_semantic_id": "0x5792", "coords.y": {"max": 24}, "flags.visible": true}
+   "absent": {"image_semantic_id": "0x5792", "flags.visible": true}
   },
   {
    "cmd": "touch",

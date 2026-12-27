@@ -735,6 +735,19 @@ class ReviewPagesTest(unittest.TestCase):
             for v in review._lint(tree, {}, {'allow_truncation': ['a very long']},
                                   368, VH)))
 
+    def test_forbidden_image_must_be_on_screen(self):
+        image = {'type': 'lv_image', 'image_semantic_id': '0x5792'}
+        tree = {'type': 'lv_obj', 'children': [image]}
+        self.assertEqual(
+            review._lint(tree, {}, {'expect_image': ['0x5792']}, 368, VH), [])
+        state = {'expect_absent_image': ['0x5792']}
+        violations = review._lint(tree, {}, state, 368, VH)
+        self.assertTrue(any('0x5792' in v for v in violations))
+        image['flags'] = {'hidden': True}
+        self.assertEqual(review._lint(tree, {}, state, 368, VH), [])
+        tree['children'] = []
+        self.assertEqual(review._lint(tree, {}, state, 368, VH), [])
+
     def test_balanced_prose_flags_short_tail(self):
         label = self._label('大风预警。注意防范。', ['大风预警。', '注意防范。'],
                             line_space=5, h=53)
