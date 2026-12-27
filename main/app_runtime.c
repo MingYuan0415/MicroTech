@@ -31,6 +31,7 @@
 #include "device_link_service.h"
 #include "factory_reset_service.h"
 #include "file_service.h"
+#include "home_wallpaper.h"
 #include "sd_storage_service.h"
 #include "system_pm.h"
 #include "time_service.h"
@@ -634,7 +635,7 @@ static esp_err_t _app_runtime_stop_active_services(void)
     }
     if (s_ownership.file_handler_registered)
     {
-        result = device_link_file_register(false);
+        result = device_link_file_register(NULL);
         if (result != ESP_OK)
         {
             return result;
@@ -1587,6 +1588,34 @@ static void _app_runtime_prepare_files(const app_product_config_t *product)
     app_runtime_pm_set_file_participant(true);
 }
 
+static esp_err_t _app_runtime_wallpaper_info(device_link_wallpaper_info_t *info)
+{
+    _Static_assert(sizeof(info->filename) == HOME_WALLPAPER_BYTES, "Wallpaper name size mismatch");
+    if (!app_runtime_is_running())
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const bsp_display_metrics_t metrics = bsp_display_get_metrics();
+    info->width = metrics.width;
+    info->height = metrics.height;
+    return home_wallpaper_get(&info->active, info->filename);
+}
+
+static esp_err_t _app_runtime_wallpaper_apply(const char *filename, uint32_t generation,
+        uint32_t revision)
+{
+    if (!app_runtime_is_running())
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const bsp_display_metrics_t metrics = bsp_display_get_metrics();
+    if (metrics.width == 0 || metrics.height == 0)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return home_wallpaper_set(filename, generation, revision, metrics.width, metrics.height);
+}
+
 static esp_err_t _app_runtime_start_device_link(
     const app_product_config_t *product)
 {
@@ -1628,11 +1657,15 @@ static esp_err_t _app_runtime_start_device_link(
 #endif
     if (s_ownership.file_attempted)
     {
-#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM >= 2
-        const esp_err_t registration = device_link_file_register(true);
-#else
-        const esp_err_t registration = device_link_file_register_with_activity(app_network_file_activity);
+        const device_link_file_config_t files =
+        {
+#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2
+            .activity = app_network_file_activity,
 #endif
+            .wallpaper_info = _app_runtime_wallpaper_info,
+            .wallpaper_apply = _app_runtime_wallpaper_apply,
+        };
+        const esp_err_t registration = device_link_file_register(&files);
         if (registration != ESP_OK)
         {
             return registration;

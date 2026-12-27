@@ -2387,7 +2387,7 @@
           "name": "home",
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -2413,7 +2413,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798732800, "trust_time": true}},
             {"cmd": "set_power", "voltage": 4200, "pct": 100, "charging": false},
@@ -2429,7 +2429,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1785888100, "trust_time": true}},
             {
@@ -2453,7 +2453,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -2478,7 +2478,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -3008,6 +3008,7 @@
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798367775, "trust_time": true}},
             {"cmd": "long_press", "x": 180, "y": 205},
             {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "wait_text", "text": "12月27日  周日"}
           ],
@@ -3025,7 +3026,7 @@
         {
           "name": "today",
           "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
-          "seed": [{"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1}],
+          "seed": [{"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1}],
           "expect_visible": ["主页风格", "今日概览", "使用", "18:36"],
           "expect_absent": ["选图", "使用中"],
           "expect_image": ["0x5778"]
@@ -3041,6 +3042,7 @@
           "name": "photo",
           "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
           "seed": [
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1}
           ],
           "expect_visible": ["主页风格", "照片时钟", "选图", "使用", "18:36"],
@@ -3052,6 +3054,7 @@
           "pre_seed": [{"cmd": "sd", "action": "umount"}],
           "seed": [
             {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "选图"}
           ],
           "expect_visible": ["选择壁纸", "默认壁纸", "未挂载存储卡"]
@@ -3061,6 +3064,7 @@
           "fresh": true,
           "pre_seed": [{"cmd": "sd", "action": "album"}],
           "seed": [
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
             {"cmd": "tap_text", "text": "选图"},
             {"cmd": "step", "times": 100}

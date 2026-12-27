@@ -3,6 +3,7 @@
 #include "app_manager.h"
 #include "app_manager_config.h"
 #include "apps_persistence.h"
+#include "home_wallpaper.h"
 #include "app_runtime_pm.h"
 #include "app_runtime_power.h"
 #include "app_storage.h"
@@ -1461,22 +1462,37 @@ const ble_runtime_host_port_t *ble_nimble_port_get(void)
 
 static void (*s_file_activity)(bool);
 
-esp_err_t device_link_file_register(bool enabled)
+bsp_display_metrics_t bsp_display_get_metrics(void)
 {
-    assert(host_file_service_is_initialized());
-    assert(enabled != s_test.file_handler_registered);
-    s_test.file_handler_registered = enabled;
-    if (!enabled)
+    return (bsp_display_metrics_t)
     {
-        s_file_activity = NULL;
-    }
+        .width = 368, .height = 448
+    };
+}
+
+esp_err_t home_wallpaper_get(bool *active, char filename[HOME_WALLPAPER_BYTES])
+{
+    *active = false;
+    filename[0] = 0;
     return ESP_OK;
 }
 
-esp_err_t device_link_file_register_with_activity(void (*activity)(bool))
+esp_err_t home_wallpaper_set(const char *filename, uint32_t generation, uint32_t revision,
+                             uint16_t width, uint16_t height)
 {
-    s_file_activity = activity;
-    return device_link_file_register(true);
+    assert(filename && width == 368 && height == 448);
+    assert(!filename[0] || (generation && revision));
+    return ESP_OK;
+}
+
+esp_err_t device_link_file_register(const device_link_file_config_t *config)
+{
+    assert(host_file_service_is_initialized());
+    assert((config != NULL) != s_test.file_handler_registered);
+    assert(!config || (config->wallpaper_info && config->wallpaper_apply));
+    s_test.file_handler_registered = config != NULL;
+    s_file_activity = config ? config->activity : NULL;
+    return ESP_OK;
 }
 
 esp_err_t file_service_get_snapshot(file_service_snapshot_t *snapshot)

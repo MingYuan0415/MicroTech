@@ -22,6 +22,7 @@
 #include "network_service.h"
 #include "music_app_internal.h"
 #include "home_app_persistence.h"
+#include "home_wallpaper.h"
 #include "home_shortcuts_page.h"
 #include "nv_storage.h"
 #include "onboarding_service.h"
@@ -7565,6 +7566,48 @@ static void _test_camera_display_hold(void)
 }
 #endif
 
+static void _test_remote_wallpaper(void)
+{
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_HOME, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    bool active;
+    char name[HOME_WALLPAPER_BYTES];
+    assert(home_wallpaper_get(&active, name) == ESP_OK && !active);
+    /* The host photo service rejects loads. A failed decode must keep Today. */
+    assert(home_wallpaper_set("bad.jpg", 1, 1, 368, 448) == ESP_ERR_INVALID_STATE);
+    assert(home_wallpaper_get(&active, name) == ESP_OK && !active);
+    assert(_navigate(APP_MANAGER_NAV_OP_OPEN_PAGE, APP_MANAGER_ID_HOME, "styles") == ESP_OK);
+    assert(home_wallpaper_set("", 0, 0, 368, 448) == ESP_ERR_INVALID_STATE);
+    assert(_navigate(APP_MANAGER_NAV_OP_BACK, NULL, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+
+    assert(home_wallpaper_set("", 0, 0, 368, 448) == ESP_OK);
+    assert(home_wallpaper_get(&active, name) == ESP_OK && active && !name[0]);
+    const lv_resource_counts_t photo = _lv_resource_counts();
+    assert(photo.timers == 1U);
+    _assert_event_slot_headroom(2U);
+    assert(home_wallpaper_set("", 0, 0, 368, 448) == ESP_OK);
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(home_wallpaper_set("", 0, 0, 368, 448) == ESP_OK);
+    assert(!app_manager_is_actived(APP_MANAGER_ID_HOME));
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_page_is_actived(APP_MANAGER_ID_HOME, "root"));
+    const lv_resource_counts_t resumed = _lv_resource_counts();
+    assert(resumed.objects == photo.objects && resumed.screens == photo.screens);
+    assert(resumed.timers == photo.timers);
+    _assert_event_slot_headroom(2U);
+
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_MENU, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_MENU));
+    assert(home_wallpaper_set("", 0, 0, 368, 448) == ESP_OK);
+    assert(app_page_is_actived(APP_MANAGER_ID_MENU, "root"));
+    _assert_event_slot_headroom(0U);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_MENU, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(_lv_resource_counts().timers == photo.timers);
+    _assert_event_slot_headroom(2U);
+}
+
 int main(void)
 {
     _initialize_stack();
@@ -7637,6 +7680,7 @@ int main(void)
     _test_wifi_snapshot_recovery();
     _test_wifi_forget_identity();
     _test_app_wifi_credentials_page();
+    _test_remote_wallpaper();
 
     assert(app_manager_back_gesture_shutdown_begin() == ESP_OK);
     assert(app_manager_navigation_deinit() == ESP_OK);
