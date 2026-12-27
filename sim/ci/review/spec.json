@@ -2423,15 +2423,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1785888100, "trust_time": true}},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80}
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640}
           ],
           "expect_visible": ["08:01", "40", "新界·北区", "Cloudy", "31.2°", "逐小时"],
           "single_line": ["新界·北区", "Cloudy", "31.2°"],
@@ -2442,15 +2444,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/home_weather_location.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80}
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/home_weather_location.json",
+                "current": "sim/ci/fixtures/home_weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640}
           ],
           "expect_visible": ["08:01", "40", "呼伦贝尔", "小雪", "缓存 08/03 07:55", "-12.3°", "逐小时"],
           "expect_absent": ["体感", "降水概率", "未来三小时", "09时"],
@@ -2462,15 +2466,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/home_weather_location.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/home_weather_alerts_active.json", "refresh": false},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/home_weather_current.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80}
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/home_weather_location.json",
+                "current": "sim/ci/fixtures/home_weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/home_weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640}
           ],
           "expect_visible": ["呼伦贝尔市暴雨黄色预警", "缓存 08/03 07:55", "逐小时"],
           "expect_absent": ["降水概率", "未来三小时"],
@@ -3069,14 +3075,17 @@
           "expect_image": ["dynamic", "0x5780", "0x5744"],
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["新界·北区", "更新于 07:55", "Cloudy", "72%", "深圳市暴雨黄色预警", "3 条", "09时", "12时", "最高降水率 13%", "7 天预报"],
@@ -3090,14 +3099,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_stale.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_stale.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["新界·北区", "缓存 07:55", "Cloudy", "31°"],
@@ -3138,42 +3150,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_clear_day.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_clear_day.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3197,42 +3183,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_clear_night.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_clear_night.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3252,14 +3212,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_partly_night.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_partly_night.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["Partly Cloudy", "72%", "7 天预报"],
@@ -3273,14 +3236,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_rain_heavy.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_rain_heavy.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["Heavy Rain", "91%", "7 天预报"],
@@ -3294,14 +3260,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_snow.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_snow.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["Snow", "85%", "7 天预报"],
@@ -3315,14 +3284,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json"},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_fog.json"},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly.json"},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json"},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_fog.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "wait_idle"}
           ],
           "expect_visible": ["Fog", "96%", "7 天预报"],
@@ -3336,13 +3308,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts_active.json", "refresh": false},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 40},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              },
+              "expect": "degraded"
+            },
+            {"cmd": "step", "ms": 1320},
             {"cmd": "tree_assert", "contains": {"text": "深圳市暴雨黄色预警"}},
             {"cmd": "set_time", "epoch": 1785924000},
             {"cmd": "step", "times": 40},
@@ -3367,42 +3343,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3430,42 +3380,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_stale_empty.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_stale_empty.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3492,42 +3416,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location_long.json",
+                "current": "sim/ci/fixtures/weather_current_extreme.json",
+                "hourly": "sim/ci/fixtures/weather_hourly_extreme.json",
+                "daily": "sim/ci/fixtures/weather_daily_extreme.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_long_type.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location_long.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_long_type.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            }
+            {"cmd": "step", "ms": 2640}
           ],
           "expect_rows": [["逐小时", "最高降水率 0%"]],
           "expect_visible": [
@@ -3558,42 +3456,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3613,6 +3485,7 @@
         },
         {
           "name": "hourly",
+          "fresh": true,
           "expect_absent_image": ["0x5792"],
           "expect_image": ["dynamic"],
           "seed": [
@@ -3621,42 +3494,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             },
@@ -3683,14 +3530,17 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_time", "epoch": 1785888100},
-            {"cmd": "set_weather", "endpoint": "location", "file": "sim/ci/fixtures/weather_location.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "current", "file": "sim/ci/fixtures/weather_current_extreme.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "hourly", "file": "sim/ci/fixtures/weather_hourly_extreme.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "daily", "file": "sim/ci/fixtures/weather_daily_extreme.json", "refresh": false},
-            {"cmd": "set_weather", "endpoint": "alerts", "file": "sim/ci/fixtures/weather_alerts.json", "refresh": false},
-            {"cmd": "set_wifi", "state": "connected"},
-            {"cmd": "sleep_ms", "ms": 9000},
-            {"cmd": "step", "times": 80},
+            {
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_extreme.json",
+                "hourly": "sim/ci/fixtures/weather_hourly_extreme.json",
+                "daily": "sim/ci/fixtures/weather_daily_extreme.json",
+                "alerts": "sim/ci/fixtures/weather_alerts.json"
+              }
+            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "tap_text", "text": "7 天"},
             {"cmd": "step", "times": 20},
             {"cmd": "tree_assert", "contains": {"type": "lv_bar", "value": -40}}
@@ -3708,42 +3558,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             },
@@ -3778,42 +3602,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             },
@@ -3845,14 +3643,8 @@
               "cmd": "set_wifi",
               "state": "connected"
             },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "wait_weather", "expect": "rate_limited"},
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3878,42 +3670,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location_long.json",
+                "current": "sim/ci/fixtures/weather_current_extreme.json",
+                "hourly": "sim/ci/fixtures/weather_hourly_extreme.json",
+                "daily": "sim/ci/fixtures/weather_daily_extreme.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location_long.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3937,42 +3703,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current_stale.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_stale.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -3992,42 +3732,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location_long.json",
+                "current": "sim/ci/fixtures/weather_current_extreme.json",
+                "hourly": "sim/ci/fixtures/weather_hourly_extreme.json",
+                "daily": "sim/ci/fixtures/weather_daily_extreme.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location_long.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily_extreme.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {"cmd": "tap_text", "text": "逐小时"},
             {
               "cmd": "step",
@@ -4065,42 +3779,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -4124,42 +3812,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_stale_empty.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_stale_empty.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             }
@@ -4189,42 +3851,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_active.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_active.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             },
@@ -4269,42 +3905,16 @@
               "epoch": 1785888100
             },
             {
-              "cmd": "set_wifi",
-              "state": "connected"
+              "cmd": "weather_fixture",
+              "files": {
+                "location": "sim/ci/fixtures/weather_location.json",
+                "current": "sim/ci/fixtures/weather_current.json",
+                "hourly": "sim/ci/fixtures/weather_hourly.json",
+                "daily": "sim/ci/fixtures/weather_daily.json",
+                "alerts": "sim/ci/fixtures/weather_alerts_long_type.json"
+              }
             },
-            {
-              "cmd": "set_weather",
-              "endpoint": "location",
-              "file": "sim/ci/fixtures/weather_location.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "current",
-              "file": "sim/ci/fixtures/weather_current.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "hourly",
-              "file": "sim/ci/fixtures/weather_hourly.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "daily",
-              "file": "sim/ci/fixtures/weather_daily.json"
-            },
-            {
-              "cmd": "set_weather",
-              "endpoint": "alerts",
-              "file": "sim/ci/fixtures/weather_alerts_long_type.json"
-            },
-            {
-              "cmd": "sleep_ms",
-              "ms": 9000
-            },
-            {
-              "cmd": "step",
-              "times": 80
-            },
+            {"cmd": "step", "ms": 2640},
             {
               "cmd": "wait_idle"
             },
@@ -5289,12 +4899,9 @@
       "states": [
         {
           "name": "level",
+          "pre_seed": [{"cmd": "set_imu", "pitch": 0, "roll": 0}],
           "seed": [
-            {
-              "cmd": "set_imu",
-              "pitch": 0,
-              "roll": 0
-            }
+            {"cmd": "wait_text", "text": "已水平"}
           ],
           "expect_visible": [
             "校准当前位置",
@@ -5310,7 +4917,8 @@
               "cmd": "set_imu",
               "pitch": 38,
               "roll": -46
-            }
+            },
+            {"cmd": "wait_text", "text": "明显倾斜"}
           ],
           "expect_visible": [
             "校准当前位置",
@@ -7306,7 +6914,8 @@
             {"cmd": "tap_text", "text": "2"},
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "换行"},
-            {"cmd": "step", "ms": 990}
+            {"cmd": "step", "ms": 990},
+            {"cmd": "wait_text", "text": "已保存"}
           ],
           "expect_visible": ["笔记", "已保存", "啊"],
           "single_line": ["笔记", "已保存"]

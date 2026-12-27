@@ -115,6 +115,7 @@
    "button": "boot",
    "action": "click"
   },
+  {"cmd": "wait_text", "text": "应用"},
   {
    "cmd": "step",
    "times": 25

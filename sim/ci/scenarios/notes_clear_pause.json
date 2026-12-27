@@ -75,10 +75,7 @@
             "off_ms": 15000,
             "standby_ms": -1
         },
-        {
-            "cmd": "sleep_ms",
-            "ms": 17000
-        },
+        {"cmd": "wait_pm", "pm_state": 2, "timeout_ms": 17000},
         {
             "cmd": "step",
             "times": 40
@@ -88,6 +85,7 @@
             "button": "power",
             "action": "click"
         },
+        {"cmd": "wait_pm", "pm_state": 0},
         {
             "cmd": "step",
             "times": 40

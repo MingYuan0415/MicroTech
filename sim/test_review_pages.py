@@ -1,9 +1,12 @@
 """Regressions for false-success cases in simulator review tooling."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import socket
+import sys
 import tempfile
 from pathlib import Path
 import unittest
@@ -131,11 +134,11 @@ class ReviewPagesTest(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', port))
 
-    def test_launch_sim_derives_nvs_from_shots(self):
+    def test_launch_sim_keeps_storage_in_the_session_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp) / 'build'
-            shots = Path(tmp) / 'shots'
-            stale = shots / 'review_nvs' / 'value'
+            work = Path(tmp) / 'work'
+            stale = work / 'review_nvs' / 'value'
             sentinel = build / 'review_nvs' / 'keep'
             for path in (stale, sentinel):
                 path.parent.mkdir(parents=True)
@@ -143,9 +146,11 @@ class ReviewPagesTest(unittest.TestCase):
             with patch.object(review.subprocess, 'Popen') as popen, \
                     patch.object(review, '_port_open', return_value=True):
                 popen.return_value.poll.return_value = None
-                review._launch_sim(str(build), 5002, str(shots), str(Path(tmp) / 'sd'))
+                review._launch_sim(str(build), 5002, str(work), Path(tmp) / 'sim.log')
             argv = popen.call_args[0][0]
             self.assertEqual(argv[argv.index('--nvs-dir') + 1], str(stale.parent))
+            self.assertEqual(argv[argv.index('--sd-dir') + 1], str(work / 'sd'))
+            self.assertEqual(popen.call_args.kwargs['env']['SIM_DATA_DIR'], str(work / 'review_data'))
             self.assertFalse(stale.exists())
             self.assertTrue(sentinel.exists())
 
@@ -351,6 +356,32 @@ class ReviewPagesTest(unittest.TestCase):
         self.assertEqual(result['pages'][0]['app'], 'menu')
         self.assertEqual(result['pages'][0]['states'][0]['expect_visible'], [])
 
+    def test_new_product_profile_skips_unselected_apps(self):
+        spec = {
+            'pages': [
+                {'app': 'camera', 'page': 'root', 'states': [{'name': 'idle'}]},
+                {'app': 'home', 'page': 'root', 'states': [{'name': 'idle'}]},
+                {'app': 'some_app', 'page': 'root', 'states': [{'name': 'idle'}]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / 'build'
+            build.mkdir()
+            (build / 'mt_product_profile.h').write_text(
+                '#define MT_PRODUCT_NAME "extra"\n'
+                '#define MT_PRODUCT_HAS_HOME_APP 1\n'
+                '#define MT_PRODUCT_HAS_SOME_APP_APP 1\n',
+                encoding='utf-8')
+            product, apps = review._build_profile(str(build))
+            self.assertEqual((product, apps), ('extra', {'home', 'some_app'}))
+            self.assertEqual(review._build_profile(str(build / 'missing')),
+                             ('', None))
+        result = review._apply_product_overrides(spec, product, apps)
+        self.assertEqual([page['app'] for page in result['pages']],
+                         ['home', 'some_app'])
+        with self.assertRaises(ValueError):
+            review._selected_pages(result, 'camera/root')
+
     def test_selection_must_include_executable_states(self):
         spec = {'pages': [{'app': 'settings', 'page': 'wifi',
                            'states': [{'name': 'idle'}]}]}
@@ -381,6 +412,87 @@ class ReviewPagesTest(unittest.TestCase):
             review._session_ownership(False, True, 5002)
         self.assertIn('5002', str(caught.exception))
         self.assertIn('--no-launch', str(caught.exception))
+
+    def _assert_cli_rejected(self, argv):
+        stderr = io.StringIO()
+        with patch.object(sys, 'argv', ['review_pages.py'] + argv), \
+                contextlib.redirect_stderr(stderr), \
+                self.assertRaises(SystemExit) as caught:
+            review.main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertTrue(stderr.getvalue().strip())
+
+    def test_jobs_cli_rejects_out_of_range(self):
+        for jobs in ('0', '9'):
+            with self.subTest(jobs=jobs):
+                self._assert_cli_rejected(['--jobs', jobs])
+
+    def test_jobs_cli_rejects_single_session_options(self):
+        for extra in (['--port', '5002'], ['--no-launch'], ['--keep-sim'],
+                      ['--data-dir', 'review-data']):
+            with self.subTest(extra=extra):
+                self._assert_cli_rejected(['--jobs', '2'] + extra)
+
+    def _report(self, **overrides):
+        report = {
+            'checked': 2,
+            'snapshots': 2,
+            'hardware_only': [],
+            'failures': [],
+            'viewport': {'w': 368, 'h': 448},
+            'build_context': {'kind': 'sim', 'schema': 2,
+                              'artifact_sha256': 'a' * 64},
+            'build_context_error': None,
+        }
+        report.update(overrides)
+        return report
+
+    def test_merge_reviews_sums_counts_and_concatenates_lists_in_order(self):
+        reports = [
+            self._report(checked=2, snapshots=1,
+                         hardware_only=['menu/root/connected'],
+                         failures=['first']),
+            self._report(checked=1, snapshots=1,
+                         hardware_only=['wifi/idle'],
+                         failures=['second', 'third']),
+        ]
+        merged = review._merge_reviews(reports)
+        self.assertEqual(merged['checked'], 3)
+        self.assertEqual(merged['snapshots'], 2)
+        self.assertEqual(merged['hardware_only'],
+                         ['menu/root/connected', 'wifi/idle'])
+        self.assertEqual(merged['failures'], ['first', 'second', 'third'])
+
+    def test_merge_reviews_rejects_inconsistent_viewport(self):
+        reports = [
+            self._report(),
+            self._report(viewport={'w': 320, 'h': 480}),
+        ]
+        with self.assertRaises(ValueError):
+            review._merge_reviews(reports)
+
+    def test_page_boot_failure_keeps_log_and_other_workers_evidence(self):
+        def fail(args, spec, log):
+            log.write_text('boot failed')
+            raise RuntimeError('sim exited')
+
+        with tempfile.TemporaryDirectory() as shots, \
+                patch.object(review, '_review_session', side_effect=fail):
+            failed = review._review_page(Mock(shots=shots), {'app': 'home'})
+            self.assertEqual((Path(shots) / 'home__root.log').read_text(), 'boot failed')
+        merged = review._merge_reviews([failed, self._report()])
+        self.assertIn('home__root: driver error: sim exited', merged['failures'])
+        self.assertEqual(merged['checked'], 2)
+        self.assertEqual(merged['viewport'], {'w': 368, 'h': 448})
+
+    def test_merge_reviews_rejects_inconsistent_build_context(self):
+        reports = [
+            self._report(),
+            self._report(build_context={'kind': 'sim', 'schema': 2,
+                                        'artifact_sha256': 'b' * 64}),
+        ]
+        with self.assertRaises(ValueError):
+            review._merge_reviews(reports)
 
     def test_wait_idle_checks_payload(self):
         runner = Mock()

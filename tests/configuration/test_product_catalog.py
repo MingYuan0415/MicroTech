@@ -74,7 +74,7 @@ def _product(path: Path) -> dict[str, object]:
 
 def _boards() -> dict[str, dict[str, object]]:
     boards: dict[str, dict[str, object]] = {}
-    for path in sorted(BSP.glob("waveshare/*/board.cmake")):
+    for path in sorted(BSP.glob("*/*/board.cmake")):
         text = path.read_text(encoding="utf-8")
         board_id = re.search(r'set\(MT_BOARD_ID\s+"([^"]+)"\)', text).group(1)
         boards[board_id] = {

@@ -28,6 +28,7 @@
       "button": "power",
       "action": "click"
     },
+    {"cmd": "wait_pm", "pm_state": 2},
     {
       "cmd": "step",
       "ms": 330,
@@ -44,6 +45,7 @@
       "pct": 42,
       "charging": true
     },
+    {"cmd": "wait_pm", "pm_state": 0},
     {
       "cmd": "step",
       "ms": 330,

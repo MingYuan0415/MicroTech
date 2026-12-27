@@ -338,12 +338,33 @@ class Runner:
             return 0.0
         return max(0.001, remaining)
 
+    def _wait_deadline(self, step, default_ms):
+        timeout_ms = int(step.get('timeout_ms', default_ms))
+        assert timeout_ms > 0, '%s timeout_ms must be greater than zero' % step.get('cmd', 'wait')
+        deadline = time.monotonic() + timeout_ms / 1000.0
+        return min(deadline, self.deadline) if self.deadline is not None else deadline
+
+    def _wait_pm(self, step):
+        want = step['pm_state']
+        deadline = self._wait_deadline(step, 3000)
+        state = None
+        while budget := self._wait_budget(deadline):
+            state = self.call('sim.pm', {'get': True}, timeout=budget)['pm_state']
+            if state == want:
+                return
+            # PM runs on the host clock but posts work to the stepped UI.
+            budget = self._wait_budget(deadline)
+            if not budget:
+                break
+            self.call('sim.step', {'ms': 33}, timeout=budget)
+            time.sleep(min(0.02, self._wait_budget(deadline)))
+        self._check_deadline()
+        raise AssertionError('wait_pm timeout: pm_state %s != %s' % (state, want))
+
     def _wait_tree(self, step):
-        timeout_ms = int(step.get('timeout_ms', 5000))
+        deadline = self._wait_deadline(step, 5000)
         interval_ms = max(1, int(step.get('interval_ms', 33)))
         include_layers = bool(step.get('include_layers', False))
-        assert timeout_ms > 0, 'wait_tree timeout_ms must be greater than zero'
-        deadline = time.monotonic() + timeout_ms / 1000.0
         present = step.get('contains')
         absent = step.get('absent')
         assert isinstance(present, dict) or isinstance(absent, dict), \
@@ -395,6 +416,7 @@ class Runner:
                 self._raise_wait_tree_timeout(present, absent, present_ok,
                                               absent_ok)
             self.call('sim.step', {'ms': interval_ms}, timeout=budget)
+            time.sleep(min(0.005, self._wait_budget(deadline)))
 
     @staticmethod
     def _raise_wait_tree_timeout(present, absent, present_ok, absent_ok):
@@ -416,12 +438,10 @@ class Runner:
 
     def _wait_text(self, step):
         text = step['text']
-        timeout_ms = int(step.get('timeout_ms', 5000))
+        deadline = self._wait_deadline(step, 5000)
         interval_ms = max(1, int(step.get('interval_ms', 33)))
         include_layers = bool(step.get('include_layers', False))
         visible_only = bool(step.get('visible_only', True))
-        assert timeout_ms > 0, 'wait_text timeout_ms must be greater than zero'
-        deadline = time.monotonic() + timeout_ms / 1000.0
         while True:
             budget = self._wait_budget(deadline)
             if budget <= 0.0:
@@ -448,6 +468,7 @@ class Runner:
             if budget <= 0.0:
                 raise AssertionError('wait_text timeout: %r not found' % text)
             self.call('sim.step', {'ms': interval_ms}, timeout=budget)
+            time.sleep(min(0.005, self._wait_budget(deadline)))
 
     def _mark_check(self, check, status, step_index):
         if not check:
@@ -870,6 +891,38 @@ class Runner:
                 self.call('sim.step', {'ms': 330})
         raise AssertionError('reachable %s not found: %s' % (field, value))
 
+    def _wait_weather(self, step, previous=0):
+        deadline = self._wait_deadline(step, 10000)
+        expected = step.get('expect', 'ready')
+        assert expected in ('ready', 'degraded', 'rate_limited'), expected
+        status = {}
+        while budget := self._wait_budget(deadline):
+            status = self.call('sim.ping', timeout=budget)
+            if (status.get('network_ready') and
+                    status.get('weather_result') == expected and
+                    status.get('weather_generation', 0) > previous):
+                return
+            # The service worker runs on the host clock, independently of LVGL.
+            time.sleep(min(0.05, self._wait_budget(deadline)))
+        self._check_deadline()
+        raise AssertionError('wait_weather timeout: expected %s after generation %d, '
+                             'got %s generation %s, failure %s' %
+                             (expected, previous, status.get('weather_result'),
+                              status.get('weather_generation'), status.get('weather_failure')))
+
+    def _weather_fixture(self, step):
+        files = step['files']
+        previous = self.call('sim.ping')['weather_generation']
+        # Install every response before the Wi-Fi edge starts a location session.
+        # Re-submit current once to request a single manual refresh.
+        for endpoint, path in files.items():
+            self._step({'cmd': 'set_weather', 'endpoint': endpoint,
+                        'file': path, 'refresh': False})
+        self._step({'cmd': 'set_wifi', 'state': 'connected'})
+        self._step({'cmd': 'set_weather', 'endpoint': 'current',
+                    'file': files['current']})
+        self._wait_weather(step, previous)
+
     def _step(self, step):
         cmd = step['cmd']
         if cmd == 'seed_notes':
@@ -915,6 +968,8 @@ class Runner:
             self._wait_text(step)
         elif cmd == 'wait_tree':
             self._wait_tree(step)
+        elif cmd == 'wait_pm':
+            self._wait_pm(step)
         elif cmd == 'pm':
             result = self.call('sim.pm', {k: step[k] for k in
                                           ('off_ms', 'standby_ms', 'get')
@@ -1072,6 +1127,10 @@ class Runner:
                       {k: step[k] for k in
                        ('action', 'type', 'mode', 'name', 'path', 'url')
                        if k in step})
+        elif cmd == 'weather_fixture':
+            self._weather_fixture(step)
+        elif cmd == 'wait_weather':
+            self._wait_weather(step)
         elif cmd == 'set_weather':
             path = step['file']
             if not os.path.isabs(path):
@@ -1284,14 +1343,15 @@ def main():
             'evidence': evidence,
             'duration_s': round(duration, 3),
         }
-        print('%-40s %s' % (os.path.basename(path),
-                            'PASS' if not failures else 'FAIL'))
+        lines = ['%-40s %s' % (os.path.basename(path),
+                               'PASS' if not failures else 'FAIL')]
         if coverage is not None:
-            print('   checks: %d/%d pass, %d fail, %d not_run, %d unplanned' %
-                  (coverage['passed'], coverage['planned'], coverage['failed'],
-                   coverage['not_run'], coverage['unplanned']))
-        for f in failures:
-            print('   -', f)
+            lines.append('   checks: %d/%d pass, %d fail, %d not_run, %d unplanned' %
+                         (coverage['passed'], coverage['planned'], coverage['failed'],
+                          coverage['not_run'], coverage['unplanned']))
+        lines.extend('   - ' + failure for failure in failures)
+        # Parallel runners share stdout. Publish each result in one write.
+        sys.stdout.write('\n'.join(lines) + '\n')
         failed = failed or bool(failures)
     try:
         if r.sock is None and r._lost_connection:

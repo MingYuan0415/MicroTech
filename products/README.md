@@ -20,19 +20,32 @@ keeps its own service fakes.
 Each `product.cmake` declares `MT_PRODUCT_ID`, `MT_PRODUCT_BOARD`,
 `MT_PRODUCT_DESIGN_TARGET`, `MT_PRODUCT_SERVICE_CAPABILITIES`, the product
 radio policy fields, `MT_PRODUCT_APPS`, `MT_PRODUCT_REQUIRED_APPS`, and
-`MT_PRODUCT_FIRMWARE_REQUIRES`. The
-resolver inherits panel, platform, system-PM and hosted-radio facts from the
+`MT_PRODUCT_FIRMWARE_REQUIRES`. The resolver inherits panel, platform,
+system-PM and hosted-radio facts from the
 selected board manifest and emits them into the generated product profile;
 products never duplicate those facts. Products may add service capabilities
 such as `radio`, but the board must declare `MT_BOARD_RADIO_SUPPORTED` for
 that service. The product resolver validates board facts and App
 requirements against the board manifest.
 
+`minimal` sets the optional `MT_PRODUCT_TEST_FIXTURE` flag to `ON`.
+Automatic verification uses its `offline_boot` scenario to check Home,
+Menu and Settings with radio disabled. Full-page reviews target the regular
+products. Both `build idf --all` and the simulator build gate include `minimal`.
+
 Build a product explicitly with:
 
 ```sh
 idf.py set-target esp32p4
 idf.py -DMT_PRODUCT=p4_reference build
+```
+
+The agent wrapper discovers products and builds from repository defaults in
+a private workspace for each product.
+
+```sh
+python3 tools/agent/mt.py list --products
+python3 tools/agent/mt.py build idf --product p4_reference
 ```
 
 The product is part of the build identity: changing the App set changes the

@@ -12,11 +12,22 @@
 
 每个 `product.cmake` 声明 `MT_PRODUCT_ID`、`MT_PRODUCT_BOARD`、`MT_PRODUCT_DESIGN_TARGET`、`MT_PRODUCT_SERVICE_CAPABILITIES`、产品 radio 策略字段、`MT_PRODUCT_APPS`、`MT_PRODUCT_REQUIRED_APPS` 与 `MT_PRODUCT_FIRMWARE_REQUIRES`。面板、平台、系统待机和 hosted radio 等板卡事实由所选板卡清单继承，产品清单不再重复声明；解析器会把它们写入生成的产品 profile，并校验板卡事实与 App 需求。产品可以增加 `radio` 这类服务能力，但板卡必须声明 `MT_BOARD_RADIO_SUPPORTED`。
 
+`minimal` 将可选字段 `MT_PRODUCT_TEST_FIXTURE` 设为 `ON`。自动验证通过
+`offline_boot` 场景检查关闭无线功能时的 Home、Menu 和 Settings，完整页面审查
+面向常规产品。`build idf --all` 和模拟器构建门禁均包含 `minimal`。
+
 显式选择产品构建：
 
 ```sh
 idf.py set-target esp32p4
 idf.py -DMT_PRODUCT=p4_reference build
+```
+
+Agent 工具能列出已注册的产品，并在各产品的独立工作区中使用仓库默认配置构建。
+
+```sh
+python3 tools/agent/mt.py list --products
+python3 tools/agent/mt.py build idf --product p4_reference
 ```
 
 产品是构建身份的一部分：改变 App 集合会改变参与编译的源文件和打包进 `res` 分区的资源。修改产品或 catalog 后运行产品/catalog 配置测试：

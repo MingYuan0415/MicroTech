@@ -93,6 +93,7 @@ while true; do
     fi
     exec 7>&-
 done
+flock -u 8
 
 SIM_PID=""
 cleanup() {
@@ -112,26 +113,31 @@ SIM_DATA_DIR="$data" \
     --agent-port "$PORT" >"$log" 2>&1 &
 SIM_PID=$!
 
-ready=0
-for _ in $(seq 1 120); do
-    if python3 - "$PORT" <<'PY' 2>/dev/null
+if ! python3 - "$PORT" "$SIM_PID" <<'PY'
+import os
 import socket
 import sys
-socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=1).close()
-PY
-    then
-        ready=1
-        break
-    fi
-    sleep 0.5
-done
+import time
 
-if [ "$ready" != 1 ]; then
+port, pid = map(int, sys.argv[1:])
+deadline = time.monotonic() + 60
+while time.monotonic() < deadline:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        break
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=1).close()
+        sys.exit(0)
+    except OSError:
+        time.sleep(0.01)
+sys.exit(1)
+PY
+then
     echo "agent socket never came up for $name (see $log)" >&2
     exit 1
 fi
 flock -u 7
-flock -u 8
 
 runner_args="--port $PORT --out-dir $shots --report $report"
 if [ "$KEEP_GOING" -eq 1 ]; then

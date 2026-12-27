@@ -53,9 +53,10 @@ uses the S3 fixture for product-specific features and some coordinates.
 Shared scenarios can use semantic actions, percentage coordinates and the
 connected panel bounds.
 
-`sim/ci/run_ci.sh` defaults `SIM_PRODUCT=s3_reference`, and setting
-`SIM_PRODUCT` overrides that fixture. Page-review snapshots produced by
-`mt.py ui` follow the current product.
+`sim/ci/run_ci.sh` defaults to `SIM_PRODUCT=s3_reference`. The environment
+variable or `--product` selects a different fixture. Plain `mt.py ui` follows
+the root firmware product. `mt.py ui --product <id>` and
+`mt.py sim --product <id>` use the matching fake build under `build/sim-gate/`.
 
 ```sh
 cmake -S sim -B build/sim-p4 -G Ninja -DSIM_PRODUCT=p4_reference
@@ -90,7 +91,7 @@ complete. The `setup_phone`, `setup_local`, `setup_storage` and `setup_skip`
 scenarios use fresh, pending onboarding to exercise the real transition to
 Home with simulated Bluetooth and Wi-Fi events, including a full profile list.
 
-`SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
+`python3 tools/agent/mt.py sim --product minimal --scenario offline_boot`
 checks cold start on Home, deferred onboarding, and offline network, weather and
 music status. On a product without radio, `sim.set_wifi` accepts `disconnected`
 and rejects `connected`; the development launcher keeps the session offline even
@@ -335,13 +336,17 @@ python3 sim/cmake/gen_res_meta.py \
 
 ## Kconfig Auto-Sync and Configuration Drift Prevention
 
-On each CMake configure, `sim/cmake/gen_sdkconfig.py` copies firmware macros
-from `build/config/sdkconfig.h` into `build/sim/gen_inc/sdkconfig.h`. The
-simulator includes that mirror with `-include`. CMake tracks changes to the
-firmware header, cache, selected configuration and `sdkconfig.defaults`.
+`SIM_FIRMWARE_BUILD` selects the firmware build directory, defaulting to
+the root `build/`. The simulator matrix and explicit product commands prefer
+the product's successful isolated IDF build when available. Its CMake cache
+identifies the project supplying `managed_components`. Configuration checks
+and staged resource comparisons use that same build.
 
-CMake reads `SDKCONFIG` from `build/CMakeCache.txt`, falling back to the
-repository's `sdkconfig` when the entry is absent. An explicit target build
+On each configure, `sim/cmake/gen_sdkconfig.py` copies the firmware macros
+from `config/sdkconfig.h` into the simulator's `gen_inc/sdkconfig.h`. CMake
+tracks the firmware header, cache, selected configuration and `sdkconfig.defaults`.
+It reads `SDKCONFIG` from the firmware's `CMakeCache.txt`, falling back to the
+project's `sdkconfig` when the entry is absent. An explicit target build
 therefore checks its own `build/sdkconfig.<target>`. The generator compares
 source-referenced `CONFIG_*` and all `CONFIG_LV_*` values with the firmware
 header. A mismatch stops configuration, lists only key names and points to
@@ -472,7 +477,8 @@ reproduced with `sim.touch` `down`/`move`/`up` or the `--swipe` CLI option),
 `simctl find`, `simctl inspect`, `simctl hit-test`, and `simctl query-geometry`.
 
 `sim.ping` returns `network_ready`, `weather_state`, `weather_failure`,
-`active_app`, `ci`, `frames`, and `paused`, plus `agent_api_version`, `product`,
+`weather_generation` and `weather_result` when initialized, `active_app`, `ci`,
+`frames`, and `paused`, plus `agent_api_version`, `product`,
 `target`, `panel {width,height}`, `pid` (host process ID when available), and
 `music_backend`. In CI sessions and while
 paused, `active_app` is always `null` (a lifecycle query blocks through the
@@ -644,7 +650,16 @@ across states (for example the Wi-Fi scan list is not cleared by switching to
  `SIM_DATA_DIR` to match the session, including when `review_pages.py
  --no-launch` attaches to an external simulator.
 
-Pages do not share a session: when `review_pages.py` launches sim itself, each
+`mt.py ui --jobs 4 --save-trees` reviews up to four pages concurrently.
+The generated `mt_product_profile.h` selects the available Apps before
+the harness applies product-specific page skips and state expectations.
+`review_pages.py` also accepts `--jobs` from 1 (default) to 8. Parallel workers
+use automatic loopback ports, private storage and the original state order
+within each page. They publish screenshots and trees in one shots directory
+and merge results in spec order. Use one worker for a fixed port,
+`--no-launch`, `--data-dir` or `--keep-sim`.
+
+When `review_pages.py` launches sim itself, each
 page uses an independent process (independent NVS and SD directories) and
 rebuilds the folder fixture after starting. Otherwise a page that ends with a
 `faulted`/`unmounted` medium would be inherited by the next page, and the
@@ -663,13 +678,10 @@ product/target/panel identity. If the manifest declares a `config_target`, the
 live value must match; when an older simulator omits it, a matching live binary
 hash is required instead. The external simulator must be started with
 `--ci`; the review harness verifies this before driving any page.
-The SD backing directory is a short `/tmp` path because
-`sd_storage_service` keeps its mount path in a 64-byte buffer; screenshots and
-NVS remain under the requested `--shots` directory.
-Because that mode gives up the isolation, it is the only way to reach a sim
-this run did not launch: a busy agent port is an error rather than an implicit
-attach, so a second review run cannot quietly drive the session a first run is
-navigating.
+Each owned session uses a short temporary directory for SD, NVS and data.
+The SD mount and weather cache paths must fit 64 and 128 bytes respectively.
+Parallel workers keep simulator logs for failed pages in the shots directory.
+Connecting to an existing session requires an explicit `--no-launch` and `--port`.
 
 Every scenario gets an independent sim process and NVS directory, matching the
 resident-app policy of a cold start. Scenarios live in `sim/ci/scenarios/`;
@@ -677,6 +689,15 @@ resident-app policy of a cold start. Scenarios live in `sim/ci/scenarios/`;
 built-in Apps, Home shortcuts and navigation, timers, weather, PM/scroll/
 recorder lifecycle, Flybirds, Music, charging, control center, storage, and the
 agent and acceptance contracts. Tree assertions are the primary gate.
+
+The scenario runner accepts `weather_fixture` with a `files` map from endpoint
+names to fixture paths, including `current`. It installs all responses,
+connects Wi-Fi, requests a refresh and waits for a newer generation with the
+expected result. `wait_weather` checks the current generation, including a
+cached response after rate limiting. Both steps accept `expect` values
+`ready` (default), `degraded` or `rate_limited` and default to a 10 s timeout.
+`wait_pm` polls `sim.pm` for `pm_state` while stepping the UI, with a 3 s
+default timeout. Each wait accepts `timeout_ms` within the scenario budget.
 
 `tap_image` selects an image by its hexadecimal `semantic` ID. `tap_text`
 and `long_press_text` match exact text. These actions skip hidden and disabled

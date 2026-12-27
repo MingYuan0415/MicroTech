@@ -31,7 +31,7 @@ Load only the document that matches the task; do not preload unrelated topic doc
 
 - Analysis tasks are read-only. For implementation, proceed within the authorized scope, following any explicit plan and approval requirements. If blocked, continue independent work and report the blocker.
 - Report unrelated findings without fixing them. Base conclusions on code, tests, or documentation.
-- Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md).
+- Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md). `python3 tools/agent/mt.py verify --plan` previews the affected products and checks across repositories. `verify --quick` runs host checks and `verify --accept --jobs 8` includes the acceptance gates.
 - A change that affects the firmware build must pass the firmware build gate in [`doc/verification.md`](doc/verification.md) for each affected target/product. A build already passed on the unchanged working tree satisfies the commit gate; do not rebuild it at commit time.
 - **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The firmware and simulator build gates in [`doc/verification.md`](doc/verification.md) are the only exceptions because they enforce the required build contracts.
 - Flash or erase only when the user explicitly asks.

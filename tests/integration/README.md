@@ -4,6 +4,9 @@ This suite links the production mailbox, builtin registry, lifecycle, event
 bus, theme, shared UI, Setup Wi-Fi adapter, and product applications into host
 executables. Files under `host/` replace only FreeRTOS,
 LVGL, application metadata, and middleware service boundaries.
+The host timer for `host_ui_worker` uses a 1 ms polling interval and advances
+one simulated animation frame per callback. The tests can still pause
+and step the mailbox explicitly.
 
 ## Coverage
 
@@ -35,7 +38,15 @@ regression signal for any change under `layers/apps/` or `layers/app_manager/`
 Run it with the `none` profile per task; the sanitizer profiles are only
 required when a change touches memory ownership or concurrency.
 
-From the repository root, run the normal profile:
+Select a product to build and test with the matching board and chip.
+
+```sh
+python3 tools/agent/mt.py test integration --product s3_reference
+python3 tools/agent/mt.py test integration --product p4_reference
+python3 tools/agent/mt.py test integration --product minimal
+```
+
+From the repository root, run the normal profile directly with CMake:
 
 ```sh
 cmake -S tests/integration -B /tmp/mt-cross-normal -G Ninja \

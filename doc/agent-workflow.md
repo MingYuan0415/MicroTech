@@ -2,8 +2,8 @@
 
 `tools/agent/mt.py` is the command-line entry point for agent-facing build,
 test, formatting, Git, simulator, page-review, environment-check, and
-device-debug output. It is a presentation layer: the wrapped command decides
-pass or fail. What to run and when is defined in
+device-debug output. It plans verification and reports the outcomes of
+the underlying commands. What to run and when is defined in
 [`doc/verification.md`](verification.md); this document covers command behavior
 and output.
 
@@ -18,14 +18,19 @@ disk and prints a bounded summary with a log path.
 
 ```sh
 python3 tools/agent/mt.py list
+python3 tools/agent/mt.py list --products
 python3 tools/agent/mt.py build apps
-python3 tools/agent/mt.py build sim
+python3 tools/agent/mt.py build sim --jobs 4
 python3 tools/agent/mt.py test apps
 python3 tools/agent/mt.py test integration
 python3 tools/agent/mt.py test integration --no-build
+python3 tools/agent/mt.py test integration --product minimal
 python3 tools/agent/mt.py test weather-service --profile address
 python3 tools/agent/mt.py py configuration resources docs
 python3 tools/agent/mt.py py design-skills docs skill-tools
+python3 tools/agent/mt.py verify --plan
+python3 tools/agent/mt.py verify --quick --paths main/app_main.c
+python3 tools/agent/mt.py verify --accept --jobs 8
 python3 tools/agent/mt.py fmt main/app_main.c
 python3 tools/agent/mt.py fmt --check
 python3 tools/agent/mt.py git status
@@ -34,13 +39,19 @@ python3 tools/agent/mt.py git diff --patch -- <paths>
 python3 tools/agent/mt.py sim --scenario agent_contract
 python3 tools/agent/mt.py sim --no-build --scenario all_apps
 python3 tools/agent/mt.py sim --jobs 4 --no-build
+python3 tools/agent/mt.py build sim --product p4_reference
+python3 tools/agent/mt.py sim --product minimal --scenario offline_boot
 python3 tools/agent/mt.py ui --pages settings/wifi
 python3 tools/agent/mt.py ui --pages settings/wifi --state scan_truncated --no-build
+python3 tools/agent/mt.py ui --product p4_reference --jobs 2
 python3 tools/agent/mt.py doctor --json
 python3 tools/agent/mt.py inspect --last
 python3 tools/agent/mt.py build idf
 python3 tools/agent/mt.py build idf --coredump
 python3 tools/agent/mt.py build idf --display-diagnostics
+python3 tools/agent/mt.py build idf --product p4_reference
+python3 tools/agent/mt.py build idf --products s3_reference,p4_reference --jobs 2
+python3 tools/agent/mt.py build idf --all --jobs 3
 python3 tools/agent/mt.py device status
 python3 tools/agent/mt.py device logs --snapshot --seconds 10
 python3 tools/agent/mt.py device monitor --expect 'boot id=' --timeout 20
@@ -50,7 +61,8 @@ python3 tools/agent/mt.py device smoke
 
 `build` accepts a suite alias, `idf`, or `sim`. `build sim` configures every
 canonical simulator product and derives each configuration's panel geometry
-from its product's board manifest. `build idf` compiles the active ESP-IDF
+from its product's board manifest. `build sim --jobs N` can run configurations
+in parallel (default 1). `build idf` compiles the active ESP-IDF
 target and product into `build/`; [`doc/verification.md`](verification.md)
 defines when the firmware build gate applies. A plain build uses the local
 `sdkconfig`. Each combination of debug overlays gets a separate generated
@@ -78,6 +90,27 @@ section, `--size` prefixes its name with a dot in a temporary copy so
 `esp-idf-size` accounts for the descriptors. The report uses the original
 ELF and configuration. Direct `idf.py size` reads the original map and can
 still warn about the address of the next input section.
+
+`list --products` lists the target, board, design target and fixture role
+resolved from the CMake product manifests. The command
+`build idf --product <id>` builds one product in a private workspace under
+`.cache/agent/firmware/<id>` with its mirrored `project`, per-product `build`,
+generated configuration and `managed_components`. The mirror syncs live
+Git-visible inputs, removes stale mirrored entries and preserves
+`managed_components`. Repository and board defaults select the configuration,
+and `--clean` runs `fullclean` only for that product build. `--products a,b` and
+`--all` run up to `--jobs` product builds concurrently (default 3, range 1..8).
+
+`test integration --product <id>` selects that product's integration variant.
+`build sim --product <id>`, `sim --product <id>` and `ui --product <id>` use
+the product's isolated fake simulator and its profile artifacts under
+`build/sim-gate`. The wrapper prefers the product's isolated IDF build for
+the configuration mirror and otherwise uses the root firmware build.
+`sim --product <id>` selects shared cases by their navigation targets and
+applies per-product overrides. Fixtures such as `minimal` use their own
+scenario directory. `--scenario` selects individual cases. `--no-build`
+reuses a prepared product build for `sim` and `ui`. `ui --jobs N` reviews
+up to eight pages concurrently (default 1).
 
 ESP-IDF 6.1 can retain an earlier Kconfig default in the local `sdkconfig`
 even after a clean build. Check the relevant symbol in
@@ -122,6 +155,23 @@ step with side effects. Both `sim` and `ui` build only their selected product.
 `ui --save-trees` writes a `*.tree.json` file for each reviewed state in the
 shots directory. It records the composed first viewport before any stitching.
 Use the adjacent `build-context.json` to resolve the profile for style audits.
+
+## Verification Planning
+
+`mt.py verify` derives a plan from staged, unstaged and untracked files in
+the root repository and initialized submodules. It compares each submodule
+with the parent HEAD's gitlink. `--paths` overrides that selection with
+repo-relative files or directories, such as `--paths layers/apps/camera_app`.
+`--plan` prints the numbered batches and their commands without running them.
+Default planning
+runs checks, firmware and simulator builds, then runtime batches that reuse
+those builds. `--quick` limits the plan to format, host and Python checks.
+`--accept` adds acceptance gates and Git checks. `--jobs 1..8` sets concurrent
+tasks (default 4) and is shared by UI and scenario workers. Multiple full
+scenario suites run in one batch and pass the worker budget to the next
+batch of reviews. Scoped reviews can run alongside targeted scenarios.
+Execution stops after a failed batch. Review the inferred scope
+against the actual consumers in [`doc/verification.md`](verification.md).
 
 ## Suites
 

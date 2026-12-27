@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <signal.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -451,6 +452,21 @@ static void _add_weather_status(cJSON *result)
     cJSON_AddBoolToObject(result, "network_ready", status.network_ready);
     cJSON_AddNumberToObject(result, "weather_state", status.state);
     cJSON_AddNumberToObject(result, "weather_failure", status.failure);
+    cJSON_AddNumberToObject(result, "weather_generation", (double)status.generation);
+    const char *outcome = "pending";
+    if (status.state == WEATHER_SERVICE_STATE_READY)
+    {
+        outcome = "ready";
+    }
+    else if (status.state == WEATHER_SERVICE_STATE_DEGRADED)
+    {
+        outcome = "degraded";
+    }
+    else if (status.state == WEATHER_SERVICE_STATE_RATE_LIMITED)
+    {
+        outcome = "rate_limited";
+    }
+    cJSON_AddStringToObject(result, "weather_result", outcome);
 }
 
 static sim_wait_idle_result_t _wait_idle(uint32_t timeout_ms,
@@ -2931,6 +2947,10 @@ static void *_accept_thread(void *arg)
             usleep(20000U);
             continue;
         }
+        /* Each RPC waits for the newline written after the JSON payload.
+         * Send it immediately, even while the first write awaits an ACK. */
+        const int no_delay = 1;
+        (void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay));
         if (pthread_create(&worker, NULL, _client_thread,
                            (void *)(intptr_t)fd) == 0)
         {

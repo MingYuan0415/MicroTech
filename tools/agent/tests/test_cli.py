@@ -34,7 +34,7 @@ class CliTest(unittest.TestCase):
     def test_sim_help_exposes_fast_flags(self):
         result = self._run("sim", "--help")
         self.assertEqual(result.returncode, 0, result.stdout)
-        for flag in ("--no-build", "--jobs", "--keep-going"):
+        for flag in ("--no-build", "--jobs", "--keep-going", "--product"):
             self.assertIn(flag, result.stdout)
 
     def test_test_help_exposes_no_build(self):
@@ -45,13 +45,61 @@ class CliTest(unittest.TestCase):
     def test_ui_help_exposes_state(self):
         result = self._run("ui", "--help")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("--state", result.stdout)
+        for flag in ("--state", "--jobs", "--product"):
+            self.assertIn(flag, result.stdout)
+
+    def test_build_help_exposes_product_flags(self):
+        result = self._run("build", "--help")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for flag in ("--product", "--products", "--all"):
+            self.assertIn(flag, result.stdout)
+
+    def test_verify_help_exposes_planning_flags(self):
+        result = self._run("verify", "--help")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for flag in ("--plan", "--quick", "--accept", "--jobs"):
+            self.assertIn(flag, result.stdout)
 
     def test_stats_help_exposes_failure_flags(self):
         result = self._run("stats", "--help")
         self.assertEqual(result.returncode, 0, result.stdout)
         for flag in ("--failures", "--since", "--json"):
             self.assertIn(flag, result.stdout)
+
+    def test_ui_rejects_invalid_jobs(self):
+        for jobs in ("0", "9"):
+            with self.subTest(jobs=jobs):
+                result = self._run("ui", "--jobs", jobs)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn("jobs", result.stdout.lower())
+
+    def test_build_rejects_invalid_product_before_idf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ.copy()
+            env.pop("IDF_PATH", None)
+            env["MT_LOG_ROOT"] = str(Path(tmp) / "logs")
+            env["MT_STATS_PATH"] = str(Path(tmp) / "stats.jsonl")
+            result = self._run(
+                "build", "idf", "--product", "../bad", env=env
+            )
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("product", result.stdout.lower())
+
+    def test_verify_plan_quick_uses_isolated_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = Path(tmp) / "logs"
+            stats = Path(tmp) / "stats.jsonl"
+            env = os.environ.copy()
+            env["MT_LOG_ROOT"] = str(logs)
+            env["MT_STATS_PATH"] = str(stats)
+            result = self._run(
+                "verify", "--plan", "--quick",
+                "--paths", "doc/agent-workflow.md", env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("py docs", result.stdout)
+            self.assertFalse(stats.exists())
+            self.assertFalse(logs.exists())
 
     def test_stats_failures_json_reads_isolated_stats(self):
         with tempfile.TemporaryDirectory() as tmp:

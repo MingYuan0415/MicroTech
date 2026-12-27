@@ -43,7 +43,9 @@ framebuffer、SDL 窗口、PNG 编码器和 agent 几何均跟随该编译期面
 完整结构化场景以 S3 为基准，部分能力和坐标依赖该产品。共用场景可以用语义动作、
 百分比坐标和当前面板边界。
 `sim/ci/run_ci.sh` 默认 `SIM_PRODUCT=s3_reference`，可通过环境变量
-`SIM_PRODUCT` 覆盖；`mt.py ui` 生成的页面审查快照跟随当前产品。
+`SIM_PRODUCT` 或 `--product` 选择产品。`mt.py ui` 默认跟随根工程的固件产品。
+`mt.py ui --product <id>` 和 `mt.py sim --product <id>` 使用
+`build/sim-gate/` 下对应产品的 fake 构建。
 
 ```sh
 cmake -S sim -B build/sim-p4 -G Ninja -DSIM_PRODUCT=p4_reference
@@ -73,7 +75,7 @@ python3 tools/agent/mt.py build sim
 场景从空白 NVS 的待引导状态开始，通过模拟蓝牙和 Wi-Fi 事件验证进入 Home 的真实导航流程，
 包括已保存网络列表已满的情况。
 
-`SIM_PRODUCT=minimal python3 tools/agent/mt.py sim --scenario offline_boot`
+`python3 tools/agent/mt.py sim --product minimal --scenario offline_boot`
 检查冷启动进入 Home、首次引导已推迟，以及网络、天气和音乐均未联网。无无线能力的产品接受
 `sim.set_wifi` 的 `disconnected` 请求，拒绝 `connected`；在开发助手中选择联网也会保留离线会话。
 该产品用于验证组合，不是最低内存固件。
@@ -258,12 +260,15 @@ python3 sim/cmake/gen_res_meta.py \
 
 ## Kconfig 自动同步与配置防漂移
 
-每次配置 CMake 时，`sim/cmake/gen_sdkconfig.py` 都会把固件头文件
-`build/config/sdkconfig.h` 中的宏复制到 `build/sim/gen_inc/sdkconfig.h`。
-模拟器通过 `-include` 引入这份镜像。CMake 跟踪固件头文件、缓存、所选配置文件和
-`sdkconfig.defaults` 的变化。
+`SIM_FIRMWARE_BUILD` 指定固件构建目录，默认指向根工程的 `build/`。
+模拟器矩阵和显式指定产品的命令优先使用该产品已成功完成的独立 IDF 构建。
+固件 CMake 缓存指定提供 `managed_components` 的工程。配置校验和暂存资源比对
+也使用这份固件构建。
 
-CMake 从 `build/CMakeCache.txt` 读取 `SDKCONFIG`，缺少该项时使用仓库根目录的
+每次配置 CMake 时，`sim/cmake/gen_sdkconfig.py` 都会把固件头文件
+`config/sdkconfig.h` 中的宏复制到模拟器的 `gen_inc/sdkconfig.h`。
+CMake 跟踪固件头文件、缓存、所选配置文件和 `sdkconfig.defaults` 的变化。
+CMake 从固件的 `CMakeCache.txt` 读取 `SDKCONFIG`，缺少该项时使用该工程的
 `sdkconfig`。显式指定目标构建时，校验使用对应的 `build/sdkconfig.<target>`。
 生成脚本对照固件头文件，逐项检查源码引用的 `CONFIG_*` 和全部 `CONFIG_LV_*`
 的值。发现差异时配置停止，只列出键名并提示运行 `idf.py build`。
@@ -353,7 +358,8 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。
 
-`sim.ping` 返回 `network_ready`、`weather_state`、`weather_failure`、`active_app`、
+天气服务初始化后，`sim.ping` 会包含 `weather_generation` 和 `weather_result`。
+`sim.ping` 还返回 `network_ready`、`weather_state`、`weather_failure`、`active_app`、
 `ci`、`frames` 和 `paused`，以及 `agent_api_version`、`product`、`target`、
 `panel {width,height}`、`pid`（可用时为主机进程号）和 `music_backend`。CI 会话与暂停期间 `active_app` 恒为
 `null`（生命周期查询会经 mailbox 阻塞），此时改用 `sim.tree`/`sim.find`/`sim.switcher`
@@ -480,7 +486,14 @@ label 的显示规则直接读 `sim.tree` 的渲染结构（`long_mode`、`lines
  写入模拟器数据根；请通过 `--data-dir PATH` 或 `SIM_DATA_DIR` 指定与当前会话一致的目录，
  `review_pages.py --no-launch` 连接外部模拟器时同样适用。
 
-页面之间不共享会话：`review_pages.py` 自己拉起 sim 时每个页面用独立进程（独立
+`mt.py ui --jobs 4 --save-trees` 最多并行审查四个页面。工具先根据生成的
+`mt_product_profile.h` 筛选已编入的 App，再应用各产品的页面跳过规则和状态预期。
+`review_pages.py` 的
+`--jobs` 取值为 1 到 8，默认为 1。并行进程自动分配回环端口，各自使用独立存储，
+按页面内的原顺序执行各状态。截图和控件树集中写入同一目录，报告按规格文件的
+页面顺序合并。固定端口、`--no-launch`、`--data-dir` 和 `--keep-sim` 使用单进程模式。
+
+`review_pages.py` 自己拉起 sim 时每个页面用独立进程（独立
  NVS 与 SD 目录），启动后重建文件夹具。否则一个以 `faulted`/`unmounted` 介质结尾
  的页面会被下一个页面继承，快照不再描述它自己的页面。代价是每页一次冷启动；
  `--no-launch` 驱动外部 sim 时保持单会话，不做此隔离；需要宿主侧备忘录种子时传入
@@ -491,16 +504,22 @@ label 的显示规则直接读 `sim.tree` 的渲染结构（`long_mode`、`lines
 二进制与清单中的 artifact hash；否则回退到实时 `sim.ping` 的
 product/target/panel 身份核对。若清单声明了 `config_target`，实时值必须匹配；
 旧模拟器未返回该值时，则必须通过实时进程的二进制哈希核验。外部 sim 必须以 `--ci` 启动，审查工具会在驱动
-任何页面前先检查。SD 背景目录使用较短的
-`/tmp` 路径，因为 `sd_storage_service` 的挂载路径缓冲仅 64 字节；截图与 NVS 仍位于
-调用方指定的 `--shots` 目录。正因为会放弃这层隔离，
-它是接入本次未自建会话的唯一方式：agent 端口被占用时直接报错，而不是隐式附着，
-否则第二次审查会悄悄驱动第一次审查正在导航的会话。
+任何页面前先检查。审查工具启动的会话各自使用短临时目录存放 SD、NVS 和运行数据，
+以适配 SD 挂载路径的 64 字节缓冲和天气缓存路径的 128 字节缓冲。
+并行进程在截图目录保留失败页面的模拟器日志。
+连接已有会话需显式传入 `--no-launch` 和 `--port`。
 
 每个场景独立 sim 进程 + 独立 NVS 目录（resident-app 策略与冷启动一致）。
 场景位于 `sim/ci/scenarios/`；`run_ci.sh` 遍历该目录，目录即唯一清单。覆盖内置
 App、主页快捷方式与导航、计时器、天气、PM/滚动/录音生命周期、Flybirds、音乐、
 充电、控制中心、存储，以及 agent 与验收契约。树断言为主门禁。
+
+场景步骤 `weather_fixture` 的 `files` 字段将端点名映射到测试数据文件路径，
+其中包含 `current`。运行器装好全部响应后连接 Wi-Fi，请求刷新，等待新一代数据
+达到预期状态。`wait_weather` 检查当前数据，也适用于限流后保留缓存的场景。
+两者的 `expect` 可取 `ready`（默认）、`degraded` 或 `rate_limited`，默认超时 10 秒。
+`wait_pm` 推进 UI 的同时轮询 `sim.pm`，等到指定的 `pm_state`，默认超时 3 秒。
+各等待步骤可用 `timeout_ms` 指定时限，受场景总时限约束。
 
 `tap_image` 按十六进制 `semantic` ID 查找图标。`tap_text` 和 `long_press_text`
 精确匹配文字。三者跳过隐藏或禁用的分支，找到可点击的祖先控件。目标被裁剪时，

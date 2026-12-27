@@ -17,7 +17,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # the default follow the product from the most recent root idf.py build.
 get_filename_component(MT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-set(_sim_device_profile "${MT_ROOT}/build/mt_product_profile.h")
+set(SIM_FIRMWARE_BUILD "${MT_ROOT}/build" CACHE PATH
+    "Firmware build providing the SDK configuration and managed components")
+if(EXISTS "${SIM_FIRMWARE_BUILD}/CMakeCache.txt")
+    load_cache("${SIM_FIRMWARE_BUILD}" READ_WITH_PREFIX _device_
+               SDKCONFIG CMAKE_HOME_DIRECTORY)
+endif()
+if(NOT _device_CMAKE_HOME_DIRECTORY)
+    set(_device_CMAKE_HOME_DIRECTORY "${MT_ROOT}")
+endif()
+set(SIM_COMPONENTS "${_device_CMAKE_HOME_DIRECTORY}/managed_components")
+set(_sim_device_profile "${SIM_FIRMWARE_BUILD}/mt_product_profile.h")
 set(_sim_default_product "")
 if(EXISTS "${_sim_device_profile}")
     file(STRINGS "${_sim_device_profile}" _sim_product_lines
@@ -31,7 +41,7 @@ if(EXISTS "${_sim_device_profile}")
 endif()
 if(NOT _sim_default_product)
     set(_sim_target "")
-    set(_sim_device_config "${MT_ROOT}/build/config/sdkconfig.h")
+    set(_sim_device_config "${SIM_FIRMWARE_BUILD}/config/sdkconfig.h")
     if(EXISTS "${_sim_device_config}")
         file(STRINGS "${_sim_device_config}" _sim_target_lines
              REGEX "^#define CONFIG_IDF_TARGET ")
@@ -100,12 +110,12 @@ endif()
 set(SIM_PRODUCT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/mt_product_profile.h")
 mt_product_write_header("${SIM_PRODUCT_HEADER}")
 
-if(NOT EXISTS "${MT_ROOT}/managed_components/lvgl__lvgl/lvgl.h")
+if(NOT EXISTS "${SIM_COMPONENTS}/lvgl__lvgl/lvgl.h")
     message(FATAL_ERROR
         "managed_components/lvgl__lvgl is missing. Populate it with an "
         "idf.py build first; FetchContent fallback is forbidden.")
 endif()
-if(NOT EXISTS "${MT_ROOT}/managed_components/espressif__cjson/cJSON")
+if(NOT EXISTS "${SIM_COMPONENTS}/espressif__cjson/cJSON")
     message(FATAL_ERROR
         "managed_components/espressif__cjson is missing. Populate it with "
         "an idf.py build first.")
@@ -120,7 +130,7 @@ set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_LIST_DIR}/lv_conf.h" CACHE PATH "" FORCE
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
-add_subdirectory("${MT_ROOT}/managed_components/lvgl__lvgl" lvgl_build)
+add_subdirectory("${SIM_COMPONENTS}/lvgl__lvgl" lvgl_build)
 
 # ---- FreeType 2.14.3 from the pinned in-tree component (no downloads) ----
 set(FT_DISABLE_HARFBUZZ ON)
@@ -131,7 +141,7 @@ set(FT_DISABLE_ZLIB ON)
 set(SKIP_INSTALL_ALL TRUE)
 set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(
-    "${MT_ROOT}/managed_components/espressif__freetype/freetype"
+    "${SIM_COMPONENTS}/espressif__freetype/freetype"
     freetype_build)
 # Mirrors espressif__esp_lvgl_adapter/CMakeLists.txt:327-335.
 target_compile_options(freetype PRIVATE
@@ -145,7 +155,7 @@ target_link_libraries(lvgl PUBLIC freetype)
 # fopen-based ftsystem.c. LVGL 9.6 moved the port to src/font/freetype and that
 # source uses FreeType internal-header aliases FreeType 2.14 no longer exports
 # from ftheader.h.
-set(SIM_LVGL_DIR "${MT_ROOT}/managed_components/lvgl__lvgl")
+set(SIM_LVGL_DIR "${SIM_COMPONENTS}/lvgl__lvgl")
 set(SIM_LV_FTSYSTEM "${SIM_LVGL_DIR}/src/font/freetype/lv_ftsystem.c")
 if(NOT EXISTS "${SIM_LV_FTSYSTEM}")
     set(SIM_LV_FTSYSTEM "${SIM_LVGL_DIR}/src/libs/freetype/lv_ftsystem.c")
@@ -178,7 +188,7 @@ set(PNG_STATIC ON)
 set(PNG_TESTS OFF)
 set(PNG_TOOLS OFF)
 set(PNG_HARDWARE_OPTIMIZATIONS OFF)
-add_subdirectory("${MT_ROOT}/managed_components/espressif__libpng/libpng"
+add_subdirectory("${SIM_COMPONENTS}/espressif__libpng/libpng"
     libpng_build)
 
 # ---- Resource pipeline (host replica of main/CMakeLists.txt:50-206) ----
@@ -189,33 +199,33 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/resources.cmake")
 # carries the locally expanded values (including the private weather
 # endpoint/token); reconfigure whenever it or its inputs change so the sim
 # mirror stays in lockstep with the firmware.
-set(SIM_SDKCONFIG_AUTOCONF "${MT_ROOT}/build/config/sdkconfig.h")
+set(SIM_SDKCONFIG_AUTOCONF "${SIM_FIRMWARE_BUILD}/config/sdkconfig.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 set(SIM_SDKCONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sdkconfig.h")
 target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 # Compare the mirror with the SDKCONFIG used by this firmware build.
-if(EXISTS "${MT_ROOT}/build/CMakeCache.txt")
-    load_cache("${MT_ROOT}/build" READ_WITH_PREFIX _device_ SDKCONFIG)
-endif()
 if(NOT _device_SDKCONFIG)
-    set(_device_SDKCONFIG "${MT_ROOT}/sdkconfig")
+    set(_device_SDKCONFIG "${_device_CMAKE_HOME_DIRECTORY}/sdkconfig")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SIM_SDKCONFIG_AUTOCONF}"
-    "${MT_ROOT}/build/CMakeCache.txt"
+    "${SIM_FIRMWARE_BUILD}/CMakeCache.txt"
     "${_device_SDKCONFIG}"
     "${MT_ROOT}/sdkconfig.defaults")
 execute_process(
     COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/cmake/gen_sdkconfig.py"
-        "${MT_ROOT}" "${SIM_SDKCONFIG_AUTOCONF}" "${SIM_SDKCONFIG_GENERATED}"
+        "${MT_ROOT}" "${SIM_SDKCONFIG_AUTOCONF}" "${SIM_SDKCONFIG_GENERATED}.tmp"
         "${_device_SDKCONFIG}"
     RESULT_VARIABLE SIM_SDKCONFIG_RESULT)
 if(NOT SIM_SDKCONFIG_RESULT EQUAL 0)
     message(FATAL_ERROR
         "sdkconfig mirror generation failed (see message above)")
 endif()
+# This header is force-included across the simulator.
+file(COPY_FILE "${SIM_SDKCONFIG_GENERATED}.tmp" "${SIM_SDKCONFIG_GENERATED}" ONLY_IF_DIFFERENT)
+file(REMOVE "${SIM_SDKCONFIG_GENERATED}.tmp")
 
 # ---- layers under test (real sources; submodules stay untouched) ----
 set(APP_CORE "${MT_ROOT}/layers/app_manager/app_core")
@@ -252,7 +262,7 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/weather_service/src/weather_service_cache.c"
     "${MIDDLEWARE}/weather_service/src/weather_service_parse.c"
     "${MIDDLEWARE}/weather_service/src/weather_service_port.c"
-    "${MT_ROOT}/managed_components/espressif__cjson/cJSON/cJSON.c"
+    "${SIM_COMPONENTS}/espressif__cjson/cJSON/cJSON.c"
     "${MIDDLEWARE}/factory_reset_service/src/factory_reset_service.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_manager.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_operation.c"
@@ -407,7 +417,7 @@ target_include_directories(microtech_sim PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/ports/fakes"
     "${CMAKE_CURRENT_LIST_DIR}/runtime"
     "${CMAKE_CURRENT_LIST_DIR}/agent"
-    "${MT_ROOT}/managed_components/lvgl__lvgl/src"
+    "${SIM_COMPONENTS}/lvgl__lvgl/src"
     "${CMAKE_CURRENT_BINARY_DIR}"
     "${MT_ROOT}/layers/bsp/include"
     "${APP_CORE}/include"
@@ -438,7 +448,7 @@ target_include_directories(microtech_sim PRIVATE
     "${MIDDLEWARE}/onboarding_service/include"
     "${MIDDLEWARE}/weather_service/include"
     "${MIDDLEWARE}/weather_service/src"
-    "${MT_ROOT}/managed_components/espressif__cjson/cJSON"
+    "${SIM_COMPONENTS}/espressif__cjson/cJSON"
     "${MIDDLEWARE}/connectivity_manager/include"
     "${MIDDLEWARE}/wifi_service/include"
     "${MIDDLEWARE}/wifi_service/src"

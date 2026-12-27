@@ -15,7 +15,7 @@ idf.py -DMT_PRODUCT=<product-id> build       # explicit product after setting ta
 idf.py size   # only when the change touches cache, DMA reservation, or resources
 ```
 
-One target is active at a time; `set-target` replaces the local `sdkconfig`.
+The root build has one active target at a time. `set-target` replaces its local `sdkconfig`.
 Target-specific configuration lands in `sdkconfig.defaults.esp32s3` /
 `sdkconfig.defaults.esp32p4`, shared values in `sdkconfig.defaults`
 (`idf.py save-defconfig`); never edit `sdkconfig` by hand. The local `sdkconfig`
@@ -43,7 +43,17 @@ not trigger this gate. When a change affects another
 target or product, configure and build that composition as well. Changes to the
 standalone `firmware/c6-cp/` project use its own `idf.py build`.
 
-Use the log and `build/build-context.json` locally to check the artifact.
+For multiple compositions, use the per-product firmware builds with repository
+defaults. Each build writes its own `build-context.json` under
+`.cache/agent/firmware/<product>/build/`.
+
+```sh
+python3 tools/agent/mt.py list --products
+python3 tools/agent/mt.py build idf --products s3_reference,p4_reference --jobs 2
+python3 tools/agent/mt.py build idf --all --jobs 3
+```
+
+Use the log and the selected build's `build-context.json` locally to check the artifact.
 Report the outcome in the conversation, outside the commit and its message.
 
 ## Simulator Build Gate
@@ -95,6 +105,24 @@ are documented in [`doc/agent-workflow.md`](agent-workflow.md).
 `tests/integration` uses the none profile by default; sanitizers (the `*_SANITIZER` variable shown by `mt.py list`, set to `address` or `thread`) are enabled only when the change involves memory ownership or concurrency, and normally one profile matched to the risk. Host tests do not cover driver timing, RF, DMA, or power consumption; go to hardware when needed and record the verified scope.
 
 ## Verification Tiers
+
+`python3 tools/agent/mt.py verify --plan` previews the affected checks and
+products. `verify --quick` runs format, Python and host checks. Plain `verify`
+adds affected firmware builds and simulator work. `verify --accept --jobs 8`
+includes the simulator gate and Git checks, then reuses the selected
+simulators for scenarios and page reviews. App membership and board paths
+come from the product and BSP manifests. Check the plan for indirect consumers
+such as Home shortcuts and jobs that depend on local configuration or hardware.
+The planner cannot infer those from filenames alone.
+
+For another board, register its BSP manifest, Kconfig choice and root build
+profile, then add its product and design target. `list --products` resolves
+the chip and board from those manifests. Check the plan with `verify --plan
+--paths products/<id>`. A new product gets its own firmware workspace,
+integration build and fake simulator. The canonical four simulator builds
+remain a separate acceptance matrix. The simulator supports 368×448 and
+320×480 panels. Product-specific scenarios live in `sim/ci/scenarios/<id>/`
+and page exceptions in `sim/ci/review/spec.json`.
 
 **Tiers** (matching "minimal verification"):
 

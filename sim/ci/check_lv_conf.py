@@ -100,12 +100,14 @@ def main():
         '--mirror',
         default=os.path.join(MT_ROOT, 'build', 'sim', 'gen_inc', 'sdkconfig.h'),
         help='generated sdkconfig.h from sim CMake configure')
+    parser.add_argument('--device', default=os.path.join(MT_ROOT, 'build/config/sdkconfig.h'),
+                        help='device autoconf used to generate the mirror')
     args = parser.parse_args()
     errors = []
     lv_conf = parse_defines(os.path.join(SIM_ROOT, 'lv_conf.h'))
     mirror_path = args.mirror
     mirror = parse_defines(mirror_path)
-    device = parse_defines(os.path.join(MT_ROOT, 'build/config/sdkconfig.h'))
+    device = parse_defines(args.device)
     defaults = parse_defaults(os.path.join(MT_ROOT, 'sdkconfig.defaults'))
     if lv_conf is None or mirror is None:
         print('missing lv_conf.h or sim sdkconfig mirror', file=sys.stderr)

@@ -11,6 +11,10 @@
 #include <time.h>
 #include <unistd.h>
 
+/* One mailbox callback still advances exactly one simulated LVGL frame.
+ * Run those frames at the host harness's 1 ms polling cadence. */
+#define HOST_UI_TICK_US 1000U
+
 struct host_queue
 {
     uint8_t *items;
@@ -36,6 +40,7 @@ struct host_timer
     void (*callback)(void *);
     void *arg;
     uint64_t period_us;
+    bool ui_worker;
     pthread_t thread;
     pthread_mutex_t state_lock;
     pthread_cond_t state_changed;
@@ -1097,6 +1102,7 @@ esp_err_t esp_timer_create(const esp_timer_create_args_t *args,
     }
     created->callback = args->callback;
     created->arg = args->arg;
+    created->ui_worker = args->name != NULL && strcmp(args->name, "host_ui_worker") == 0;
     *timer = created;
     return ESP_OK;
 }
@@ -1108,7 +1114,8 @@ esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer,
     {
         return ESP_ERR_INVALID_ARG;
     }
-    timer->period_us = period_us;
+    timer->period_us = timer->ui_worker && period_us > HOST_UI_TICK_US
+                       ? HOST_UI_TICK_US : period_us;
     atomic_store(&timer->running, true);
     if (pthread_create(&timer->thread, NULL, _host_timer_trampoline, timer) != 0)
     {

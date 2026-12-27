@@ -446,6 +446,51 @@ class WeatherStepTest(unittest.TestCase):
         self.assertNotIn('retry_after_seconds', request)
         self.assertIs(request['refresh'], True)
 
+    def test_weather_fixture_installs_then_refreshes_after_connect(self):
+        runner = scenarios.Runner('127.0.0.1', 5002, '.')
+        previous = {'network_ready': True, 'weather_generation': 7,
+                    'weather_result': 'ready'}
+        pings = iter([previous, previous,
+                      dict(previous, weather_generation=8, weather_result='pending'),
+                      dict(previous, weather_generation=9, network_ready=False),
+                      dict(previous, weather_generation=9)])
+
+        def reply(method, params=None, timeout=None):
+            return next(pings) if method == 'sim.ping' else {}
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(runner, 'call', side_effect=reply) as rpc, \
+                patch.object(scenarios.time, 'sleep'):
+            files = {}
+            for endpoint in ('location', 'current', 'alerts'):
+                path = Path(directory) / endpoint
+                path.write_text(endpoint)
+                files[endpoint] = str(path)
+            runner._step({'cmd': 'weather_fixture', 'files': files})
+
+        self.assertEqual(list(pings), [])
+        expected = [('sim.set_weather', {'endpoint': name, 'body': name, 'refresh': False})
+                    for name in files]
+        expected.append(('sim.set_wifi', {'state': 'connected'}))
+        expected.append(('sim.set_weather', {'endpoint': 'current', 'body': 'current',
+                                             'refresh': True}))
+        self.assertEqual([rpc_call.args for rpc_call in rpc.call_args_list
+                          if rpc_call.args[0] != 'sim.ping'], expected)
+
+    def test_wait_weather_accepts_rate_limited_with_cached_generation(self):
+        runner = scenarios.Runner('127.0.0.1', 5002, '.')
+        ready = {'network_ready': True, 'weather_generation': 7, 'weather_result': 'ready'}
+        pings = [ready, dict(ready, weather_result='rate_limited')]
+        with patch.object(runner, 'call', side_effect=pings) as rpc, \
+                patch.object(scenarios.time, 'sleep'):
+            runner._step({'cmd': 'wait_weather', 'expect': 'rate_limited'})
+        self.assertEqual(rpc.call_count, 2)
+
+    def test_wait_weather_rejects_nonpositive_timeout(self):
+        runner = scenarios.Runner('127.0.0.1', 5002, '.')
+        with self.assertRaisesRegex(AssertionError, 'timeout_ms must be greater than zero'):
+            runner._step({'cmd': 'wait_weather', 'timeout_ms': 0})
+
 
 class FlybirdsRestartRegressionTest(unittest.TestCase):
     def _run(self, surface):
@@ -502,6 +547,53 @@ class FlybirdsRestartRegressionTest(unittest.TestCase):
         self.assertLess(surface.restart_frames, 5,
                         'stale HUD must be rejected immediately after restart')
         self.assertNotIn('flybirds_second_over_zero.png', surface.screenshots)
+
+
+class WaitPmStepTest(unittest.TestCase):
+    def _run(self, step, states, deadline=None):
+        runner = scenarios.Runner('127.0.0.1', 5002, '.')
+        runner.deadline = deadline
+        now, calls = [0.0], []
+
+        def call(method, params=None, timeout=None, **kwargs):
+            calls.append((method, timeout))
+            if method == 'sim.pm':
+                return {'pm_state': states.pop(0)}
+            return {}
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with patch.object(scenarios.time, 'monotonic', side_effect=lambda: now[0]), \
+                patch.object(scenarios.time, 'sleep', side_effect=sleep), \
+                patch.object(runner, 'call', side_effect=call):
+            try:
+                runner._step(step)
+            except Exception as exc:
+                return calls, exc
+        return calls, None
+
+    def test_intermediate_state_steps_until_matching(self):
+        calls, error = self._run(
+            {'cmd': 'wait_pm', 'pm_state': 2, 'timeout_ms': 100}, [0, 1, 2])
+        self.assertIsNone(error)
+        self.assertEqual([call[0] for call in calls], [
+            'sim.pm', 'sim.step', 'sim.pm', 'sim.step', 'sim.pm'])
+        self.assertTrue(all(0 < call[1] <= 0.1 for call in calls))
+
+    def test_expired_wait_fails_with_diagnostic(self):
+        calls, error = self._run(
+            {'cmd': 'wait_pm', 'pm_state': 2, 'timeout_ms': 50}, [0] * 10)
+        self.assertIsInstance(error, AssertionError)
+        self.assertRegex(str(error), r'wait_pm timeout.*0.*2')
+        self.assertTrue(any(call[0] == 'sim.step' for call in calls))
+
+    def test_scenario_deadline_takes_priority(self):
+        calls, error = self._run(
+            {'cmd': 'wait_pm', 'pm_state': 2, 'timeout_ms': 5000},
+            [0] * 10, deadline=0.03)
+        self.assertIsInstance(error, scenarios.ScenarioTimeout)
+        self.assertTrue(all(call[1] <= 0.03 for call in calls))
 
 
 class _AcceptanceSocket:

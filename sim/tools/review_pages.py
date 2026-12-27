@@ -40,22 +40,25 @@ Usage:
   python3 sim/tools/review_pages.py --spec sim/ci/review/spec.json
       [--pages settings/wifi,...] [--shots DIR]
       [--build build/sim] [--build-context PATH] [--port 0|N]
-      [--no-launch] [--keep-sim] [--report out.json]
+      [--no-launch] [--keep-sim] [--jobs N] [--report out.json]
 
 Exit non-zero on any lint or driver failure. Snapshots are always written to
 the selected shots directory and are never compared with a stored baseline.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 MT_ROOT = os.path.dirname(os.path.dirname(TOOLS_DIR))
@@ -77,9 +80,9 @@ def _port_open(host, port):
 
 def _stop_sim(proc, runner):
     """Retire one headless session so the next page starts from boot."""
-    if runner is not None:
+    if runner is not None and runner.sock is not None:
         try:
-            runner.call('sim.exit')
+            runner.call('sim.exit', timeout=1)
         except Exception:
             pass
         runner.close()
@@ -92,51 +95,43 @@ def _stop_sim(proc, runner):
             proc.wait()
 
 
-_PORT_ALLOCATOR_LOCK = None
 _PORT_RESERVATION_LOCK = None
 
 
 def _allocate_port():
     """Return an unused loopback port reserved through simulator startup."""
-    global _PORT_ALLOCATOR_LOCK, _PORT_RESERVATION_LOCK
-    lock_path = os.path.join(os.environ.get('TMPDIR') or '/tmp',
-                             'microtech-sim-port-allocator.lock')
-    _PORT_ALLOCATOR_LOCK = open(lock_path, 'w')
-    fcntl.flock(_PORT_ALLOCATOR_LOCK.fileno(), fcntl.LOCK_EX)
-    while True:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind(('127.0.0.1', 0))
-            port = sock.getsockname()[1]
-        reservation_path = os.path.join(
-            os.environ.get('TMPDIR') or '/tmp',
-            'microtech-sim-port-%d.lock' % port)
-        reservation = open(reservation_path, 'w')
-        try:
-            fcntl.flock(reservation.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            reservation.close()
-            continue
-        _PORT_RESERVATION_LOCK = reservation
-        return port
+    global _PORT_RESERVATION_LOCK
+    locks = Path(os.environ.get('TMPDIR') or '/tmp')
+    # Once reserved, only this port needs protection through startup.
+    with (locks / 'microtech-sim-port-allocator.lock').open('w') as allocator:
+        fcntl.flock(allocator, fcntl.LOCK_EX)
+        while True:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind(('127.0.0.1', 0))
+                port = sock.getsockname()[1]
+                reservation = (locks / ('microtech-sim-port-%d.lock' % port)).open('w')
+                try:
+                    fcntl.flock(reservation, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    reservation.close()
+                    continue
+                _PORT_RESERVATION_LOCK = reservation
+                return port
 
 
 def _release_port_allocator():
-    global _PORT_ALLOCATOR_LOCK, _PORT_RESERVATION_LOCK
+    global _PORT_RESERVATION_LOCK
     if _PORT_RESERVATION_LOCK is not None:
         _PORT_RESERVATION_LOCK.close()
         _PORT_RESERVATION_LOCK = None
-    if _PORT_ALLOCATOR_LOCK is not None:
-        fcntl.flock(_PORT_ALLOCATOR_LOCK.fileno(), fcntl.LOCK_UN)
-        _PORT_ALLOCATOR_LOCK.close()
-        _PORT_ALLOCATOR_LOCK = None
 
 
-
-def _launch_sim(build, port, shots, sd):
+def _launch_sim(build, port, work, log_path):
     # Concurrent reviews share the binary. Keep NVS and data private on
     # every boot, including page and fresh-state restarts.
-    nvs = os.path.join(shots, 'review_nvs')
-    data = os.path.join(shots, 'review_data')
+    nvs = os.path.join(work, 'review_nvs')
+    data = os.path.join(work, 'review_data')
+    sd = os.path.join(work, 'sd')
     shutil.rmtree(nvs, ignore_errors=True)
     shutil.rmtree(sd, ignore_errors=True)
     shutil.rmtree(data, ignore_errors=True)
@@ -144,11 +139,11 @@ def _launch_sim(build, port, shots, sd):
     environment = dict(os.environ)
     environment['SIM_DATA_DIR'] = data
     try:
-        with open(os.path.join(shots, 'review_sim.log'), 'wb') as log:
+        with open(log_path, 'wb') as log:
             proc = subprocess.Popen(
                 [os.path.join(build, 'microtech_sim'), '--headless', '--ci', '--setup-complete',
                  '--res-dir', os.path.join(build, 'sim_res_fs'),
-                 '--nvs-dir', nvs, '--sd-dir', sd, '--out-dir', shots,
+                 '--nvs-dir', nvs, '--sd-dir', sd, '--out-dir', work,
                  '--agent-port', str(port)], stdout=log, stderr=subprocess.STDOUT,
                 env=environment)
         deadline = time.monotonic() + 60
@@ -157,7 +152,7 @@ def _launch_sim(build, port, shots, sd):
                 raise RuntimeError('sim exited during launch; see %s' % log.name)
             if _port_open('127.0.0.1', port):
                 return proc
-            time.sleep(0.05)
+            time.sleep(0.01)
         _stop_sim(proc, None)
         raise RuntimeError('sim agent did not come up on port %d' % port)
     finally:
@@ -566,31 +561,26 @@ def _reachable(node, ancestors, vw, vh):
     return True
 
 
-def _build_product(build):
-    """Return the product id written by the simulator build, if available."""
-    profile = os.path.join(build, 'mt_product_profile.h')
+def _build_profile(build):
+    """Match review pages to the Apps compiled into this simulator."""
     try:
-        with open(profile, encoding='utf-8', errors='replace') as handle:
-            for line in handle:
-                prefix = '#define MT_PRODUCT_NAME "'
-                if line.startswith(prefix):
-                    return line[len(prefix):].split('"', 1)[0]
+        profile = (Path(build) / 'mt_product_profile.h').read_text(encoding='utf-8')
     except OSError:
-        pass
-    return ''
+        return '', None
+    product = re.search(r'^#define MT_PRODUCT_NAME "([^"]+)"', profile, re.M)
+    apps = re.findall(r'^#define MT_PRODUCT_HAS_(\w+)_APP 1$', profile, re.M)
+    return product[1] if product else '', {app.lower() for app in apps} or None
 
 
-def _apply_product_overrides(spec, product):
+def _apply_product_overrides(spec, product, apps=None):
     """Apply the selected product's review expectations to the shared spec."""
     overrides = (spec.get('product_overrides') or {}).get(product, {})
-    if not overrides:
-        return spec
     skip_pages = set(overrides.get('skip_pages') or [])
     state_overrides = overrides.get('states') or {}
     pages = []
     for page in spec['pages']:
         page_key = '%s/%s' % (page['app'], page.get('page', 'root'))
-        if page_key in skip_pages:
+        if page_key in skip_pages or (apps is not None and page['app'] not in apps):
             continue
         for state in page.get('states', []):
             state_key = '%s/%s' % (page_key, state['name'])
@@ -834,41 +824,83 @@ def main():
                     help='leave the sim running after the review for interactive '
                          'probing instead of sending sim.exit')
     ap.add_argument('--report', default=None)
+    ap.add_argument('--jobs', type=int, choices=range(1, 9), default=1,
+                    help='review up to N pages in isolated simulators')
     args = ap.parse_args()
+    if args.jobs > 1 and (args.port or args.no_launch or args.keep_sim or
+                          args.data_dir is not None):
+        ap.error('--jobs > 1 requires isolated sessions with automatic ports')
+    if args.no_launch and not args.port:
+        ap.error('--no-launch requires an explicit --port')
+    if args.data_dir is not None and not args.no_launch:
+        ap.error('--data-dir is only used with --no-launch')
+    profile_dir = args.build
+    if args.no_launch and args.build_context:
+        context = _load_build_context(args.shots, args.build, args.build_context)
+        if context:
+            profile_dir = Path(_context_artifact_path(context)).parent
     with open(args.spec, encoding='utf-8') as handle:
-        spec = _apply_product_overrides(json.load(handle), _build_product(args.build))
+        spec = _apply_product_overrides(json.load(handle), *_build_profile(profile_dir))
     try:
         spec['pages'] = _selected_pages(spec, args.pages, args.state)
+        _session_ownership(args.no_launch, args.port and
+                           _port_open('127.0.0.1', args.port), args.port)
     except ValueError as error:
         ap.error(str(error))
-    if args.port == 0:
-        if args.no_launch:
-            ap.error('--no-launch requires an explicit --port')
-        args.port = _allocate_port()
     if args.shots is None:
         os.makedirs(args.build, exist_ok=True)
         args.shots = tempfile.mkdtemp(prefix='review-', dir=args.build)
+    os.makedirs(args.shots, exist_ok=True)
 
-    proc = None
+    pages = spec['pages']
+    if args.jobs == 1 or len(pages) == 1:
+        report = _review_session(args, spec)
+    else:
+        # Start pages with more fixture steps early. Keep the report in spec
+        # order even when the workers finish in a different order.
+        def cost(index):
+            return sum(1 + len(state.get('seed', []))
+                       for state in pages[index]['states'])
+
+        with ProcessPoolExecutor(max_workers=min(args.jobs, len(pages))) as pool:
+            jobs = {i: pool.submit(_review_page, args, pages[i])
+                    for i in sorted(range(len(pages)), key=cost, reverse=True)}
+            reports = [jobs[i].result() for i in range(len(pages))]
+        report = _merge_reviews(reports)
+    sys.exit(_report_review(args, report))
+
+
+def _review_page(args, page):
+    key = '%s__%s' % (page['app'], page.get('page', 'root'))
+    log_path = Path(args.shots) / (key + '.log')
     try:
-        owns_sim = _session_ownership(args.no_launch,
-                                      _port_open('127.0.0.1', args.port),
-                                      args.port)
-    except ValueError as error:
-        ap.error(str(error))
-    if owns_sim and args.data_dir is not None:
-        ap.error('--data-dir is only used with --no-launch')
-    runner = Runner('127.0.0.1', args.port, args.shots)
-    runner.data_dir = (os.path.join(args.shots, 'review_data') if owns_sim
+        report = _review_session(args, {'pages': [page]}, log_path)
+    except Exception as error:
+        return {'checked': 0, 'snapshots': 0, 'hardware_only': [],
+                'failures': ['%s: driver error: %s' % (key, error)],
+                'viewport': None, 'build_context': None, 'build_context_error': None}
+    if not report['failures']:
+        log_path.unlink(missing_ok=True)
+    return report
+
+
+def _review_session(args, spec, log_path=None):
+    proc = None
+    owns_sim = not args.no_launch
+    # The SD mount and weather cache paths must fit 64 and 128 bytes.
+    # Only finished screenshots and trees use the caller's evidence directory.
+    work = tempfile.mkdtemp(prefix='mt-review-') if owns_sim else None
+    log_path = log_path or Path(args.shots) / 'review_sim.log'
+    runner = Runner('127.0.0.1', args.port, work or args.shots)
+    runner.data_dir = (os.path.join(work, 'review_data') if owns_sim
                        else (args.data_dir or os.environ.get('SIM_DATA_DIR')))
-    # sd_storage_service keeps its mount path in a 64-byte buffer.
-    sd_dir = tempfile.mkdtemp(prefix='mt-review-sd-') if owns_sim else None
 
     def boot():
         nonlocal proc
         if proc is not None:
             _stop_sim(proc, runner)
-        proc = _launch_sim(args.build, args.port, args.shots, sd_dir)
+        runner.port = args.port or _allocate_port()
+        proc = _launch_sim(args.build, runner.port, work, log_path)
         runner.connect()
 
     try:
@@ -876,12 +908,14 @@ def main():
             boot()
         else:
             runner.connect()
-        _run_spec(runner, spec, args, boot if owns_sim else None)
+        return _run_spec(runner, spec, args, boot if owns_sim else None)
     finally:
-        if not args.keep_sim:
-            _stop_sim(proc, None)
-            if sd_dir:
-                shutil.rmtree(sd_dir, ignore_errors=True)
+        if owns_sim and not args.keep_sim:
+            # Close the RPC socket before waiting for the server's client thread.
+            _stop_sim(proc, runner)
+            shutil.rmtree(work, ignore_errors=True)
+        elif owns_sim:
+            print('sim port=%d storage=%s' % (runner.port, work))
         runner.close()
 
 
@@ -1042,26 +1076,45 @@ def _load_build_context(shots, build, explicit=None):
     return None
 
 
-def _report_review(args, checked, snapshots, hardware_only, failures,
-                   vw, vh, build_context, build_context_error):
+def _merge_reviews(reports):
+    def identity(report):
+        context = report['build_context']
+        if context and context.get('kind') == 'runtime':
+            # Each worker observed the same unmanifested binary at its own time.
+            return dict(context, generated_at=None)
+        return context
+
+    # A worker can fail before its initial ping. Keep the failure and compare
+    # the identities of all workers that reached the simulator.
+    connected = [report for report in reports if report['viewport'] is not None]
+    merged = dict(connected[0] if connected else reports[0])
+    for report in connected[1:]:
+        if report['viewport'] != merged['viewport']:
+            raise ValueError('page workers used different viewports')
+        if identity(report) != identity(merged):
+            raise ValueError('page workers used different simulator builds')
+        if report.get('build_context_error'):
+            merged['build_context_error'] = report['build_context_error']
+    for key in ('checked', 'snapshots'):
+        merged[key] = sum(report[key] for report in reports)
+    for key in ('hardware_only', 'failures'):
+        merged[key] = [item for report in reports for item in report[key]]
+    return merged
+
+
+def _report_review(args, report):
+    checked = report['checked']
+    snapshots = report['snapshots']
+    failures = report['failures']
     print('ui-review: %d states checked, %d snapshots, %d failures'
           % (checked, snapshots, len(failures)))
-    print('  hardware-only=%d' % len(hardware_only))
+    print('  hardware-only=%d' % len(report['hardware_only']))
     for failure in failures:
         print('   -', failure)
     if args.report:
         with open(args.report, 'w') as handle:
-            json.dump({
-                'checked': checked,
-                'snapshots': snapshots,
-                'hardware_only': hardware_only,
-                'failures': failures,
-                'shots': os.path.abspath(args.shots),
-                'viewport': {'w': vw, 'h': vh},
-                'build_context': build_context,
-                'build_context_error': build_context_error,
-            }, handle, indent=1)
-    return 1 if failures or not checked else 0
+            json.dump(dict(report, shots=os.path.abspath(args.shots)), handle, indent=1)
+    return 1 if failures or not checked or checked != snapshots else 0
 
 
 def _run_spec(runner, spec, args, boot):
@@ -1095,10 +1148,11 @@ def _run_spec(runner, spec, args, boot):
     # Resolve the identity contract before driving pages. Running the whole
     # state matrix first only to report a missing or mismatched manifest hides
     # the real problem behind dozens of secondary driver failures.
+    report = {'checked': 0, 'snapshots': 0, 'hardware_only': hardware_only,
+              'failures': failures, 'viewport': {'w': vw, 'h': vh},
+              'build_context': build_context, 'build_context_error': build_context_error}
     if failures:
-        sys.exit(_report_review(
-            args, checked, snapshots, hardware_only, failures,
-            vw, vh, build_context, build_context_error))
+        return report
     for page in spec['pages']:
         key = '%s/%s' % (page['app'], page.get('page', 'root'))
         first_state = True
@@ -1171,9 +1225,8 @@ def _run_spec(runner, spec, args, boot):
             except Exception as exc:  # noqa: BLE001
                 failures.append('%s: driver error: %s' % (name, exc))
 
-    sys.exit(_report_review(
-        args, checked, snapshots, hardware_only, failures,
-        vw, vh, build_context, build_context_error))
+    report.update(checked=checked, snapshots=snapshots)
+    return report
 
 
 if __name__ == '__main__':

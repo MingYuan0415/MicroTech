@@ -4,7 +4,7 @@
 # fresh NVS directory). Scenario fixtures use the S3 368x448 structural
 # baseline; set SIM_PRODUCT in the environment to run another product.
 #
-# Usage: sim/ci/run_ci.sh [build-dir] [--scenario NAME]... [--log-dir DIR]
+# Usage: sim/ci/run_ci.sh [build-dir] [--product ID] [--scenario NAME]... [--log-dir DIR]
 #        [--no-build] [--jobs N] [--keep-going]
 set -e
 
@@ -17,9 +17,10 @@ KEEP_GOING=0
 
 usage() {
     cat <<'EOF'
-usage: sim/ci/run_ci.sh [build-dir] [--scenario NAME]... [--log-dir DIR]
+usage: sim/ci/run_ci.sh [build-dir] [--product ID] [--scenario NAME]... [--log-dir DIR]
                         [--no-build] [--jobs N] [--keep-going]
 
+  --product ID    select the simulator product (defaults to SIM_PRODUCT or s3_reference)
   --no-build      reuse an existing build (CMake cache, binary and resources)
   --jobs N        run up to N scenarios concurrently (default: 1)
   --keep-going    continue after a failed scenario/assertion for diagnosis
@@ -30,6 +31,11 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --product)
+            [ $# -ge 2 ] || { echo "ERROR: --product needs an id" >&2; exit 2; }
+            SIM_PRODUCT="$2"
+            shift 2
+            ;;
         --scenario)
             [ $# -ge 2 ] || { echo "ERROR: --scenario needs a name" >&2; exit 2; }
             SCENARIOS="$SCENARIOS $2"
@@ -129,8 +135,6 @@ if [ -n "$SCENARIOS" ]; then
 fi
 
 # Keep the selected artifact stable while scenarios use their private data and ports.
-DEVICE_PRODUCT="$(sed -n 's/^#define MT_PRODUCT_NAME "\([^"]*\)"/\1/p' "$ROOT/build/mt_product_profile.h" 2>/dev/null | head -n 1)"
-
 exec 9>"$BUILD/.sim-ci-build.lock"
 if [ "$NO_BUILD" -eq 1 ]; then
     flock -s 9
@@ -149,7 +153,11 @@ fi
 python3 "$ROOT/sim/tools/build_context.py" --build "$BUILD" \
     --artifact "$BUILD/microtech_sim" --out "$LOG_DIR/build-context.json" \
     --reuse-product "$SIM_PRODUCT"
-python3 "$ROOT/sim/ci/check_lv_conf.py" --mirror "$BUILD/gen_inc/sdkconfig.h"
+DEVICE_BUILD="$(sed -n 's/^SIM_FIRMWARE_BUILD:PATH=//p' "$BUILD/CMakeCache.txt")"
+DEVICE_BUILD="${DEVICE_BUILD:-$ROOT/build}"
+DEVICE_PRODUCT="$(sed -n 's/^#define MT_PRODUCT_NAME "\([^"]*\)"/\1/p' "$DEVICE_BUILD/mt_product_profile.h" 2>/dev/null | head -n 1)"
+python3 "$ROOT/sim/ci/check_lv_conf.py" --mirror "$BUILD/gen_inc/sdkconfig.h" \
+    --device "$DEVICE_BUILD/config/sdkconfig.h"
 
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mt-ci.XXXXXX")"
 cleanup() {
@@ -158,10 +166,10 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 SIM_PRODUCT_CACHE="$(sed -n 's/^SIM_PRODUCT:STRING=//p' "$BUILD/CMakeCache.txt" 2>/dev/null || true)"
-if [ -d "$ROOT/build/esp-idf/main/app_res_fs" ] &&
+if [ -d "$DEVICE_BUILD/esp-idf/main/app_res_fs" ] &&
         [ -n "$DEVICE_PRODUCT" ] &&
         [ "$SIM_PRODUCT_CACHE" = "$DEVICE_PRODUCT" ]; then
-    diff -rq "$BUILD/sim_res_fs" "$ROOT/build/esp-idf/main/app_res_fs" \
+    diff -rq "$BUILD/sim_res_fs" "$DEVICE_BUILD/esp-idf/main/app_res_fs" \
         || { echo "ERROR: staged resources differ from device staging" >&2; exit 1; }
 else
     echo "note: staging parity skipped for simulator=${SIM_PRODUCT_CACHE:-unknown} device=${DEVICE_PRODUCT:-unknown}"

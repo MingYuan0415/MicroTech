@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Token-efficient command wrapper for repository agent workflows.
 
-The wrapper is a presentation layer only: the wrapped command decides pass or
-fail, and its complete output is kept under `.cache/agent/logs/`. The summary
-printed to the agent is bounded, while the log path always remains available.
+The wrapper selects and runs project commands, retaining their full output
+under `.cache/agent/logs/` and printing a bounded summary with the log path.
 
 Usage:
     python3 tools/agent/mt.py list
+    python3 tools/agent/mt.py list --products
+    python3 tools/agent/mt.py verify --plan
+    python3 tools/agent/mt.py verify --accept --jobs 8
+    python3 tools/agent/mt.py build idf --all --jobs 3
     python3 tools/agent/mt.py build apps
     python3 tools/agent/mt.py build sim
     python3 tools/agent/mt.py test apps
@@ -38,6 +41,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -47,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from sim.tools import build_context
 from tools import format_sources
+from tools.agent import products, verify
 
 BUILD_ROOT = Path(os.environ.get("MT_BUILD_ROOT", ROOT / "build" / "agent"))
 LOG_ROOT = Path(os.environ.get("MT_LOG_ROOT", ROOT / ".cache" / "agent" / "logs"))
@@ -107,6 +112,7 @@ class Suite:
     source: Path
     sanitizer_var: str | None
     tags: tuple[str, ...] = ()
+    product: str | None = None
 
 
 @dataclass(frozen=True)
@@ -127,6 +133,26 @@ SIM_BUILDS = (
 
 class UsageError(RuntimeError):
     """An environment or usage problem that the agent can fix."""
+
+
+def _products(names: str | None = None) -> list[products.Product]:
+    try:
+        catalog = products.catalog(ROOT)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise UsageError(f"cannot read product manifests: {error}") from error
+    if names is None:
+        return list(catalog.values())
+    selected = dict.fromkeys(names.split(","))
+    for name in selected:
+        if name not in catalog:
+            raise UsageError(f"unknown product {name!r}, available: {', '.join(catalog)}")
+    return [catalog[name] for name in selected]
+
+
+def _product(name: str) -> products.Product:
+    if "," in name:
+        raise UsageError("--product expects one product")
+    return _products(name)[0]
 
 
 @lru_cache(maxsize=1)
@@ -361,7 +387,8 @@ def _exclusive_lock(path: Path, shared: bool = False):
 
 
 def _run(cmd: list[str], log_path: Path, timeout: int,
-         cwd: Path | None = None, append: bool = False) -> tuple[int, float, int]:
+         cwd: Path | None = None, append: bool = False,
+         env: dict[str, str] | None = None) -> tuple[int, float, int]:
     """Run a command with output redirected to a log file.
 
     Returns (returncode, seconds, raw_log_bytes). The process gets its own
@@ -385,7 +412,7 @@ def _run(cmd: list[str], log_path: Path, timeout: int,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
                 text=True,
-                env=_base_env(),
+                env={**_base_env(), **(env or {})},
                 start_new_session=True,
             )
         except OSError as error:
@@ -677,10 +704,10 @@ def _build_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
     configure = [
         "cmake", "-S", str(suite.source), "-B", str(build), "-G", "Ninja",
     ]
-    if suite.alias == "integration-p4":
-        configure.extend(["-DMT_TARGET=esp32p4",
-                          "-DMT_BOARD=waveshare_esp32_p4_wifi6_touch_lcd_3_5",
-                          "-DMT_PRODUCT=p4_reference"])
+    if suite.product or suite.alias == "integration-p4":
+        product = _product(suite.product or "p4_reference")
+        configure.extend([f"-DMT_TARGET={product.target}", f"-DMT_BOARD={product.board}",
+                          f"-DMT_PRODUCT={product.name}"])
     if suite.sanitizer_var:
         configure.append(f"-D{suite.sanitizer_var}={profile}")
     rc, seconds, _ = _run(configure, log, timeout)
@@ -698,13 +725,49 @@ def _build_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
     )
 
 
-def _require_sim_env() -> None:
+def _sim_spec(name: str) -> SimBuild:
+    for spec in SIM_BUILDS:
+        if spec.product == name and spec.music_backend == "fake":
+            return spec
+    return SimBuild(f"{name}-fake", f"build/sim-gate/products/{name}", name, "fake")
+
+
+def _firmware_build(spec: SimBuild | None) -> Path:
+    if spec:
+        isolated = products.workspace(ROOT, spec.product) / "build"
+        if (isolated / "build-context.json").is_file():
+            return isolated
+    return ROOT / "build"
+
+
+def _idf_lock(name: str | None = None) -> Path:
+    if name:
+        return products.workspace(ROOT, name) / ".lock"
+    return ROOT / ".cache/agent/logs/.idf-build.lock"
+
+
+@contextlib.contextmanager
+def _sim_inputs(configurations, exclusive: bool = False):
+    # Root fullclean removes build/sim and build/sim-gate. Product cleans
+    # replace the SDK mirror and resource tree used by the parity check.
+    with contextlib.ExitStack() as locks:
+        locks.enter_context(_exclusive_lock(_idf_lock(), shared=True))
+        names = {spec.product for spec in configurations if spec is not None}
+        if names:
+            locks.enter_context(_exclusive_lock(ROOT / "build/.sim-gate.lock", shared=not exclusive))
+        for name in sorted(names):
+            locks.enter_context(_exclusive_lock(_idf_lock(name), shared=True))
+        yield
+
+
+def _require_sim_env(configurations=SIM_BUILDS) -> None:
     if not os.environ.get("IDF_PATH"):
         raise UsageError("IDF_PATH is unset; source the ESP-IDF export script first")
-    if not (ROOT / "build/config/sdkconfig.h").is_file():
-        raise UsageError(
-            "build/config/sdkconfig.h is missing; run `idf.py build` once"
-        )
+    for spec in configurations:
+        header = _firmware_build(spec) / "config/sdkconfig.h"
+        if not header.is_file():
+            command = f"mt.py build idf --product {spec.product}" if spec else "idf.py build"
+            raise UsageError(f"{_rel(header)} is missing; run `{command}` once")
 
 
 def _device_product() -> str:
@@ -724,13 +787,14 @@ def _device_product() -> str:
 
 
 def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
-                             log: Path, append: bool) -> tuple[int, float]:
+                             log: Path, append: bool, workers: int = 1) -> tuple[int, float]:
     build = ROOT / (spec.directory if spec is not None else "build/sim")
     if clean:
         shutil.rmtree(build, ignore_errors=True)
     with _exclusive_lock(build / ".sim-ci-build.lock"):
+        (build / "build-context.json").unlink(missing_ok=True)
         configure = ["cmake", "-S", str(ROOT / "sim"), "-B", str(build), "-G",
-                     "Ninja"]
+                     "Ninja", f"-DSIM_FIRMWARE_BUILD:PATH={_firmware_build(spec)}"]
         if spec is not None:
             configure.extend([
                 f"-DSIM_PRODUCT={spec.product}",
@@ -743,11 +807,15 @@ def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
         rc, seconds, _ = _run(configure, log, timeout, append=append)
         if rc != 0:
             return rc, seconds
+        env = {}
+        if workers > 1:
+            env["CMAKE_BUILD_PARALLEL_LEVEL"] = verify.build_jobs(workers)
         rc, build_seconds, _ = _run(
             ["cmake", "--build", str(build), "--", "--quiet"],
             log,
             timeout,
             append=True,
+            env=env,
         )
         if rc == 0 and _build_context_entry(build, build / "microtech_sim", "sim") is None:
             with log.open("a", encoding="utf-8") as handle:
@@ -756,13 +824,17 @@ def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
     return rc, seconds + build_seconds
 
 
-def _build_sim(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
-    _require_sim_env()
+def _build_sim(clean: bool, timeout: int,
+               spec: SimBuild | None = None) -> tuple[int, list[str], Path, float]:
+    _require_sim_env([spec])
     log = _new_log("build-sim")
     rc, seconds = _build_sim_configuration(
-        None, clean, timeout, log, append=False
+        spec, clean, timeout, log, append=False
     )
-    return rc, _build_summary("sim", rc, seconds, log), log, seconds
+    lines = _build_summary("sim", rc, seconds, log)
+    if rc == 0 and spec:
+        lines.append(f"  {spec.product}: {spec.directory}")
+    return rc, lines, log, seconds
 
 
 def _build_context_entry(build: Path, artifact: Path, kind: str) -> dict[str, object] | None:
@@ -790,21 +862,44 @@ def _build_context_entry(build: Path, artifact: Path, kind: str) -> dict[str, ob
         return None
 
 
-def _build_sim_gate(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
-    _require_sim_env()
-    with _exclusive_lock(ROOT / "build" / ".sim-gate.lock"):
-        return _build_sim_gate_locked(clean, timeout)
+def _build_sim_gate(clean: bool, timeout: int, jobs: int = 1) -> tuple[int, list[str], Path, float]:
+    with _sim_inputs(SIM_BUILDS, exclusive=True):
+        _require_sim_env()
+        return _build_sim_gate_locked(clean, timeout, min(jobs, len(SIM_BUILDS)))
 
 
-def _build_sim_gate_locked(clean: bool, timeout: int) -> tuple[int, list[str], Path, float]:
+def _sim_build_results(timeout: int, log: Path, jobs: int):
+    if jobs == 1:
+        for index, spec in enumerate(SIM_BUILDS):
+            rc, _ = _build_sim_configuration(spec, False, timeout, log, append=index != 0)
+            yield spec, rc
+        return
+
+    # Keep concurrent CMake output separate, then publish one ordered gate log.
+    with tempfile.TemporaryDirectory(dir=LOG_ROOT) as temp:
+        def build(spec):
+            return _build_sim_configuration(spec, False, timeout, Path(temp) / spec.name,
+                                            append=False, workers=jobs)
+
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(build, SIM_BUILDS))
+        with _open_log(log) as handle:
+            for spec in SIM_BUILDS:
+                handle.write(f"\n# configuration: {spec.name}\n")
+                handle.write(_read_log(Path(temp) / spec.name))
+        for spec, (rc, _) in zip(SIM_BUILDS, results):
+            yield spec, rc
+
+
+def _build_sim_gate_locked(clean: bool, timeout: int, jobs: int) -> tuple[int, list[str], Path, float]:
     log = _new_log("build-sim-gate")
     started = time.monotonic()
     failed: SimBuild | None = None
     gate_root = ROOT / "build" / "sim-gate"
     if clean:
         shutil.rmtree(gate_root, ignore_errors=True)
-    for index, spec in enumerate(SIM_BUILDS):
-        rc, _ = _build_sim_configuration(spec, False, timeout, log, append=index != 0)
+    (gate_root / "build-context.json").unlink(missing_ok=True)
+    for spec, rc in _sim_build_results(timeout, log, jobs):
         if rc != 0:
             failed = spec
             break
@@ -889,16 +984,11 @@ def _idf_size(build: Path, log: Path, timeout: int) -> tuple[int, float, int]:
 def _build_idf(clean: bool, timeout: int, coredump: bool = False,
                idf_target: str | None = None,
                size: bool = False,
-               display_diagnostics: bool = False) -> tuple[int, list[str], Path, float]:
+               display_diagnostics: bool = False,
+               product: products.Product | None = None) -> tuple[int, list[str], Path, float]:
     if not shutil.which("idf.py") or not os.environ.get("IDF_PATH"):
         raise UsageError("idf.py/IDF_PATH is unavailable; source the export script first")
     log = _new_log("build-idf")
-    build = ROOT / "build"
-    base = ["idf.py", "-B", str(build)]
-    if clean:
-        rc, seconds, _ = _run([*base, "fullclean"], log, timeout)
-        if rc != 0:
-            return rc, _build_summary("idf", rc, seconds, log), log, seconds
     # IDF preserves values in SDKCONFIG after overlays leave SDKCONFIG_DEFAULTS.
     # Use one generated config per target and overlay combination.
     overlays = []
@@ -906,11 +996,34 @@ def _build_idf(clean: bool, timeout: int, coredump: bool = False,
         overlays.append("coredump")
     if display_diagnostics:
         overlays.append("display-diagnostics")
-    if idf_target:
+    project = ROOT
+    build = ROOT / "build"
+    if product:
+        workspace = products.workspace(ROOT, product.name)
+        project = workspace / "project"
+        build = workspace / ".".join(["build", *overlays])
+        idf_target = product.target
+        try:
+            products.sync_project(ROOT, project, _fmt_repos())
+        except (OSError, subprocess.SubprocessError) as error:
+            raise UsageError(f"cannot prepare {product.name}: {error}") from error
+
+    base = ["idf.py", "-B", str(build)]
+    env = {"IDF_TARGET": product.target} if product else {}
+    if clean and (not product or build.exists()):
+        rc, seconds, _ = _run([*base, "fullclean"], log, timeout, cwd=project, env=env)
+        if rc != 0:
+            return rc, _build_summary("idf", rc, seconds, log), log, seconds
+    if product:
+        base.extend(["-D", f"IDF_TARGET={product.target}", "-D", f"MT_BOARD={product.board}",
+                     "-D", f"MT_PRODUCT={product.name}"])
+    elif idf_target:
         base.extend(["-D", f"IDF_TARGET={idf_target}", "-D", "MT_BOARD=",
                      "-D", "MT_PRODUCT="])
     sdkconfig = ROOT / "sdkconfig"
     defaults = ["sdkconfig.defaults"]
+    if product:
+        defaults.extend(products.board_defaults(project, product))
     if display_diagnostics and not idf_target and sdkconfig.is_file():
         # Match the local firmware's settings for an on-device comparison.
         defaults.append("sdkconfig")
@@ -922,9 +1035,17 @@ def _build_idf(clean: bool, timeout: int, coredump: bool = False,
         # baseline. Recreate just this comparison config from its inputs.
         sdkconfig.unlink(missing_ok=True)
     defaults.extend(f"sdkconfig.{name}.defaults" for name in overlays)
+    if product:
+        marker = build / ".defaults-digest"
+        digest = products.config_digest(project, product, defaults)
+        if not marker.is_file() or marker.read_text() != digest:
+            sdkconfig.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
+        (build / "build-context.json").unlink(missing_ok=True)
+        (build / "mt_build_context.json").unlink(missing_ok=True)
     base.extend(["-D", f"SDKCONFIG={sdkconfig}"])
     base.extend(["-D", "SDKCONFIG_DEFAULTS=" + ";".join(defaults)])
-    rc, seconds, _ = _run([*base, "build"], log, max(timeout, 1800))
+    rc, seconds, _ = _run([*base, "build"], log, max(timeout, 1800), cwd=project, env=env)
     if rc == 0 and size:
         rc, size_seconds, _ = _idf_size(build, log, timeout)
         seconds += size_seconds
@@ -952,12 +1073,20 @@ def _build_idf(clean: bool, timeout: int, coredump: bool = False,
                 "  the firmware built but build-context.json could not be written",
                 f"  log: {_rel(log)}",
             ], log, seconds
+        if product:
+            if (entry["product"] != product.name or entry["target"] != product.target or
+                    entry["config_target"] != product.target):
+                (build / "build-context.json").unlink(missing_ok=True)
+                return 1, [f"[FAIL] unexpected firmware identity for {product.name}"], log, seconds
+            marker.write_text(digest)
         with contextlib.suppress(OSError):
             (build / "mt_build_context.json").write_text(
                 json.dumps(entry, ensure_ascii=False, indent=1) + "\n",
                 encoding="utf-8",
             )
         lines = _build_summary("idf", rc, seconds, log)
+        if product:
+            lines.append(f"  product: {product.name} ({_rel(build / 'build-context.json')})")
         if idf_target:
             lines.append(f"  target: {idf_target} ({_rel(sdkconfig)})")
         if size:
@@ -1074,7 +1203,9 @@ def _test_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
         if rc != 0:
             return rc, build_lines, build_log, build_seconds
     log = _new_log(f"test-{suite.alias}-{profile}")
-    xml = log.with_suffix(".xml")
+    # CTest resolves relative JUnit paths under --test-dir, including when
+    # MT_LOG_ROOT was passed as a relative path by a matrix caller.
+    xml = log.with_suffix(".xml").resolve()
     cmd = [
         "ctest", "--test-dir", str(build), "--no-tests=error",
         "--output-on-failure", "--output-junit", str(xml),
@@ -1085,6 +1216,8 @@ def _test_host_locked(suite: Suite, profile: str, build: Path, clean: bool,
         cmd.extend(["--repeat", repeat])
     rc, seconds, _ = _run(cmd, log, timeout)
     summary = _test_summary(suite.alias, rc, seconds, build, xml)
+    if rc == 0 and summary[0].startswith("[FAIL]"):
+        rc = 1
     if build_lines and "0 warnings" not in build_lines[0]:
         summary.insert(1, build_lines[0])
     return (
@@ -2385,7 +2518,12 @@ def _cmd_device(args: argparse.Namespace) -> int:
     return int(args.device_func(args))
 
 
-def _cmd_list(_: argparse.Namespace) -> int:
+def _cmd_list(args: argparse.Namespace) -> int:
+    if args.products:
+        for product in _products():
+            role = " (test fixture)" if product.fixture else ""
+            print(f"{product.name:20} {product.target:10} {product.board} {product.design_target}{role}")
+        return 0
     print(f"{'alias':24} {'sanitizer':34} tags")
     for suite in SUITES.values():
         print(
@@ -2393,6 +2531,38 @@ def _cmd_list(_: argparse.Namespace) -> int:
             f"{','.join(suite.tags)}"
         )
     return 0
+
+
+def _matrix(batches: list[verify.Batch], jobs: int, label: str, full: bool,
+            plan_only: bool = False) -> int:
+    batches = verify.schedule(batches, jobs)
+    if not batches:
+        print("No matching verification tasks.")
+        return 0
+    if plan_only:
+        for index, batch in enumerate(batches, 1):
+            for cmd in batch:
+                print(f"{index}  {verify.display(cmd)}")
+        return 0
+    started = time.monotonic()
+    log = _new_log(label)
+    with _open_log(log) as handle:
+        rc, lines = verify.run(ROOT, batches, jobs, handle)
+    status = "FAIL" if rc else "PASS"
+    lines.insert(0, f"[{status}] {label} ({time.monotonic() - started:.1f}s)")
+    return _finish(lines, log, label, "", rc, started, full)
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    repos = _fmt_repos()
+    try:
+        paths = (verify.selected_paths(ROOT, repos, args.paths)
+                 if args.paths else verify.changed_paths(ROOT, repos))
+        batches = verify.plan(ROOT, repos, paths, _products(), SUITES,
+                              {spec.product for spec in SIM_BUILDS}, args.quick, args.accept)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        raise UsageError(f"cannot plan verification: {error}") from error
+    return _matrix(batches, args.jobs, "verify", args.full, args.plan)
 
 
 def _cmd_build(args: argparse.Namespace) -> int:
@@ -2403,14 +2573,35 @@ def _cmd_build(args: argparse.Namespace) -> int:
         raise UsageError("--display-diagnostics is only valid with `build idf`")
     if (args.idf_target or args.size) and args.target != "idf":
         raise UsageError("--idf-target and --size are only valid with `build idf`")
+    if args.product is not None and args.target not in ("idf", "sim"):
+        raise UsageError("--product requires build idf or build sim")
+    if args.all or args.products is not None:
+        if args.target != "idf" or args.idf_target:
+            raise UsageError("--products and --all require build idf without --idf-target")
+        options = ["--timeout", str(args.timeout)]
+        for flag in ("clean", "size", "coredump", "display_diagnostics"):
+            if getattr(args, flag):
+                options.append("--" + flag.replace("_", "-"))
+        batch = [["build", "idf", "--product", item.name, *options]
+                 for item in _products(args.products)]
+        return _matrix([batch], args.jobs or 3, "build-idf-products", args.full)
+    product = _product(args.product) if args.product is not None else None
     if args.target == "idf":
-        with _exclusive_lock(LOG_ROOT / ".idf-build.lock"):
+        if product and args.idf_target:
+            raise UsageError("the product selects its IDF target")
+        with _exclusive_lock(_idf_lock(product.name if product else None)):
             rc, lines, log, _ = _build_idf(args.clean, args.timeout,
                                            coredump=args.coredump,
                                            display_diagnostics=args.display_diagnostics,
-                                           idf_target=args.idf_target, size=args.size)
+                                           idf_target=args.idf_target, size=args.size,
+                                           product=product)
     elif args.target == "sim":
-        rc, lines, log, _ = _build_sim_gate(args.clean, args.timeout)
+        if product:
+            spec = _sim_spec(product.name)
+            with _sim_inputs([spec], exclusive=args.clean):
+                rc, lines, log, _ = _build_sim(args.clean, args.timeout, spec)
+        else:
+            rc, lines, log, _ = _build_sim_gate(args.clean, args.timeout, args.jobs or 1)
     else:
         suite = SUITES.get(args.target)
         if suite is None:
@@ -2420,13 +2611,21 @@ def _cmd_build(args: argparse.Namespace) -> int:
         rc, lines, log, _ = _build_host(
             suite, args.profile, args.clean, args.timeout, args.full
         )
-    return _finish(lines, log, "build", args.target, rc, started, args.full)
+    suite = f"{args.target}/{product.name}" if product else args.target
+    return _finish(lines, log, "build", suite, rc, started, args.full)
 
 
 def _cmd_test(args: argparse.Namespace) -> int:
     suite = SUITES.get(args.suite)
     if suite is None:
         raise UsageError(f"unknown suite {args.suite!r}; run `mt.py list`")
+    if args.product is not None:
+        if args.suite != "integration":
+            raise UsageError("--product requires test integration")
+        product = _product(args.product)
+        alias = {"s3_reference": "integration", "p4_reference": "integration-p4"}.get(
+            product.name, f"integration.{product.name}")
+        suite = Suite(alias, suite.source, suite.sanitizer_var, suite.tags, product.name)
     if args.clean and args.no_build:
         raise UsageError("--clean and --no-build cannot be combined")
     started = time.monotonic()
@@ -2434,7 +2633,7 @@ def _cmd_test(args: argparse.Namespace) -> int:
         suite, args.profile, args.clean, args.timeout,
         args.filter, args.repeat, args.full, args.no_build,
     )
-    return _finish(lines, log, "test", args.suite, rc, started, args.full)
+    return _finish(lines, log, "test", suite.alias, rc, started, args.full)
 
 
 def _cmd_py(args: argparse.Namespace) -> int:
@@ -2479,10 +2678,30 @@ def _cmd_fmt(args: argparse.Namespace) -> int:
     return _finish(lines, log, "fmt", "", rc, started, args.full)
 
 
-def _cmd_sim(args: argparse.Namespace) -> int:
-    if not args.no_build:
-        _require_sim_env()
+def _cmd_simulator(args: argparse.Namespace) -> int:
+    run = _cmd_ui if args.command == "ui" else _cmd_sim
+    spec = _sim_spec(_product(args.product).name) if args.product is not None else None
+    with _sim_inputs([spec]):
+        return run(args, spec)
+
+
+def _cmd_sim(args: argparse.Namespace, spec: SimBuild | None = None) -> int:
     started = time.monotonic()
+    cases = args.scenario
+    if spec and not cases:
+        try:
+            cases = verify.scenarios(ROOT, _product(spec.product))
+        except (OSError, ValueError, TypeError) as error:
+            raise UsageError(f"cannot select scenarios for {spec.product}: {error}") from error
+        if not cases:
+            raise UsageError(f"no simulator scenarios for {spec.product}")
+    if not args.no_build:
+        if spec:
+            rc, lines, build_log, _ = _build_sim(False, args.timeout, spec)
+            if rc != 0:
+                return _finish(lines, build_log, "sim build", spec.product, rc, started, args.full)
+        else:
+            _require_sim_env([None])
     _prune_run_dirs("*-sim", 10)
     log = _new_log("sim")
     log_dir = LOG_ROOT / f"{_timestamp()}-sim"
@@ -2490,50 +2709,54 @@ def _cmd_sim(args: argparse.Namespace) -> int:
     cmd = [
         "sh", str(ROOT / "sim/ci/run_ci.sh"), "--log-dir", str(log_dir),
     ]
-    if args.no_build:
+    if spec:
+        cmd.extend([str(ROOT / spec.directory), "--product", spec.product])
+    if args.no_build or spec:
         cmd.append("--no-build")
     if args.jobs != 1:
         cmd.extend(["--jobs", str(args.jobs)])
     if args.keep_going:
         cmd.append("--keep-going")
-    for scenario in args.scenario:
+    for scenario in cases:
         cmd.extend(["--scenario", scenario])
     rc, seconds, _ = _run(cmd, log, args.timeout)
     lines = _sim_summary(rc, seconds, log, log_dir)
     if rc == 0 and args.no_build:
-        lines.insert(0, "build reused: build/sim")
+        lines.insert(0, f"build reused: {spec.directory if spec else 'build/sim'}")
+    suite = ",".join(args.scenario) or "all"
     return _finish(
-        lines, log, "sim", ",".join(args.scenario) or "all", rc, started,
+        lines, log, "sim", f"{spec.product}/{suite}" if spec else suite, rc, started,
         args.full,
     )
 
 
-def _cmd_ui(args: argparse.Namespace) -> int:
+def _cmd_ui(args: argparse.Namespace, spec: SimBuild | None = None) -> int:
     if importlib.util.find_spec("PIL") is None:
         raise UsageError(
             "Pillow is missing; install requirements-asset-pipeline.txt"
         )
     started = time.monotonic()
     _prune_run_dirs("*-ui-shots", 5)
-    if args.no_build and not (ROOT / "build/sim/microtech_sim").is_file():
+    build = ROOT / (spec.directory if spec else "build/sim")
+    if args.no_build and not (build / "microtech_sim").is_file():
         raise UsageError(
-            "build/sim/microtech_sim is missing; run `mt.py ui` without "
+            f"{_rel(build)}/microtech_sim is missing; run `mt.py ui` without "
             "--no-build first"
         )
     if not args.no_build:
-        rc, lines, build_log, _ = _build_sim(False, args.timeout)
+        rc, lines, build_log, _ = _build_sim(False, args.timeout, spec)
         if rc != 0:
             return _finish(
                 lines, build_log, "ui build", "sim", rc, started, args.full
             )
     shots = LOG_ROOT / f"{_timestamp()}-ui-shots"
     shots.mkdir(parents=True, exist_ok=True)
-    build = ROOT / "build/sim"
     context = shots / "build-context.json"
     report = shots / "report.json"
     log = _new_log("ui")
     cmd = [
         sys.executable, str(ROOT / "sim/tools/review_pages.py"),
+        "--build", str(build), "--jobs", str(args.jobs),
         "--port", "0", "--report", str(report),
         "--shots", str(shots), "--build-context", str(context),
     ]
@@ -2545,14 +2768,16 @@ def _cmd_ui(args: argparse.Namespace) -> int:
         cmd.extend(["--state", state])
     with _exclusive_lock(build / ".sim-ci-build.lock", shared=True):
         try:
-            build_context.copy_sim_context(build, _device_product(), context)
+            build_context.copy_sim_context(build, spec.product if spec else _device_product(), context)
         except (OSError, ValueError) as error:
             raise UsageError(f"{error}; run `mt.py ui` without --no-build") from error
         rc, seconds, _ = _run(cmd, log, args.timeout)
     lines = _ui_summary(rc, seconds, report, shots, log)
     if lines[0].startswith("[FAIL]") and rc == 0:
         rc = 1
-    return _finish(lines, log, "ui", args.pages or "all", rc, started, args.full)
+    suite = args.pages or "all"
+    return _finish(lines, log, "ui", f"{spec.product}/{suite}" if spec else suite,
+                   rc, started, args.full)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -2767,7 +2992,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("list", help="list host suites").set_defaults(func=_cmd_list)
+    listing = sub.add_parser("list", help="list host suites or products")
+    listing.add_argument("--products", action="store_true")
+    listing.set_defaults(func=_cmd_list)
 
     build = sub.add_parser(
         "build", help="build a host suite, idf, or all simulator configurations"
@@ -2776,6 +3003,12 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--profile", default="none",
                        choices=("none", "address", "thread"))
     build.add_argument("--clean", action="store_true")
+    selection = build.add_mutually_exclusive_group()
+    selection.add_argument("--product", help="use an isolated product configuration")
+    selection.add_argument("--products", help="comma-separated products for build idf")
+    selection.add_argument("--all", action="store_true", help="build idf for all registered products")
+    build.add_argument("--jobs", type=int, choices=range(1, 9),
+                       help="parallel IDF products (default 3) or simulator configurations (default 1)")
     build.add_argument("--idf-target", choices=("esp32p4", "esp32s3"),
                        help="build the target's default product with an isolated sdkconfig; use --clean when switching targets")
     build.add_argument("--size", action="store_true",
@@ -2789,6 +3022,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     test = sub.add_parser("test", help="build and run a host suite")
     test.add_argument("suite")
+    test.add_argument("--product", help="select a product for the integration suite")
     test.add_argument("--profile", default="none",
                       choices=("none", "address", "thread"))
     test.add_argument("--clean", action="store_true")
@@ -2800,6 +3034,17 @@ def build_parser() -> argparse.ArgumentParser:
                       help="ctest --repeat argument, e.g. until-fail:3")
     _add_common(test)
     test.set_defaults(func=_cmd_test, timeout=300)
+
+    check = sub.add_parser("verify", help="plan and run checks for affected files and products")
+    check.add_argument("--plan", action="store_true", help="show commands without running them")
+    check.add_argument("--paths", nargs="+", help="select repo-relative files or directories")
+    check.add_argument("--jobs", type=int, choices=range(1, 9), default=4,
+                       help="maximum simultaneous tasks, shared by UI and scenario workers")
+    check.add_argument("--full", action="store_true")
+    tier = check.add_mutually_exclusive_group()
+    tier.add_argument("--quick", action="store_true", help="run only format, host and Python checks")
+    tier.add_argument("--accept", action="store_true", help="include acceptance gates and Git checks")
+    check.set_defaults(func=_cmd_verify)
 
     py = sub.add_parser("py", help="run Python test groups")
     py.add_argument("groups", nargs="*")
@@ -2814,17 +3059,21 @@ def build_parser() -> argparse.ArgumentParser:
     fmt.set_defaults(func=_cmd_fmt, timeout=120)
 
     sim = sub.add_parser("sim", help="run simulator CI scenarios")
+    sim.add_argument("--product", help="use this product's isolated fake simulator")
     sim.add_argument("--scenario", action="append", default=[])
     sim.add_argument("--no-build", action="store_true",
-                     help="reuse build/sim and its build context")
+                     help="reuse the selected simulator and its build context")
     sim.add_argument("--jobs", type=int, choices=range(1, 9), default=1,
                      help="run up to N scenarios concurrently")
     sim.add_argument("--keep-going", action="store_true",
                      help="continue after a scenario failure for diagnosis")
     _add_common(sim)
-    sim.set_defaults(func=_cmd_sim, timeout=1800)
+    sim.set_defaults(func=_cmd_simulator, timeout=1800)
 
     ui = sub.add_parser("ui", help="run page review")
+    ui.add_argument("--product", help="use this product's isolated fake simulator")
+    ui.add_argument("--jobs", type=int, choices=range(1, 9), default=1,
+                    help="review up to N pages concurrently")
     ui.add_argument("--pages", default=None)
     ui.add_argument("--save-trees", action="store_true",
                     help="save each composed LVGL tree alongside its review screenshot")
@@ -2832,7 +3081,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="review only this state name (repeatable)")
     ui.add_argument("--no-build", action="store_true")
     _add_common(ui)
-    ui.set_defaults(func=_cmd_ui, timeout=1200)
+    ui.set_defaults(func=_cmd_simulator, timeout=1200)
 
     git = sub.add_parser("git", help="compact git operations")
     git.add_argument("--repo", default=None)
