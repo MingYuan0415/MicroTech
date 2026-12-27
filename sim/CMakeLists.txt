@@ -177,7 +177,6 @@ set(PNG_SHARED OFF)
 set(PNG_STATIC ON)
 set(PNG_TESTS OFF)
 set(PNG_TOOLS OFF)
-set(PNG_EXECUTABLES OFF)
 set(PNG_HARDWARE_OPTIMIZATIONS OFF)
 add_subdirectory("${MT_ROOT}/managed_components/espressif__libpng/libpng"
     libpng_build)
