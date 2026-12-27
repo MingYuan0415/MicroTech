@@ -21,6 +21,7 @@
 #include "music_service.h"
 #include "network_service.h"
 #include "music_app_internal.h"
+#include "home_app_persistence.h"
 #include "home_shortcuts_page.h"
 #include "nv_storage.h"
 #include "onboarding_service.h"
@@ -1753,6 +1754,12 @@ static void _assert_event_slot_headroom(size_t occupied)
 static void _initialize_stack(void)
 {
     host_runtime_reset();
+    home_style_prefs_t home_style = {0};
+    assert(home_style_load(&home_style) == ESP_OK);
+    assert(home_style.style == HOME_STYLE_AQUARIUM);
+    /* Existing clock and weather checks need the overview face. */
+    home_style.style = HOME_STYLE_TODAY;
+    assert(home_style_save(&home_style) == ESP_OK);
     assert(!app_manager_back_gesture_is_enabled());
     assert(app_theme_init() == ESP_OK);
     for (int id = 0; id < APP_THEME_FONT_MAX; ++id)

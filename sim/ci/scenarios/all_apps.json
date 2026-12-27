@@ -9,9 +9,7 @@
    "cmd": "step",
    "times": 20
   },
-  {
-   "cmd": "wait_idle"
-  },
+  {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
   {
    "cmd": "set_time",
    "epoch": 1785888100
@@ -32,19 +30,21 @@
    "times": 20
   },
   {
-   "cmd": "wait_idle"
-  },
-  {
-   "cmd": "tree_assert",
+   "cmd": "wait_tree",
    "contains": {
     "type": "lv_label",
-    "text": "8月5日  周三"
+    "text": "8月5日  周三",
+    "flags.visible": true
    }
   },
   {
    "cmd": "screenshot",
    "name": "home.png"
   },
+  {"cmd": "long_press", "x": 170, "y": 205},
+  {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+  {"cmd": "tap_text", "text": "使用"},
+  {"cmd": "wait_text", "text": "8月5日  周三"},
   {
    "cmd": "tap_text",
    "text": "暂无天气"

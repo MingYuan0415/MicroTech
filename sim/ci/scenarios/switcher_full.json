@@ -2,7 +2,7 @@
     "name": "task-switcher-full",
     "steps": [
         {"cmd": "step", "times": 10},
-        {"cmd": "wait_idle"},
+        {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
         {"cmd": "navigate", "app": "menu"},
         {"cmd": "step", "times": 25},
         {"cmd": "wait_idle"},
@@ -40,7 +40,7 @@
         {"cmd": "screenshot", "name": "switcher_full.png"},
         {"cmd": "call", "method": "sim.switcher",
          "params": {"action": "clear_all"}},
-        {"cmd": "wait_idle"},
+        {"cmd": "wait_tree", "include_layers": true, "absent": {"text": "最近任务", "flags.visible": true}},
         {"cmd": "assert_result", "method": "sim.switcher",
          "params": {"get": true}, "expect": {"visible": false}}
     ]

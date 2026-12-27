@@ -273,6 +273,7 @@ typedef int lv_align_t;
 #define LV_IMAGE_ALIGN_TOP_LEFT       1
 #define LV_IMAGE_ALIGN_TILE           11
 #define LV_IMAGE_ALIGN_COVER          12
+#define LV_IMAGE_ALIGN_STRETCH        13
 #define LV_ANIM_OFF                   0
 #define LV_ANIM_ON                    1
 #define LV_BAR_MODE_RANGE             1
@@ -761,6 +762,14 @@ void lv_obj_remove_style_all(lv_obj_t *object);
 /** @brief Record invalidation of a fake object. */
 void lv_obj_invalidate(lv_obj_t *object);
 
+/** @brief Layout-only tests record invalidation at object granularity. */
+static inline lv_result_t lv_obj_invalidate_area(const lv_obj_t *object, const lv_area_t *area)
+{
+    (void)area;
+    lv_obj_invalidate((lv_obj_t *)object);
+    return LV_RESULT_OK;
+}
+
 /** @brief Return a fake event code. */
 lv_event_code_t lv_event_get_code(lv_event_t *event);
 /** @brief Return fake event user data. */
@@ -1081,6 +1090,7 @@ HOST_LV_NOOP_3(lv_obj_set_style_translate_y, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_shadow_width, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_shadow_opa, lv_obj_t *, int, int)
 HOST_LV_NOOP_3(lv_obj_set_style_outline_width, lv_obj_t *, int32_t, int)
+HOST_LV_NOOP_3(lv_obj_set_style_outline_pad, lv_obj_t *, int32_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_outline_color, lv_obj_t *, lv_color_t, int)
 HOST_LV_NOOP_3(lv_obj_set_style_outline_opa, lv_obj_t *, int, int)
 HOST_LV_NOOP_3(lv_obj_fade_out, lv_obj_t *, uint32_t, uint32_t)

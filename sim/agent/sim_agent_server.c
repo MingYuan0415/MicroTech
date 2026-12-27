@@ -225,7 +225,7 @@ static bool _optional_uint32_in_range(const cJSON *item, uint32_t maximum)
     return item->valuedouble == (double)value;
 }
 
-/** @brief Seed a scrollable album with one corrupt image. */
+/** @brief Seed a scrollable album with one corrupt image and a native-size wallpaper. */
 static esp_err_t _sim_album_fixture(void)
 {
     sd_storage_service_usage_t usage = {0};
@@ -237,7 +237,8 @@ static esp_err_t _sim_album_fixture(void)
     const char *root = host_sd_directory();
     char path[128];
     snprintf(path, sizeof(path), "%s/DCIM", root);
-    uint16_t *pixels = malloc(160U * 120U * sizeof(*pixels));
+    const size_t screen = (size_t)SIM_BSP_H_RES * SIM_BSP_V_RES;
+    uint16_t *pixels = malloc((screen > 160U * 120U ? screen : 160U * 120U) * sizeof(*pixels));
     if (!pixels || (mkdir(path, 0775) != 0 && errno != EEXIST))
     {
         err = ESP_FAIL;
@@ -261,22 +262,27 @@ static esp_err_t _sim_album_fixture(void)
             }
             continue;
         }
-        for (int y = 0; y < 120; ++y)
+        const bool wallpaper = i == 23;
+        const int width = wallpaper ? SIM_BSP_H_RES : 160;
+        const int height = wallpaper ? SIM_BSP_V_RES : 120;
+        for (int py = 0; py < height; ++py)
         {
-            for (int x = 0; x < 160; ++x)
+            const int y = py * 120 / height;
+            const int dy = (py - 32 * height / 120) * 160 / width;
+            for (int px = 0; px < width; ++px)
             {
+                const int x = px * 160 / width;
                 int dx = x - 28 - i * 37 % 104;
-                int dy = y - 32;
                 uint16_t sky = (uint16_t)(((9 + i * 7 % 20) << 11) |
                                           ((18 + y / 3) << 5) | (14 + i * 5 % 17));
                 uint16_t color = dx * dx + dy * dy < 256 ? 0xffceU : sky;
                 if (y > 48 + abs(x - i * 13 % 160) / 2) color = 0x52caU;
                 if (y > 64 + abs(x - i * 29 % 160) / 3) color = 0x2187U;
                 if (y > 96) color = 0x1104U;
-                pixels[y * 160 + x] = color;
+                pixels[py * width + px] = color;
             }
         }
-        if (sim_png_save_rgb565(path, pixels, 160, 120, 2) != 0)
+        if (sim_png_save_rgb565(path, pixels, width, height, wallpaper ? 1 : 2) != 0)
         {
             err = ESP_FAIL;
             break;

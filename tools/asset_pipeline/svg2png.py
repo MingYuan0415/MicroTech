@@ -9,6 +9,7 @@ export width/height. Rendering uses 4x supersampling so 16px-grid iconography
 
 import argparse
 import sys
+import xml.etree.ElementTree as ET
 
 import fitz
 from PIL import Image
@@ -36,7 +37,10 @@ def rasterize(svg_path: str, png_path: str, width: int, height: int) -> int:
     )
     pixmap = page.get_pixmap(matrix=matrix, alpha=True)
     image = Image.frombytes("RGBA", (pixmap.width, pixmap.height), pixmap.samples)
-    image = image.resize((width, height), Image.LANCZOS)
+    # Pixel art uses whole grid cells. Sampling their centers preserves the
+    # authored palette and avoids blending adjacent sprites in the same atlas.
+    crisp = ET.fromstring(text).get("shape-rendering") == "crispEdges"
+    image = image.resize((width, height), Image.NEAREST if crisp else Image.LANCZOS)
     image.save(png_path)
     return 0
 

@@ -3,15 +3,10 @@
  "steps": [
   {"cmd": "set_bluetooth", "available": false},
   {
-   "cmd": "wait_idle"
-  },
-  {
    "cmd": "navigate",
    "app": "home"
   },
-  {
-   "cmd": "wait_idle"
-  },
+  {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
   {"cmd": "touch", "action": "down", "x": 100, "y": 67},
   {"cmd": "step", "times": 2},
   {"cmd": "touch", "action": "move", "x": 100, "y": 40},
@@ -201,9 +196,7 @@
     "settle_ms": 495,
     "hold_steps": 2
   },
-  {
-   "cmd": "wait_idle"
-  },
+  {"cmd": "wait_tree", "include_layers": true, "absent": {"text": "熄屏", "flags.visible": true}},
   {
    "cmd": "assert_result",
    "method": "sim.control_center",
@@ -215,7 +208,7 @@
    "times": 7
   },
   {"cmd": "drag", "x0": 184, "y0": 24, "x1": 184, "y1": 130, "steps": 8, "hold_steps": 2},
-  {"cmd": "wait_idle"},
+  {"cmd": "wait_tree", "include_layers": true, "absent": {"text": "熄屏", "flags.visible": true}},
   {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {
    "cmd": "drag",
@@ -256,9 +249,7 @@
    "method": "sim.control_center",
    "params": {"action": "hide"}
   },
-  {
-   "cmd": "wait_idle"
-  },
+  {"cmd": "wait_tree", "include_layers": true, "absent": {"text": "熄屏", "flags.visible": true}},
   {
    "cmd": "assert_result",
    "method": "sim.control_center",

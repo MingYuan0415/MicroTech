@@ -2,7 +2,8 @@
  "name": "pull-refresh",
  "steps": [
   {
-   "cmd": "wait_idle"
+   "cmd": "wait_tree",
+   "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}
   },
   {
    "cmd": "navigate",

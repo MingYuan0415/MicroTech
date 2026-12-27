@@ -49,7 +49,7 @@
         {"cmd": "tap_image", "semantic": "0x5792"},
         {"cmd": "wait_idle"},
         {"cmd": "tap_text", "text": "稍后设置"},
-        {"cmd": "wait_text", "text": "08:01"},
+        {"cmd": "wait_text", "text": "8月5日  周三"},
         {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 1}},
         {"cmd": "navigate", "app": "settings", "page": "root"},
         {"cmd": "step", "ms": 990},

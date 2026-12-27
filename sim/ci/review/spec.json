@@ -2386,6 +2386,9 @@
         {
           "name": "home",
           "seed": [
+            {"cmd": "long_press", "x": 170, "y": 205},
+            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
               "cmd": "set_power",
@@ -2409,6 +2412,9 @@
           "name": "midnight",
           "fresh": true,
           "seed": [
+            {"cmd": "long_press", "x": 170, "y": 205},
+            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798732800, "trust_time": true}},
             {"cmd": "set_power", "voltage": 4200, "pct": 100, "charging": false},
             {"cmd": "wait_text", "text": "100%", "timeout_ms": 8000}
@@ -2422,6 +2428,9 @@
           "name": "current_weather",
           "fresh": true,
           "seed": [
+            {"cmd": "long_press", "x": 170, "y": 205},
+            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1785888100, "trust_time": true}},
             {
               "cmd": "weather_fixture",
@@ -2443,6 +2452,9 @@
           "name": "winter_weather",
           "fresh": true,
           "seed": [
+            {"cmd": "long_press", "x": 170, "y": 205},
+            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
               "cmd": "weather_fixture",
@@ -2465,6 +2477,9 @@
           "name": "alert_weather",
           "fresh": true,
           "seed": [
+            {"cmd": "long_press", "x": 170, "y": 205},
+            {"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
               "cmd": "weather_fixture",
@@ -2485,6 +2500,7 @@
         {
           "name": "paused_focus",
           "fresh": true,
+          "animated": true,
           "seed": [
             {"cmd": "navigate", "app": "clock", "page": "focus"},
             {"cmd": "step", "times": 30},
@@ -2493,12 +2509,13 @@
             {"cmd": "navigate", "app": "home", "page": "root"},
             {"cmd": "step", "times": 30}
           ],
-          "expect_visible": ["天气"],
+          "expect_image": ["dynamic"],
           "expect_absent": ["专注", "已暂停", "未来三小时"]
         },
         {
           "name": "active_countdown",
           "fresh": true,
+          "animated": true,
           "seed": [
             {"cmd": "navigate", "app": "clock", "page": "countdown"},
             {"cmd": "step", "times": 30},
@@ -2508,7 +2525,7 @@
             {"cmd": "navigate", "app": "home", "page": "root"},
             {"cmd": "step", "times": 30}
           ],
-          "expect_visible": ["天气"],
+          "expect_image": ["dynamic"],
           "expect_absent": ["倒计时", "进行中", "未来三小时"]
         },
         {
@@ -2594,7 +2611,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "set_bluetooth", "available": false},
-            {"cmd": "wait_idle"},
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
             {"cmd": "wait_idle"},
             {"cmd": "tap_text", "text": "静音", "include_layers": true},
@@ -2635,7 +2652,7 @@
             {"cmd": "set_bluetooth", "enabled": false, "bound": false, "active": false},
             {"cmd": "music", "action": "fixture", "name": "catalog_playing"},
             {"cmd": "navigate", "app": "home"},
-            {"cmd": "wait_idle"}
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}}
           ],
           "seed": [
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
@@ -2682,7 +2699,7 @@
             {"cmd": "music", "action": "fixture", "name": "catalog_long_titles"},
             {"cmd": "music", "action": "next"},
             {"cmd": "navigate", "app": "home"},
-            {"cmd": "wait_idle"}
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}}
           ],
           "seed": [
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
@@ -2703,7 +2720,7 @@
             {"cmd": "step", "ms": 330},
             {"cmd": "music", "action": "fixture", "name": "catalog_playing"},
             {"cmd": "navigate", "app": "home"},
-            {"cmd": "wait_idle"}
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}}
           ],
           "seed": [
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
@@ -2795,7 +2812,7 @@
             {"cmd": "tap_image", "semantic": "0x5794"},
             {"cmd": "step", "ms": 330},
             {"cmd": "navigate", "app": "home"},
-            {"cmd": "wait_idle"}
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}}
           ],
           "seed": [
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
@@ -2887,7 +2904,7 @@
             {"cmd": "step", "ms": 330},
             {"cmd": "assert_result", "method": "sim.sd", "params": {"action": "svc"}, "expect": {"state": 1}},
             {"cmd": "navigate", "app": "home"},
-            {"cmd": "wait_idle"}
+            {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}}
           ],
           "seed": [
             {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
@@ -2970,6 +2987,86 @@
           ],
           "expect_visible": ["亮度", "100%", "左右滑动", "完成"],
           "expect_absent_image": ["0x5792"]
+        },
+        {
+          "name": "aquarium",
+          "fresh": true,
+          "animated": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798367775, "trust_time": true}},
+            {"cmd": "wait_text", "text": "12月27日  周日"}
+          ],
+          "expect_visible": ["12月27日  周日", "82%"],
+          "single_line": ["12月27日  周日", "82%"],
+          "expect_absent": ["主页风格", "未校准", "暂无天气"],
+          "expect_image": ["dynamic"]
+        },
+        {
+          "name": "photo_clock",
+          "fresh": true,
+          "seed": [
+            {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798367775, "trust_time": true}},
+            {"cmd": "long_press", "x": 180, "y": 205},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "使用"},
+            {"cmd": "wait_text", "text": "12月27日  周日"}
+          ],
+          "expect_visible": ["18:36", "12月27日  周日", "82%"],
+          "single_line": ["18:36", "12月27日  周日", "82%"],
+          "expect_absent": ["主页风格", "未校准"],
+          "expect_image": ["0x577B"]
+        }
+      ]
+    },
+    {
+      "app": "home",
+      "page": "styles",
+      "states": [
+        {
+          "name": "today",
+          "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
+          "seed": [{"cmd": "drag", "x0": 80, "y0": 210, "x1": 260, "y1": 210, "steps": 8, "hold_steps": 1}],
+          "expect_visible": ["主页风格", "今日概览", "使用", "18:36"],
+          "expect_absent": ["选图", "使用中"],
+          "expect_image": ["0x5778"]
+        },
+        {
+          "name": "aquarium",
+          "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
+          "expect_visible": ["主页风格", "像素鱼缸", "使用中"],
+          "expect_absent": ["选图"],
+          "expect_image": ["dynamic"]
+        },
+        {
+          "name": "photo",
+          "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
+          "seed": [
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1}
+          ],
+          "expect_visible": ["主页风格", "照片时钟", "选图", "使用", "18:36"],
+          "expect_image": ["0x577B"]
+        },
+        {
+          "name": "no_card",
+          "fresh": true,
+          "pre_seed": [{"cmd": "sd", "action": "umount"}],
+          "seed": [
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "选图"}
+          ],
+          "expect_visible": ["选择壁纸", "默认壁纸", "未挂载存储卡"]
+        },
+        {
+          "name": "gallery",
+          "fresh": true,
+          "pre_seed": [{"cmd": "sd", "action": "album"}],
+          "seed": [
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "tap_text", "text": "选图"},
+            {"cmd": "step", "times": 100}
+          ],
+          "expect_visible": ["选择壁纸", "默认壁纸", "DCIM"],
+          "expect_absent": ["读取中", "未挂载存储卡"]
         }
       ]
     },

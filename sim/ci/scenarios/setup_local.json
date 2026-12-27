@@ -23,7 +23,7 @@
         {"cmd": "wait_idle"},
         {"cmd": "tree_assert", "contains": {"text": "Cafe"}},
         {"cmd": "tap_text", "text": "进入主页"},
-        {"cmd": "wait_text", "text": "08:01"},
+        {"cmd": "wait_text", "text": "8月5日  周三"},
         {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "onboard_state"}, "expect": {"value": 2}},
         {"cmd": "navigate", "app": "settings", "page": "root"},
         {"cmd": "step", "times": 30},

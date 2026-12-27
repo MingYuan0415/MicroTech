@@ -2,7 +2,7 @@
     "name": "task-switcher-interactions",
     "steps": [
         {"cmd": "step", "times": 10},
-        {"cmd": "wait_idle"},
+        {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
         {"cmd": "navigate", "app": "menu"},
         {"cmd": "step", "times": 25},
         {"cmd": "navigate", "app": "weather"},
@@ -72,7 +72,7 @@
         {"cmd": "step", "times": 2},
         {"cmd": "tap_text", "text": "确认清除", "include_layers": true},
         {"cmd": "step", "times": 15},
-        {"cmd": "wait_idle"},
+        {"cmd": "wait_tree", "include_layers": true, "absent": {"text": "最近任务", "flags.visible": true}},
         {"cmd": "assert_result", "method": "sim.switcher",
          "params": {"get": true}, "expect": {"visible": false}}
     ]

@@ -96,6 +96,30 @@ class AppResourceTest(unittest.TestCase):
                 drawing = ET.parse(app / "assets" / f"{name}.svg").getroot()
                 self.assertEqual(drawing.get("viewBox"), f"0 0 {width} {height}")
 
+    def test_home_scene_resources(self) -> None:
+        app = APPS_DIR / "home_app"
+        header = (app / "src" / "home_school.h").read_text()
+        fish = dict(re.findall(
+            r"#define HOME_(FISH_COUNT|FISH_WIDTH|FISH_HEIGHT)\s+(\d+)", header))
+        manifest = (app / "resource_manifest.cmake").read_text()
+        cases = {
+            "tank": ((92, 112), (92, 112)),
+            "fish": ((int(fish["FISH_COUNT"]) * int(fish["FISH_WIDTH"]),
+                      int(fish["FISH_HEIGHT"])), None),
+            "lighthouse": ((132, 160), (368, 448)),
+        }
+        for name, ((width, height), source) in cases.items():
+            with self.subTest(name=name):
+                self.assertIn(
+                    f"assets/{name}.svg|home__{name}.png|"
+                    f"APP_IMAGE_HOME_{name.upper()}|{width}|{height}|SVG",
+                    manifest)
+                root = ET.parse(app / "assets" / f"{name}.svg").getroot()
+                view = source or (width, height)
+                self.assertEqual(root.get("viewBox"),
+                                 f"0 0 {view[0]} {view[1]}")
+                self.assertLessEqual(width * height * 3, 65536)
+
     def test_app_icons_are_svg_sources(self) -> None:
         """Every App declares exactly one SVG app icon."""
         self.assertGreater(len(APP_DIRS), 5)

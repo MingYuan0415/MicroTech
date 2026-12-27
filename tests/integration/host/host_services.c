@@ -15,11 +15,9 @@
 #include "imu_service.h"
 #include "nv_storage.h"
 #include "nvs.h"
+#include "photo_service.h"
 #include "power_service.h"
 #include "sd_storage_service.h"
-#if defined(MT_PRODUCT_HAS_CAMERA_APP) || defined(MT_PRODUCT_HAS_ALBUM_APP)
-    #include "photo_service.h"
-#endif
 #include "time_service.h"
 #include "weather_service.h"
 
@@ -58,8 +56,33 @@ static atomic_int_fast64_t s_local_epoch;
 static atomic_bool s_imu_available;
 static atomic_bool s_audio_available;
 
+typedef struct host_blob_slot
+{
+    const char *key;
+    uint8_t *data;
+    size_t capacity;
+    size_t size;
+    esp_err_t missing_error;
+    esp_err_t small_error;
+} host_blob_slot_t;
+
 static uint8_t s_level_calibration_blob[64];
-static size_t s_level_calibration_size;
+static uint8_t s_home_style_blob[512];
+
+static host_blob_slot_t s_blobs[] =
+{
+    {
+        .key = "level_cal", .data = s_level_calibration_blob,
+        .capacity = sizeof(s_level_calibration_blob),
+        .missing_error = ESP_ERR_NOT_FOUND, .small_error = ESP_ERR_INVALID_SIZE,
+    },
+    {
+        .key = "home_style", .data = s_home_style_blob,
+        .capacity = sizeof(s_home_style_blob),
+        .missing_error = ESP_ERR_NVS_NOT_FOUND, .small_error = ESP_ERR_NVS_INVALID_LENGTH,
+    },
+};
+
 static atomic_bool s_storage_available;
 static atomic_uint s_random_nonce = 0x13579BDFU;
 static atomic_uint s_imu_sequence = 1U;
@@ -1444,7 +1467,6 @@ const char *sd_storage_service_get_mount_path(void)
     return "/sdcard";
 }
 
-#if defined(MT_PRODUCT_HAS_CAMERA_APP) || defined(MT_PRODUCT_HAS_ALBUM_APP)
 /* Real file I/O and image decoding are exercised by camera-service and the simulator. */
 uint32_t photo_service_generation(void)
 {
@@ -1482,9 +1504,22 @@ esp_err_t photo_service_load(photo_job_t **job, const char *name,
     return ESP_ERR_INVALID_STATE;
 }
 
+esp_err_t photo_service_load_exact(photo_job_t **job, const char *name,
+                                   uint32_t generation, uint32_t revision,
+                                   uint16_t width, uint16_t height)
+{
+    return photo_service_load(job, name, generation, revision, width, height);
+}
+
 const photo_result_t *photo_service_poll(const photo_job_t *job)
 {
     (void)job;
+    return NULL;
+}
+
+photo_job_t *photo_service_retain(photo_job_t *job)
+{
+    assert(job == NULL);
     return NULL;
 }
 
@@ -1492,7 +1527,6 @@ void photo_service_release(photo_job_t **job)
 {
     assert(*job == NULL);
 }
-#endif
 
 esp_err_t esp_vfs_fat_info(const char *base_path, uint64_t *total_bytes,
                            uint64_t *free_bytes)
@@ -1517,15 +1551,27 @@ const esp_app_desc_t *esp_app_get_description(void)
     return &s_app_description;
 }
 
+static host_blob_slot_t *_host_blob_lookup(const char *key)
+{
+    for (size_t i = 0; i < sizeof(s_blobs) / sizeof(s_blobs[0]); ++i)
+    {
+        if (key != NULL && strcmp(key, s_blobs[i].key) == 0)
+        {
+            return &s_blobs[i];
+        }
+    }
+    return NULL;
+}
+
 esp_err_t nv_storage_set_blob(const char *key, const void *data, size_t len)
 {
-    if (key == NULL || data == NULL || strcmp(key, "level_cal") != 0 ||
-            len > sizeof(s_level_calibration_blob))
+    host_blob_slot_t *slot = _host_blob_lookup(key);
+    if (slot == NULL || data == NULL || len > slot->capacity)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    memcpy(s_level_calibration_blob, data, len);
-    s_level_calibration_size = len;
+    memcpy(slot->data, data, len);
+    slot->size = len;
     return ESP_OK;
 }
 
@@ -1535,10 +1581,11 @@ esp_err_t nv_storage_erase_key(const char *key)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    if (strcmp(key, "level_cal") == 0)
+    host_blob_slot_t *slot = _host_blob_lookup(key);
+    if (slot != NULL)
     {
-        s_level_calibration_size = 0U;
-        memset(s_level_calibration_blob, 0, sizeof(s_level_calibration_blob));
+        slot->size = 0U;
+        memset(slot->data, 0, slot->capacity);
     }
     else if (strcmp(key, "volume") == 0)
     {
@@ -1596,22 +1643,22 @@ void host_nv_clear_volume(void)
 
 esp_err_t nv_storage_get_blob(const char *key, void *out, size_t *size)
 {
-    if (key == NULL || out == NULL || size == NULL ||
-            strcmp(key, "level_cal") != 0)
+    host_blob_slot_t *slot = _host_blob_lookup(key);
+    if (slot == NULL || out == NULL || size == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    if (s_level_calibration_size == 0U)
+    if (slot->size == 0U)
     {
-        return ESP_ERR_NOT_FOUND;
+        return slot->missing_error;
     }
-    if (*size < s_level_calibration_size)
+    if (*size < slot->size)
     {
-        *size = s_level_calibration_size;
-        return ESP_ERR_INVALID_SIZE;
+        *size = slot->size;
+        return slot->small_error;
     }
-    memcpy(out, s_level_calibration_blob, s_level_calibration_size);
-    *size = s_level_calibration_size;
+    memcpy(out, slot->data, slot->size);
+    *size = slot->size;
     return ESP_OK;
 }
 

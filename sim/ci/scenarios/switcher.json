@@ -2,7 +2,8 @@
  "name": "task-switcher",
  "steps": [
   {
-   "cmd": "wait_idle"
+   "cmd": "wait_tree",
+   "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}
   },
   {
    "cmd": "assert_result",
@@ -35,7 +36,9 @@
    "params": {"action": "clear_all"}
   },
   {
-   "cmd": "wait_idle"
+   "cmd": "wait_tree",
+   "include_layers": true,
+   "absent": {"text": "最近任务", "flags.visible": true}
   },
   {
    "cmd": "assert_result",

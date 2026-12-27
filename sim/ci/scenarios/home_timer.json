@@ -38,13 +38,12 @@
       "times": 30
     },
     {
-      "cmd": "wait_idle"
-    },
-    {
-      "cmd": "tree_assert",
+      "cmd": "wait_tree",
       "contains": {
-        "type": "lv_label",
-        "text": "暂无天气"
+        "type": "lv_image",
+        "image_semantic_id": "dynamic",
+        "coords.y": 0,
+        "flags.visible": true
       }
     },
     {
