@@ -34,7 +34,8 @@ Load only the document that matches the task; do not preload unrelated topic doc
 - Select verification by impact and task intent using [`doc/verification.md`](doc/verification.md). `python3 tools/agent/mt.py verify --plan` previews the affected products and checks across repositories. `verify --quick` runs host checks and `verify --accept --jobs 8` includes the acceptance gates.
 - A change that affects the firmware build must pass the firmware build gate in [`doc/verification.md`](doc/verification.md) for each affected target/product. A build already passed on the unchanged working tree satisfies the commit gate; do not rebuild it at commit time.
 - **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The firmware and simulator build gates in [`doc/verification.md`](doc/verification.md) are the only exceptions because they enforce the required build contracts.
-- Flash or erase only when the user explicitly asks.
+- When the user requests a flash or assigns a board for development or debugging, capture logs, probe, reboot, flash and verify that board as needed for the current task. This authorization covers reflashing and retries without per-step approval.
+- An explicit request is required to erase flash as a standalone operation or clear user data.
 
 ## Coding Style
 
@@ -67,7 +68,7 @@ Load only the skills in `.agents/skills/` that apply to the task. A handoff iden
 | Press feedback, transitions, gestures and embedded motion budgets | `motion-interaction` |
 | Task flow, action density, precision, navigation and recovery | `ux-heuristics` |
 | Board pins, buses, hardware constraints | `esp32` |
-| Real-device serial logs, boot identity, coredump, explicit flashing | `device-operations` |
+| Real-device debugging, serial logs, boot identity, coredump, flashing and retries | `device-operations` |
 | Display pipeline ownership, draw submission, flush handshake | `lvgl-integration` |
 | Firmware code size, map/archive analysis, build size comparison | `codesize` |
 

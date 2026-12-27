@@ -130,8 +130,9 @@ and page exceptions in `sim/ci/review/spec.json`.
 - L1 task: run `mt.py test <suite>` once per affected suite; it already builds. Add the firmware build gate when the change affects the firmware build (see above). Use `--no-build` only after a known-current build. For documentation or tool-only changes, run the directly affected Python groups instead.
 - L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. `ui --state` is for targeted debugging; a full page review is required before acceptance. Neither command builds the four-configuration matrix.
 - L3 explicit commit/acceptance: run `mt.py fmt --check` for the C baseline, `git diff --check` (also `--cached` for staged changes, in the owning repositories), affected host suites, the simulator build gate, and the firmware build gate when applicable.
+- For device acceptance or diagnosis, run the hardware checks that exercise the requested behavior. Apply the same approach when the user [assigns a board for development or debugging](../AGENTS.md#default-working-mode).
 
-`--no-build` verifies or reuses a selected artifact, not its freshness against edited sources. A Python test-group pass is not simulator build evidence. Full-repository CTest, sanitizer matrices, IDF `size` and hardware checks are not routine task checks.
+`--no-build` verifies or reuses a selected artifact, not its freshness against edited sources. A Python test-group pass is not simulator build evidence. Reserve full-repository CTest, sanitizer matrices and IDF `size` for changes that warrant them.
 
 A successful gate run is valid for the working tree it checked; a commit does not change build inputs, so do not repeat a gate at commit time when its inputs are unchanged. Re-run it only after a later build-affecting input change. For a flaky fix, one serial and one parallel run are enough.
 
@@ -139,8 +140,8 @@ When a gate fails, start with the summary. If it is insufficient, inspect the re
 
 ## Device Faults
 
-Use the logs the user currently provides first, then the device commands when a
-board is connected:
+Start with the available logs. Use the [device commands](agent-workflow.md#device-commands)
+to check the local build, capture serial output and decode an available dump.
 
 ```sh
 python3 tools/agent/mt.py device status
@@ -157,9 +158,6 @@ overlay, not the baseline; the generated config stays in
 partition to contain a dump. A plain build uses the repository `sdkconfig`; if
 that local file still contains `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y` from an
 older manual build, remove the setting before diagnosing the default build.
-Hardware checks are not
-part of the default verification tier; run them only when the user asks for
-acceptance or a hardware diagnosis.
 
 ### Internal SRAM and DMA headroom
 

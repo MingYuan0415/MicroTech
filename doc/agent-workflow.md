@@ -307,12 +307,14 @@ match count. Text and `--json` (`category`, `first_error`, `diagnostics`,
 
 ## Device Commands
 
-`device status` reads the local build identity and coredump partition without
-touching the board. Text output shows 16 hex characters of the ELF SHA-256.
-Use `device status --json` for the full `app.elf_sha256` and match the boot
-banner's `elf=` field against its prefix. The `display` object reports the
-compiled diagnostics flag, partial draw buffer height and glyph cache count.
-These are local build settings. The TE display path uses full-height buffers.
+`device status` reads the local build identity and coredump partition layout
+without resetting the board. Adding `--probe` resets the selected board to
+read its chip identity. Text output shows 16 hex characters of the ELF SHA-256.
+Use `device status --json` for the list of ports and the full `app.elf_sha256`.
+Match the boot banner's `elf=` field against its prefix. The `display` object
+reports the compiled diagnostics flag, partial draw buffer height and glyph
+cache count. These are local build settings. The TE display path uses
+full-height buffers.
 After a diagnostic run, use a plain `build idf` and check `display.diagnostics`
 and the new ELF hash before flashing the regular image.
 
@@ -322,10 +324,16 @@ uses the monitor's non-interactive stdin command stream and returns `124` on
 timeout. `device crash` decodes the flash coredump. Build the firmware with
 `build idf --coredump` first to enable `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`.
 
-`device flash` requires `--yes` and runs only on explicit request. Add
-`--monitor` to verify the boot identity after writing. A failure at this step
-is reported as `verify (image written)`. `device smoke` resets the board and
-waits for the boot banner. See `device-operations` for the triage order.
+For each flash covered by the [current task](../AGENTS.md#default-working-mode),
+pass `--yes` directly to `device flash`. This flag uses the authorization
+already given when the user requested a flash or assigned the board for
+development or debugging. Select the board with `--port` and add `--monitor`
+to verify the boot identity after writing.
+
+`verify (image written)` means the write succeeded and a subsequent check
+failed. Use `device smoke` to reset the board and check the boot banner.
+See [device operations](../.agents/skills/device-operations/SKILL.md) for
+the triage order.
 
 ## Adding a Suite
 

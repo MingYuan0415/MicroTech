@@ -25,4 +25,4 @@ board-specific failure could occur.
 Report the affected owner, evidence and remaining physical checks. Use
 [configuration governance](../../../doc/configuration-governance.md) for
 manifest changes, `lvgl-integration` for flush ownership and
-`device-operations` for authorized hardware checks.
+[`device-operations`](../device-operations/SKILL.md) for hardware checks.

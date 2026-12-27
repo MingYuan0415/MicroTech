@@ -2190,7 +2190,8 @@ def _cmd_device_crash(args: argparse.Namespace) -> int:
 
 def _cmd_device_flash(args: argparse.Namespace) -> int:
     if not args.yes:
-        print("[ENV] device flash requires --yes; refusing to flash")
+        print("[ENV] device flash requires --yes. Supply it for a requested flash "
+              "or a board assigned for development or debugging.")
         return 2
     # Validate every flash-adjacent option before the first write. A bad
     # monitor timeout must never leave the board flashed but unverified.
@@ -3169,10 +3170,11 @@ def build_parser() -> argparse.ArgumentParser:
     device_crash.add_argument("--timeout", type=int, default=300)
     device_crash.set_defaults(device_func=_cmd_device_crash)
 
-    device_flash = device_sub.add_parser("flash", help="flash after explicit --yes")
+    device_flash = device_sub.add_parser(
+        "flash", help="write firmware to the selected board (requires --yes)")
     device_flash.add_argument("--port", default=None)
     device_flash.add_argument("--yes", action="store_true",
-                              help="confirm the explicit flash request")
+                              help="use the current task's authorization to flash this board")
     device_flash.add_argument("--monitor", action="store_true")
     device_flash.add_argument("--monitor-timeout", type=int, default=20,
                               help="seconds to wait for the boot banner with --monitor")
