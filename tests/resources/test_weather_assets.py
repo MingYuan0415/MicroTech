@@ -44,10 +44,10 @@ class WeatherAssetTest(unittest.TestCase):
         text = (RESOURCE_DIR.parent / "resource_manifest.cmake").read_text()
         for condition in CONDITIONS:
             with self.subTest(condition=condition):
-                for size, suffix in ((112, "MAIN"), (40, "SMALL")):
+                for size, suffix in ((40, "MAIN"), (32, "SMALL")):
                     pattern = (
                         r"weather_{c}\.svg\|weather_{c}_{s}\.png\|"
-                        r"APP_IMAGE_WEATHER_{C}_{X}\|{s}\|{s}\|SVG"
+                        r"APP_IMAGE_WEATHER_{C}_{X}\|{s}\|{s}\|SVG\|FIT"
                     )
                     self.assertRegex(
                         text,

@@ -1,14 +1,14 @@
 # 应用/主题资源清单的统一解析与暂存规则(main 固件与 sim 宿主共用)。
 #
-# 记录格式(6 字段, | 分隔): "源文件|输出名|语义ID|宽|高|类型"
+# 记录格式: "源文件|输出名|语义ID|宽|高|类型[|适配策略[|参数]]"
 #   类型:  PNG  -- 仓库内位图; SVG -- 矢量源, 构建期栅格化为 RGBA PNG;
 #          FONT -- 原样拷贝。
-# 图像记录(PNG/SVG)参与 app_manager 语义 ID -> mmap 索引表; 宽/高即最终
-# 资源尺寸(SVG 记录为栅格化目标尺寸, 同一 SVG 可登记多条不同尺寸记录)。
+# 图像记录的适配尺寸在生成 mmap 索引表和栅格化命令之前统一计算。
 #
 # 调用方在函数作用域可见的输入变量:
+#   MT_PRODUCT_PANEL_WIDTH/HEIGHT 所选板卡的屏幕像素尺寸
 #   MT_APP_RESOURCE_RECORDS      清单记录列表
-#   MT_APP_RESOURCE_ENABLE_FS    真值时图像转 RGB565A8 BIN, 否则原样拷贝/直出 PNG
+#   MT_APP_RESOURCE_ENABLE_FS    真值时图像转 RGB565A8 或 RGB565 BIN, 否则原样拷贝/直出 PNG
 #   MT_APP_RESOURCE_PYTHON       Python 解释器(需 Pillow; SVG 记录还需 PyMuPDF)
 #   MT_APP_RESOURCE_CONVERTER    LVGLImage.py 路径(FS 模式必需, 由调用方校验)
 #   MT_APP_RESOURCE_RASTERIZER   tools/asset_pipeline/svg2png.py 路径(存在 SVG 记录时必需)
@@ -20,7 +20,10 @@
 #   MT_APP_RESOURCE_IMAGE_ENTRIES  生成的图像资源表 C 片段
 #   MT_APP_RESOURCE_RECORD_COUNT   记录总数
 
+include("${CMAKE_CURRENT_LIST_DIR}/mt_image_sizes.cmake")
+
 function(mt_stage_app_resources)
+    mt_resolve_image_records(MT_AR_RECORDS)
     set(MT_AR_OUTPUTS "")
     set(MT_AR_SEMANTICS "")
     set(MT_AR_STAGED_OUTPUTS "")
@@ -31,12 +34,8 @@ function(mt_stage_app_resources)
     set(MT_AR_HEIGHTS "")
     set(MT_AR_KINDS "")
 
-    foreach(MT_AR_RECORD IN LISTS MT_APP_RESOURCE_RECORDS)
+    foreach(MT_AR_RECORD IN LISTS MT_AR_RECORDS)
         string(REPLACE "|" ";" MT_AR_FIELDS "${MT_AR_RECORD}")
-        list(LENGTH MT_AR_FIELDS MT_AR_FIELD_COUNT)
-        if(NOT MT_AR_FIELD_COUNT EQUAL 6)
-            message(FATAL_ERROR "Invalid resource manifest record: ${MT_AR_RECORD}")
-        endif()
         list(GET MT_AR_FIELDS 0 MT_AR_SOURCE)
         list(GET MT_AR_FIELDS 1 MT_AR_OUTPUT)
         list(GET MT_AR_FIELDS 2 MT_AR_SEMANTIC)
@@ -98,7 +97,7 @@ function(mt_stage_app_resources)
         list(GET MT_AR_SEMANTIC_IDS ${MT_AR_INDEX} MT_AR_SEMANTIC)
         list(GET MT_AR_WIDTHS ${MT_AR_INDEX} MT_AR_WIDTH)
         list(GET MT_AR_HEIGHTS ${MT_AR_INDEX} MT_AR_HEIGHT)
-        list(GET MT_APP_RESOURCE_RECORDS ${MT_AR_INDEX} MT_AR_RECORD)
+        list(GET MT_AR_RECORDS ${MT_AR_INDEX} MT_AR_RECORD)
         string(REPLACE "|" ";" MT_AR_FIELDS "${MT_AR_RECORD}")
         list(GET MT_AR_FIELDS 0 MT_AR_SOURCE)
         list(GET MT_AR_FIELDS 1 MT_AR_OUTPUT)
@@ -106,12 +105,35 @@ function(mt_stage_app_resources)
         get_filename_component(MT_AR_STAGED_BASE "${MT_AR_STAGED_NAME}" NAME_WE)
         list(FIND MT_AR_SORTED_NAMES "${MT_AR_STAGED_EXT}|${MT_AR_STAGED_BASE}"
             MT_AR_ASSET_INDEX)
+        list(GET MT_AR_FIELDS 6 MT_AR_FORMAT)
         if(MT_AR_KIND STREQUAL "PNG" OR MT_AR_KIND STREQUAL "SVG")
+            if(MT_AR_FORMAT STREQUAL "RGB565")
+                set(MT_AR_OPAQUE true)
+            else()
+                set(MT_AR_OPAQUE false)
+            endif()
             string(APPEND MT_AR_IMAGE_ENTRIES
-                "    { ${MT_AR_SEMANTIC}, ${MT_AR_ASSET_INDEX}U, ${MT_AR_WIDTH}U, ${MT_AR_HEIGHT}U },\n")
+                "    { ${MT_AR_SEMANTIC}, ${MT_AR_ASSET_INDEX}U, ${MT_AR_WIDTH}U, ${MT_AR_HEIGHT}U, ${MT_AR_OPAQUE} },\n")
         endif()
         set(MT_AR_DEST "${MT_APP_RESOURCE_STAGE_DIR}/${MT_AR_STAGED_NAME}")
         get_filename_component(MT_AR_OUTPUT_BASE "${MT_AR_OUTPUT}" NAME_WE)
+        if(MT_AR_KIND STREQUAL "SVG")
+            list(GET MT_AR_FIELDS 7 MT_AR_MODE)
+            list(GET MT_AR_FIELDS 8 MT_AR_CANVAS_HEIGHT)
+            list(GET MT_AR_FIELDS 9 MT_AR_TOP)
+            list(GET MT_AR_FIELDS 10 MT_AR_CANVAS_WIDTH)
+            list(GET MT_AR_FIELDS 11 MT_AR_LEFT)
+            list(GET MT_AR_FIELDS 12 MT_AR_MIRROR)
+            set(MT_AR_RASTER_ARGS --width "${MT_AR_WIDTH}" --height "${MT_AR_HEIGHT}"
+                --mode "${MT_AR_MODE}" --canvas-height "${MT_AR_CANVAS_HEIGHT}" --top "${MT_AR_TOP}"
+                --canvas-width "${MT_AR_CANVAS_WIDTH}" --left "${MT_AR_LEFT}")
+            if(MT_AR_MIRROR)
+                list(APPEND MT_AR_RASTER_ARGS --mirror)
+            endif()
+            # Make also needs a file dependency when only the recipe changes.
+            set(MT_AR_RECIPE "${MT_APP_RESOURCE_TMP_ROOT}/mt_res_recipes/${MT_AR_STAGED_NAME}.txt")
+            file(CONFIGURE OUTPUT "${MT_AR_RECIPE}" CONTENT "@MT_AR_RECORD@" @ONLY)
+        endif()
         if(MT_AR_KIND STREQUAL "FONT" OR
                 (MT_AR_KIND STREQUAL "PNG" AND NOT MT_APP_RESOURCE_ENABLE_FS))
             add_custom_command(OUTPUT "${MT_AR_DEST}"
@@ -131,7 +153,7 @@ function(mt_stage_app_resources)
                     "${MT_APP_RESOURCE_STAGE_DIR}"
                 COMMAND "${MT_APP_RESOURCE_PYTHON}"
                     "${MT_APP_RESOURCE_CONVERTER}"
-                    --ofmt BIN --cf RGB565A8 --compress NONE
+                    --ofmt BIN --cf "${MT_AR_FORMAT}" --compress NONE
                     --output "${MT_AR_TMP}" "${MT_AR_SOURCE}"
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${MT_AR_TMP}/${MT_AR_SOURCE_STEM}.bin" "${MT_AR_DEST}"
@@ -148,20 +170,16 @@ function(mt_stage_app_resources)
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${MT_AR_TMP}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory
                     "${MT_APP_RESOURCE_STAGE_DIR}"
-                COMMAND "${MT_APP_RESOURCE_PYTHON}"
+                COMMAND "${MT_APP_RESOURCE_PYTHON}" -B
                     "${MT_APP_RESOURCE_RASTERIZER}"
-                    --width "${MT_AR_WIDTH}" --height "${MT_AR_HEIGHT}"
+                    ${MT_AR_RASTER_ARGS}
+                    --converter "${MT_APP_RESOURCE_CONVERTER}" --format "${MT_AR_FORMAT}"
                     --output "${MT_AR_TMP}/${MT_AR_OUTPUT_BASE}.png"
                     "${MT_AR_SOURCE}"
-                COMMAND "${MT_APP_RESOURCE_PYTHON}"
-                    "${MT_APP_RESOURCE_CONVERTER}"
-                    --ofmt BIN --cf RGB565A8 --compress NONE
-                    --output "${MT_AR_TMP}"
-                    "${MT_AR_TMP}/${MT_AR_OUTPUT_BASE}.png"
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${MT_AR_TMP}/${MT_AR_OUTPUT_BASE}.bin" "${MT_AR_DEST}"
                 DEPENDS "${MT_AR_SOURCE}" "${MT_APP_RESOURCE_CONVERTER}"
-                    "${MT_APP_RESOURCE_RASTERIZER}"
+                    "${MT_APP_RESOURCE_RASTERIZER}" "${MT_AR_RECIPE}"
                 VERBATIM)
         else()
             if(NOT EXISTS "${MT_APP_RESOURCE_RASTERIZER}")
@@ -173,9 +191,9 @@ function(mt_stage_app_resources)
                     "${MT_APP_RESOURCE_STAGE_DIR}"
                 COMMAND "${MT_APP_RESOURCE_PYTHON}"
                     "${MT_APP_RESOURCE_RASTERIZER}"
-                    --width "${MT_AR_WIDTH}" --height "${MT_AR_HEIGHT}"
+                    ${MT_AR_RASTER_ARGS}
                     --output "${MT_AR_DEST}" "${MT_AR_SOURCE}"
-                DEPENDS "${MT_AR_SOURCE}" "${MT_APP_RESOURCE_RASTERIZER}"
+                DEPENDS "${MT_AR_SOURCE}" "${MT_APP_RESOURCE_RASTERIZER}" "${MT_AR_RECIPE}"
                 VERBATIM)
         endif()
         list(APPEND MT_AR_STAGED_FILES "${MT_AR_DEST}")

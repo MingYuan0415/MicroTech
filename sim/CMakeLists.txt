@@ -78,14 +78,12 @@ mt_validate_product_capabilities(
     "${MT_BOARD_HAL_CAPABILITIES}" "${MT_PRODUCT_SERVICE_CAPABILITIES}")
 mt_product_expand_apps()
 
-string(REGEX MATCH "([0-9]+)[^0-9]+([0-9]+)" _sim_panel_match
-       "${MT_PRODUCT_DEVICE_PANEL}")
-if(NOT _sim_panel_match)
+set(SIM_BSP_H_RES "${MT_PRODUCT_PANEL_WIDTH}")
+set(SIM_BSP_V_RES "${MT_PRODUCT_PANEL_HEIGHT}")
+if(NOT SIM_BSP_H_RES OR NOT SIM_BSP_V_RES)
     message(FATAL_ERROR
-        "Cannot parse panel geometry from '${MT_PRODUCT_DEVICE_PANEL}'")
+        "Cannot parse panel geometry from '${MT_BOARD_DISPLAY_PROFILE}'")
 endif()
-set(SIM_BSP_H_RES "${CMAKE_MATCH_1}")
-set(SIM_BSP_V_RES "${CMAKE_MATCH_2}")
 if(NOT ((SIM_BSP_H_RES EQUAL 320 AND SIM_BSP_V_RES EQUAL 480) OR
         (SIM_BSP_H_RES EQUAL 368 AND SIM_BSP_V_RES EQUAL 448)))
     message(FATAL_ERROR

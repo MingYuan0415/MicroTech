@@ -41,7 +41,8 @@
       "cmd": "wait_tree",
       "contains": {
         "type": "lv_image",
-        "image_semantic_id": "dynamic",
+        "image_semantic_id": "0x5779",
+        "image_variant": 0,
         "coords.y": 0,
         "flags.visible": true
       }

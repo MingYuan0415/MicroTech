@@ -12,6 +12,10 @@
 
 每个 `product.cmake` 声明 `MT_PRODUCT_ID`、`MT_PRODUCT_BOARD`、`MT_PRODUCT_DESIGN_TARGET`、`MT_PRODUCT_SERVICE_CAPABILITIES`、产品 radio 策略字段、`MT_PRODUCT_APPS`、`MT_PRODUCT_REQUIRED_APPS` 与 `MT_PRODUCT_FIRMWARE_REQUIRES`。面板、平台、系统待机和 hosted radio 等板卡事实由所选板卡清单继承，产品清单不再重复声明；解析器会把它们写入生成的产品 profile，并校验板卡事实与 App 需求。产品可以增加 `radio` 这类服务能力，但板卡必须声明 `MT_BOARD_RADIO_SUPPORTED`。
 
+解析器从所选板卡的 `MT_BOARD_DISPLAY_PROFILE` 头文件读取 `BOARD_LCD_HOR_RES`、
+`BOARD_LCD_VER_RES`，以 `MT_PRODUCT_PANEL_WIDTH` 和 `MT_PRODUCT_PANEL_HEIGHT`
+向图片构建流程和模拟器传递实际像素尺寸。`MT_PRODUCT_DEVICE_PANEL` 保留为面板说明文字。
+
 `minimal` 将可选字段 `MT_PRODUCT_TEST_FIXTURE` 设为 `ON`。自动验证通过
 `offline_boot` 场景检查关闭无线功能时的 Home、Menu 和 Settings，完整页面审查
 面向常规产品。`build idf --all` 和模拟器构建门禁均包含 `minimal`。

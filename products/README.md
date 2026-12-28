@@ -28,6 +28,12 @@ such as `radio`, but the board must declare `MT_BOARD_RADIO_SUPPORTED` for
 that service. The product resolver validates board facts and App
 requirements against the board manifest.
 
+For image exports and simulator geometry, the resolver reads
+`BOARD_LCD_HOR_RES` and `BOARD_LCD_VER_RES` from the selected board's
+`MT_BOARD_DISPLAY_PROFILE` header. It passes the pixel dimensions to CMake
+consumers as `MT_PRODUCT_PANEL_WIDTH` and `MT_PRODUCT_PANEL_HEIGHT`.
+`MT_PRODUCT_DEVICE_PANEL` remains the human-readable panel description.
+
 `minimal` sets the optional `MT_PRODUCT_TEST_FIXTURE` flag to `ON`.
 Automatic verification uses its `offline_boot` scenario to check Home,
 Menu and Settings with radio disabled. Full-page reviews target the regular

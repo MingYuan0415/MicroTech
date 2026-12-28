@@ -5,6 +5,8 @@ import re
 import unittest
 import xml.etree.ElementTree as ET
 
+from image_plan import product_plan
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = PROJECT_ROOT / "layers" / "apps"
@@ -101,24 +103,19 @@ class AppResourceTest(unittest.TestCase):
         header = (app / "src" / "home_school.h").read_text()
         fish = dict(re.findall(
             r"#define HOME_(FISH_COUNT|FISH_WIDTH|FISH_HEIGHT)\s+(\d+)", header))
-        manifest = (app / "resource_manifest.cmake").read_text()
+        _, exports = product_plan("s3_reference")
         cases = {
-            "tank": ((92, 112), (92, 112)),
-            "fish": ((int(fish["FISH_COUNT"]) * int(fish["FISH_WIDTH"]),
-                      int(fish["FISH_HEIGHT"])), None),
-            "lighthouse": ((132, 160), (368, 448)),
+            "tank": (92, 112),
+            "fish": (int(fish["FISH_COUNT"]) * int(fish["FISH_WIDTH"]),
+                     int(fish["FISH_HEIGHT"])),
+            "lighthouse": (368, 448),
         }
-        for name, ((width, height), source) in cases.items():
+        for name, (width, height) in cases.items():
             with self.subTest(name=name):
-                self.assertIn(
-                    f"assets/{name}.svg|home__{name}.png|"
-                    f"APP_IMAGE_HOME_{name.upper()}|{width}|{height}|SVG",
-                    manifest)
+                self.assertTrue(any(item.source == app / "assets" / f"{name}.svg" and
+                                    item.name.startswith(f"home__{name}") for item in exports))
                 root = ET.parse(app / "assets" / f"{name}.svg").getroot()
-                view = source or (width, height)
-                self.assertEqual(root.get("viewBox"),
-                                 f"0 0 {view[0]} {view[1]}")
-                self.assertLessEqual(width * height * 3, 65536)
+                self.assertEqual(root.get("viewBox"), f"0 0 {width} {height}")
 
     def test_app_icons_are_svg_sources(self) -> None:
         """Every App declares exactly one SVG app icon."""
@@ -128,7 +125,7 @@ class AppResourceTest(unittest.TestCase):
                 manifest = APPS_DIR / app / "resource_manifest.cmake"
                 self.assertTrue(manifest.is_file(), manifest)
                 records = re.findall(
-                    r'"([^|"]+)\|([^|"]+)\|([A-Z0-9_]+)\|(\d+)\|(\d+)\|SVG"',
+                    r'"([^|"]+)\|([^|"]+)\|([A-Z0-9_]+)\|(\d+)\|(\d+)\|SVG\|LAUNCHER(?:\|[0-9,]+)?"',
                     manifest.read_text(encoding="utf-8"))
                 icons = [source.replace("${CMAKE_CURRENT_LIST_DIR}/", "")
                          for source, _output, semantic, _w, _h in records
@@ -195,10 +192,13 @@ class AppResourceTest(unittest.TestCase):
             / "resource_manifest.cmake"
         ]
         for record_manifest in record_manifests:
-            records += len(re.findall(
-                r'"([^|"]+)\|([^|"]+)\|([^|"]+)\|(\d+)\|(\d+)\|(\w+)"',
-                record_manifest.read_text(),
-            ))
+            text = record_manifest.read_text()
+            self.assertNotIn("GLOB", text)
+            for record in re.findall(r'"([^"]+\|SVG(?:\|[^"]+)?)"', text):
+                fields = record.split("|")
+                self.assertIn(len(fields), (7, 8), record)
+                self.assertIn(fields[6], {"LAUNCHER", "FIT", "WIDTH", "COVER", "FIXED", "SLICE"})
+                records += 1
         self.assertGreater(records, 40)
 
 

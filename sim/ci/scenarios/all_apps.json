@@ -9,7 +9,7 @@
    "cmd": "step",
    "times": 20
   },
-  {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
+  {"cmd": "wait_tree", "contains": {"image_semantic_id": "0x5779", "image_variant": 0, "coords.y": 0, "flags.visible": true}},
   {
    "cmd": "set_time",
    "epoch": 1785888100
@@ -159,6 +159,7 @@
     "text": "全部功能"
    }
   },
+  {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5700", "image_variant": 0, "image_scale_x": 256, "image_scale_y": 256, "flags.visible": true}},
   {
    "cmd": "screenshot",
    "name": "apps_menu.png"

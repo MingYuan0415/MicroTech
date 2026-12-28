@@ -35,7 +35,7 @@ LVGL 选项（DEMOS/EXAMPLES/THORVG=OFF、`LV_BUILD_CONF_PATH`）已在
 `sim/CMakeLists.txt` 内固化，命令行无需重复传。
 
 模拟器从当前根工程的 `idf.py build` 产物读取版型：`build/mt_product_profile.h`
-提供 `MT_PRODUCT_NAME`，产品对应的板卡清单提供 `MT_PRODUCT_DEVICE_PANEL`。
+提供 `MT_PRODUCT_NAME`，所选板卡的 `MT_BOARD_DISPLAY_PROFILE` 头文件提供屏幕像素尺寸。
 framebuffer、SDL 窗口、PNG 编码器和 agent 几何均跟随该编译期面板；产品的板卡
 同时决定 `SIM_STANDBY_SUPPORTED`。若 profile 不存在，则根据
 `build/config/sdkconfig.h` 中的目标选择默认产品。可用
@@ -244,9 +244,10 @@ QQ 二维码 → 已扫码 → 登录成功 → 侧边栏，全程不需要手�
 
 `sim/cmake/resources.cmake` 包含共享的 `cmake/mt_app_resources.cmake`（与固件同一
 规则）与两个清单文件 `layers/apps/resource_manifest.cmake`、
-`app_theme/resource_manifest.cmake`，PNG 经
-仓库内 `managed_components/lvgl__lvgl/scripts/LVGLImage.py` 转
-`RGB565A8 --ofmt BIN --compress NONE`，staged 到 `build/sim/sim_res_fs/`，并用
+`app_theme/resource_manifest.cmake`。共享构建流程按所选面板计算 SVG 的目标尺寸，
+栅格化后由锁定的 `managed_components/lvgl__lvgl/scripts/LVGLImage.py` 转换为未压缩 BIN。
+声明为不透明的背景使用 `RGB565`，其余图片使用 `RGB565A8`。
+构建时将文件暂存到 `build/sim/sim_res_fs/`，并用
 `gen_res_meta.py` 生成 `sim_res_meta.h`（文件数 + 与 `spiffs_assets_gen.py` 同算法的
 mmap 校验和）。与设备一致性核对：
 
@@ -398,7 +399,9 @@ label 额外提供 `long_mode`（`0 WRAP / 1 DOTS / 2 SCROLL / 3 SCROLL_CIRCULAR
 表示渲染行证据不完整（例如超过导出上限或分配失败），不表示源文本被截断。
 `lines_complete: true` 表示行数组完整；空 label 对应 `lines: []` 和 `true`。
 `text` 仍是未自动断行的原文；DOTS 模式下已被 LVGL 原地替换的尾部 `...` 会同时
-出现在 `text` 和 `lines` 中（这是检测截断的依据）。image 提供 `image_semantic_id`；
+出现在 `text` 和 `lines` 中（这是检测截断的依据）。image 提供 `image_semantic_id`。
+对内置图片，该字段为基础 ID，`image_variant` 表示所选版本，`image_width` 和
+`image_height` 是源图像素尺寸。原尺寸绘制时 `image_scale_x` 和 `image_scale_y` 均为 256。
 slider/bar/arc 提供 `value`/`min`/`max`；switch/checkbox 提供 `checked`；
 dropdown/roller 提供 `selected`。场景的 `tree_assert.contains` 和
 `tree_assert.absent` 对节点字段做超集匹配，分别要求至少存在一个匹配节点、

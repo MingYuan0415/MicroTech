@@ -1,5 +1,5 @@
 # 宿主资源管线：清单解析与暂存复用父仓库 cmake/mt_app_resources.cmake
-# （与固件同一规则：PNG 经仓库内 LVGLImage.py 转 RGB565A8 BIN，SVG 先经
+# （与固件同一规则：PNG 经仓库内 LVGLImage.py 转 RGB565A8 或 RGB565 BIN，SVG 先经
 # tools/asset_pipeline/svg2png.py 栅格化，FONT 原样拷贝），并生成
 # app_resources_generated.h 与 sim_res_meta.h（文件数 + mmap 校验和，算法
 # 对齐 spiffs_assets_gen.py）。

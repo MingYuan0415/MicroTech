@@ -3,7 +3,7 @@
  "steps": [
   {
    "cmd": "wait_tree",
-   "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}
+   "contains": {"image_semantic_id": "0x5779", "image_variant": 0, "coords.y": 0, "flags.visible": true}
   },
   {
    "cmd": "navigate",

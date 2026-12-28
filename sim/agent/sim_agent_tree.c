@@ -300,8 +300,13 @@ static void _add_type_value(cJSON *node, lv_obj_t *obj,
             {
                 char id[16];
                 snprintf(id, sizeof(id), "0x%04X",
-                         (unsigned)aliases[i].semantic_id);
+                         (unsigned)(aliases[i].semantic_id & UINT16_MAX));
                 cJSON_AddStringToObject(node, "image_semantic_id", id);
+                cJSON_AddNumberToObject(node, "image_variant", aliases[i].semantic_id >> 16);
+                cJSON_AddNumberToObject(node, "image_width", aliases[i].dsc->header.w);
+                cJSON_AddNumberToObject(node, "image_height", aliases[i].dsc->header.h);
+                cJSON_AddNumberToObject(node, "image_scale_x", lv_image_get_scale_x(obj));
+                cJSON_AddNumberToObject(node, "image_scale_y", lv_image_get_scale_y(obj));
                 return;
             }
         }

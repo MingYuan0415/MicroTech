@@ -2,84 +2,68 @@
 
 LVGL draws a plain `lv_image` at its natural size inside the object box and
 clips the overflow, so a record exported larger than the object a consumer
-creates is silently cropped. Menu and Home share the launcher tile whose image
-is taller than its clipping chip, the task switcher uses its own icon window
-size, Home uses a smaller window in the shortcut picker, and the grouped list
-scales an App icon inside a 56 px row window.
+creates is silently cropped. Launcher tile and task switcher draw the primary
+72 design export in their own unscaled windows, grouped rows draw the 42 design
+variant inside APP_UI_ROW_ICON_WINDOW, and the shortcut picker draws the 52
+design variant in its 52 px window. Artwork scales by the panel fit ratio and
+rounds half up; consumer windows stay unscaled.
 
-The window sizes are read from the consumers' own constants, not restated here:
-changing a consumer's size re-derives this table and fails the icons that no
-longer fit, instead of leaving a stale number behind.
+The window sizes are read from the consumers' own constants, not restated here.
 """
 
 from pathlib import Path
 import re
+import importlib.util
+import tempfile
 import unittest
 
 from PIL import Image
 
+from image_plan import product_plan
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APPS_DIR = PROJECT_ROOT / "layers" / "apps"
 APP_CORE_SRC = PROJECT_ROOT / "layers" / "app_manager" / "app_core" / "src"
+SPEC = importlib.util.spec_from_file_location(
+    "svg2png", PROJECT_ROOT / "tools" / "asset_pipeline" / "svg2png.py"
+)
+svg2png = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(svg2png)
 
-# Which draw sites each icon record appears in. Sizes come from the code below.
-#   launcher_tile - shared `app_ui_add_icon_tile` image used by Menu and Home
-#   switcher      - task-switcher row icon
-#   grouped_row   - grouped list image inside its App-icon row well
-APP_ICON = ("launcher_tile", "switcher", "grouped_row", "shortcut_picker")
-HOME_ICON_ROLES = {
-    "APP_IMAGE_HOME_ICON": APP_ICON,
-    "APP_IMAGE_MENU_ICON": APP_ICON,
-    "APP_IMAGE_SETTINGS_ICON": APP_ICON,
-    "APP_IMAGE_SETUP_ICON": APP_ICON,
-    "APP_IMAGE_CLOCK_ICON": APP_ICON,
-    "APP_IMAGE_RECORDER_ICON": APP_ICON,
-    "APP_IMAGE_LEVEL_ICON": APP_ICON,
-    "APP_IMAGE_CALENDAR_ICON": APP_ICON,
-    "APP_IMAGE_CALCULATOR_ICON": APP_ICON,
-    "APP_IMAGE_FILES_ICON": APP_ICON,
-    "APP_IMAGE_FLYBIRDS_ICON": APP_ICON,
-    "APP_IMAGE_DIAGNOSTICS_ICON": APP_ICON,
-    "APP_IMAGE_MUSIC_ICON": APP_ICON,
-    "APP_IMAGE_NOTES_ICON": APP_ICON,
-    "APP_IMAGE_WEATHER_APP": APP_ICON,
-    "APP_IMAGE_CAMERA_ICON": APP_ICON,
-    "APP_IMAGE_ALBUM_ICON": APP_ICON,
-}
-
-# The renderer composites the SVG onto the opaque black canvas, so only ink
-# that survives the alpha channel and clears the panel floor counts.
+PRODUCTS = ("s3_reference", "p4_reference")
 ALPHA_FLOOR = 40
 INK_FLOOR = 40
 CLEARANCE = 1
 
 
+def _define_px(text: str, name: str) -> int:
+    match = re.search(rf"#define {name}\s+(\d+)", text)
+    assert match, f"app_ui no longer defines {name}"
+    return int(match.group(1))
+
+
 def _launcher_tile_image_px() -> int:
-    """Smallest visible dimension of the launcher tile image and chip."""
-    text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(
-        encoding="utf-8")
-    image = re.search(r"#define APP_UI_APP_ICON_ARTWORK\s+(\d+)", text)
-    window = re.search(r"#define APP_UI_TILE_WINDOW_HEIGHT\s+(\d+)", text)
-    assert image and window, "launcher artwork or window dimensions missing"
-    return min(int(image.group(1)), int(window.group(1)))
+    text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(encoding="utf-8")
+    image = _define_px(text, "APP_UI_APP_ICON_ARTWORK")
+    window = _define_px(text, "APP_UI_TILE_WINDOW_HEIGHT")
+    return min(image, window)
 
 
 def _switcher_icon_px() -> int:
-    text = (APP_CORE_SRC / "app_manager_task_switcher.c").read_text(
-        encoding="utf-8")
-    match = re.search(r"#define TS_ICON_SIZE\s+(\d+)", text)
-    assert match, "task switcher no longer defines TS_ICON_SIZE"
-    return int(match.group(1))
+    text = (APP_CORE_SRC / "app_manager_task_switcher.c").read_text(encoding="utf-8")
+    return _define_px(text, "TS_ICON_SIZE")
+
+
+def _app_ui_source() -> str:
+    return (APPS_DIR / "common" / "src" / "app_ui.c").read_text(encoding="utf-8")
+
+
+def _grouped_row_design_px() -> int:
+    return _define_px(_app_ui_source(), "APP_UI_ROW_ICON_DISPLAY")
 
 
 def _grouped_row_px() -> int:
-    """Clipping window used for a scaled App icon in a grouped list row."""
-    text = (APPS_DIR / "common" / "src" / "app_ui.c").read_text(
-        encoding="utf-8")
-    match = re.search(r"#define APP_UI_ROW_ICON_WINDOW\s+(\d+)", text)
-    assert match, "app_ui no longer defines APP_UI_ROW_ICON_WINDOW"
-    return int(match.group(1))
+    return _define_px(_app_ui_source(), "APP_UI_ROW_ICON_WINDOW")
 
 
 def _shortcut_picker_px() -> int:
@@ -90,71 +74,20 @@ def _shortcut_picker_px() -> int:
     return int(match.group(1))
 
 
-def _draw_windows() -> dict:
-    sizes = {
-        "launcher_tile": _launcher_tile_image_px(),
-        "switcher": _switcher_icon_px(),
-        "grouped_row": _grouped_row_px(),
-        "shortcut_picker": _shortcut_picker_px(),
-    }
-    return {token: tuple(sizes[role] for role in roles)
-            for token, roles in HOME_ICON_ROLES.items()}
-
-
-def _app_icon_manifest_records() -> list:
-    """Every 72 px SVG registered as an App's launcher icon."""
-    records = []
-    for manifest in sorted(APPS_DIR.glob("*/resource_manifest.cmake")):
-        text = manifest.read_text(encoding="utf-8")
-        for source, _output, semantic, width, height, kind in re.findall(
-            r'"([^|"]+)\|([^|"]+)\|([^|"]+)\|(\d+)\|(\d+)\|(\w+)"', text
-        ):
-            if kind != "SVG" or (semantic != "APP_IMAGE_WEATHER_APP" and
-                                 not semantic.endswith("_ICON")):
-                continue
-            path = (manifest.parent / source.replace(
-                "${CMAKE_CURRENT_LIST_DIR}/", "")).resolve()
-            records.append((semantic, path, int(width), int(height)))
-    return records
-
-
-def _records() -> list:
-    records = []
-    for manifest in sorted(APPS_DIR.glob("*/resource_manifest.cmake")):
-        text = manifest.read_text(encoding="utf-8")
-        for source, _output, semantic, width, height, kind in re.findall(
-            r'"([^|"]+)\|([^|"]+)\|([^|"]+)\|(\d+)\|(\d+)\|(\w+)"', text
-        ):
-            if kind != "SVG" or semantic not in HOME_ICON_ROLES:
-                continue
-            path = (manifest.parent / source.replace(
-                "${CMAKE_CURRENT_LIST_DIR}/", "")).resolve()
-            records.append((semantic, path, int(width), int(height)))
-    return records
-
-
 def _rasterize(path: Path, width: int, height: int) -> Image.Image:
     """Rasterize one SVG exactly the way the build pipeline does."""
-    import os
-    import subprocess
-    import sys
-    import tempfile
-
     if "currentColor" in path.read_text(encoding="utf-8"):
         raise AssertionError(f"{path} must bake explicit colors")
     with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "icon.png")
-        subprocess.run(
-            [sys.executable,
-             str(PROJECT_ROOT / "tools" / "asset_pipeline" / "svg2png.py"),
-             str(path), "--width", str(width), "--height", str(height),
-             "--output", out],
-            check=True, capture_output=True)
-        return Image.open(out).convert("RGBA")
+        out = str(Path(tmp) / "icon.png")
+        rc = svg2png.rasterize(str(path), out, width, height)
+        if rc != 0:
+            raise AssertionError(f"rasterize failed for {path}: {rc}")
+        with Image.open(out) as image:
+            return image.convert("RGBA")
 
 
 def _ink_bbox(image: Image.Image):
-    """Bounding box of alpha-weighted lit pixels, or None for a blank asset."""
     pixels = image.convert("RGBA").load()
     width, height = image.size
     xs = []
@@ -170,38 +103,43 @@ def _ink_bbox(image: Image.Image):
     return min(xs), max(xs), min(ys), max(ys)
 
 
+def _assert_ink_clears(test: unittest.TestCase, label: str,
+                       bbox, art_px: int, window: int) -> None:
+    test.assertIsNotNone(bbox, f"{label} renders nothing")
+    low = (art_px - window) // 2 + CLEARANCE
+    high = art_px - 1 - (art_px - window) // 2 - CLEARANCE
+    test.assertGreaterEqual(bbox[0], low, f"{label} clipped left in {window}")
+    test.assertLessEqual(bbox[1], high, f"{label} clipped right in {window}")
+    test.assertGreaterEqual(bbox[2], low, f"{label} clipped top in {window}")
+    test.assertLessEqual(bbox[3], high, f"{label} clipped bottom in {window}")
+
+
 class IconFitTest(unittest.TestCase):
-    """An icon must stay inside every window a consumer draws it into."""
-
-    def test_every_icon_record_declares_its_draw_sites(self) -> None:
-        records = _app_icon_manifest_records()
-        self.assertGreater(len(records), 10)
-        for semantic, path, _width, _height in records:
-            with self.subTest(icon=semantic):
-                self.assertIn(semantic, HOME_ICON_ROLES,
-                              f"{semantic} has no draw site recorded")
-                self.assertTrue(path.is_file(), path)
-
     def test_icon_ink_fits_every_draw_window(self) -> None:
-        records = _records()
-        self.assertGreater(len(records), 10)
-        windows = _draw_windows()
-        for semantic, path, width, height in records:
-            with self.subTest(icon=semantic):
-                image = _rasterize(path, width, height)
-                bbox = _ink_bbox(image)
-                self.assertIsNotNone(bbox, f"{path} renders nothing")
-                for window in windows[semantic]:
-                    low = (width - window) // 2 + CLEARANCE
-                    high = width - 1 - (width - window) // 2 - CLEARANCE
-                    self.assertGreaterEqual(bbox[0], low,
-                                            f"{semantic} clipped left in {window}")
-                    self.assertLessEqual(bbox[1], high,
-                                         f"{semantic} clipped right in {window}")
-                    self.assertGreaterEqual(bbox[2], low,
-                                            f"{semantic} clipped top in {window}")
-                    self.assertLessEqual(bbox[3], high,
-                                         f"{semantic} clipped bottom in {window}")
+        row_design = _grouped_row_design_px()
+        picker = _shortcut_picker_px()
+        windows = {
+            0: (_launcher_tile_image_px(), _switcher_icon_px()),
+            row_design: (_grouped_row_px(),),
+            picker: (picker,),
+        }
+        for product in PRODUCTS:
+            panel, records = product_plan(product)
+            exports = {item.semantic: item for item in records}
+            icons = [key for key in exports if key.endswith("_ICON") or
+                     key == "APP_IMAGE_WEATHER_APP"]
+            self.assertGreater(len(icons), 10)
+            for semantic in icons:
+                for design, sizes in windows.items():
+                    with self.subTest(icon=semantic, panel=panel, design=design):
+                        key = (f"APP_MANAGER_IMAGE_VARIANT({semantic}, {design}U)"
+                               if design else semantic)
+                        item = exports[key]
+                        self.assertEqual(item.source, exports[semantic].source)
+                        self.assertEqual(item.width, item.height)
+                        bbox = _ink_bbox(_rasterize(item.source, *item.size))
+                        for window in sizes:
+                            _assert_ink_clears(self, key, bbox, item.width, window)
 
 
 if __name__ == "__main__":

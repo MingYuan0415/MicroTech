@@ -720,6 +720,24 @@ typedef struct lv_draw_dsc_base_t
 {
     lv_layer_t *layer;
 } lv_draw_dsc_base_t;
+/** @brief Image source passed by a custom drawing callback. */
+typedef struct lv_draw_image_dsc_t
+{
+    const void *src;
+} lv_draw_image_dsc_t;
+/** @brief Initialize the fake image draw descriptor. */
+static inline void lv_draw_image_dsc_init(lv_draw_image_dsc_t *dsc)
+{
+    dsc->src = NULL;
+}
+/** @brief Layout tests leave pixel drawing to the simulator. */
+static inline void lv_draw_image(lv_layer_t *layer, const lv_draw_image_dsc_t *dsc,
+                                 const lv_area_t *coords)
+{
+    (void)layer;
+    (void)dsc;
+    (void)coords;
+}
 /** @brief Fake rectangle draw descriptor used by the weather background. */
 typedef struct lv_draw_rect_dsc_t
 {

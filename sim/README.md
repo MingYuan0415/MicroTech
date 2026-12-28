@@ -43,7 +43,8 @@ them.
 
 The simulator takes its product and panel geometry from the current root
 `idf.py build`: `build/mt_product_profile.h` supplies `MT_PRODUCT_NAME` and the
-product's board manifest supplies `MT_PRODUCT_DEVICE_PANEL`. The framebuffer,
+selected board's `MT_BOARD_DISPLAY_PROFILE` supplies the pixel dimensions.
+The framebuffer,
 SDL window, PNG encoder and agent geometry follow that compile-time panel; the
 product's board also determines `SIM_STANDBY_SUPPORTED`. If the profile is not
 available, the target in `build/config/sdkconfig.h` selects the default product.
@@ -319,9 +320,11 @@ correctness for the device path remains a hardware check.
 `sim/cmake/resources.cmake` includes the shared
 `cmake/mt_app_resources.cmake` (the same rule the firmware uses) and the two
 manifest files `layers/apps/resource_manifest.cmake` and
-`app_theme/resource_manifest.cmake`, converts PNGs with the in-repo
-`managed_components/lvgl__lvgl/scripts/LVGLImage.py` to
-`RGB565A8 --ofmt BIN --compress NONE`, stages them into `build/sim/sim_res_fs/`,
+`app_theme/resource_manifest.cmake`. The shared build resolves each SVG's
+native dimensions for the selected panel before rasterization. The pinned
+`managed_components/lvgl__lvgl/scripts/LVGLImage.py` converter produces
+uncompressed `RGB565A8` images or `RGB565` for declared opaque backgrounds.
+The build stages them in `build/sim/sim_res_fs/`
 and generates `sim_res_meta.h` with `gen_res_meta.py` (file count + an mmap
 checksum using the same algorithm as `spiffs_assets_gen.py`). Cross-check
 consistency with the device:
@@ -527,8 +530,11 @@ means the line array is complete; an empty label corresponds to `lines: []` and
 `true`. `text` is still the original non-auto-wrapped text; under DOTS mode the
 trailing `...` that LVGL already replaced in place appears in both `text` and
 `lines` (this is the basis for detecting truncation). Images provide
-`image_semantic_id`; slider/bar/arc provide `value`/`min`/`max`; switch/checkbox
-provide `checked`; dropdown/roller provide `selected`. A scenario's
+`image_semantic_id`. For built-in images this is the base ID. `image_variant`
+identifies the selected export. `image_width` and `image_height` describe the
+source in pixels. Both `image_scale_x` and `image_scale_y` are 256 at native
+size. Sliders, bars and arcs provide `value`/`min`/`max`. Switches and checkboxes
+provide `checked`. Dropdowns and rollers provide `selected`. A scenario's
 `tree_assert.contains` and `tree_assert.absent` do superset matching against
 node fields, requiring at least one matching node or no matching node
 respectively.

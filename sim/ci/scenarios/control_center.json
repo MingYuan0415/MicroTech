@@ -6,7 +6,7 @@
    "cmd": "navigate",
    "app": "home"
   },
-  {"cmd": "wait_tree", "contains": {"image_semantic_id": "dynamic", "coords.y": 0, "flags.visible": true}},
+  {"cmd": "wait_tree", "contains": {"image_semantic_id": "0x5779", "image_variant": 0, "coords.y": 0, "flags.visible": true}},
   {"cmd": "touch", "action": "down", "x": 100, "y": 67},
   {"cmd": "step", "times": 2},
   {"cmd": "touch", "action": "move", "x": 100, "y": 40},
@@ -41,6 +41,7 @@
    "params": {"get": true},
    "expect": {"visible": true}
   },
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"image_semantic_id": "0x5788", "image_variant": 24, "image_scale_x": 256, "image_scale_y": 256, "flags.visible": true}},
   {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"text": "不可用"}},
   {"cmd": "tree_assert", "params": {"include_layers": true}, "absent": {"image_semantic_id": "0x5792", "flags.visible": true}},
   {"cmd": "touch", "action": "down", "x": 42, "y": 42},
