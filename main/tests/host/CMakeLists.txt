@@ -13,24 +13,23 @@ find_program(MAIN_HOST_SETARCH setarch)
 get_filename_component(MT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 include("${MT_ROOT}/layers/bsp/boards.cmake")
 include("${MT_ROOT}/products/products.cmake")
-mt_resolve_board("esp32s3" "waveshare_esp32_s3_touch_amoled_1_8")
-set(_requested_product "s3_reference")
-mt_resolve_product("waveshare_esp32_s3_touch_amoled_1_8" "${_requested_product}")
-mt_validate_product_capabilities(
-    "${MT_BOARD_HAL_CAPABILITIES}" "${MT_PRODUCT_SERVICE_CAPABILITIES}")
-mt_product_expand_apps()
-set(MAIN_S3_PRODUCT_HEADER
-    "${CMAKE_CURRENT_BINARY_DIR}/mt_product_s3_reference.h")
-mt_product_write_header("${MAIN_S3_PRODUCT_HEADER}")
-mt_resolve_board("esp32p4" "waveshare_esp32_p4_wifi6_touch_lcd_3_5")
-set(_requested_product "p4_reference")
-mt_resolve_product("waveshare_esp32_p4_wifi6_touch_lcd_3_5" "${_requested_product}")
-mt_validate_product_capabilities(
-    "${MT_BOARD_HAL_CAPABILITIES}" "${MT_PRODUCT_SERVICE_CAPABILITIES}")
-mt_product_expand_apps()
-set(MAIN_P4_PRODUCT_HEADER
-    "${CMAKE_CURRENT_BINARY_DIR}/mt_product_p4_reference.h")
-mt_product_write_header("${MAIN_P4_PRODUCT_HEADER}")
+function(main_test_product target board product output)
+    mt_resolve_board("${target}" "${board}")
+    mt_resolve_product("${board}" "${product}")
+    mt_validate_product_capabilities(
+        "${MT_BOARD_HAL_CAPABILITIES}" "${MT_PRODUCT_SERVICE_CAPABILITIES}")
+    mt_product_expand_apps()
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/mt_product_${product}.h")
+    mt_product_write_header("${header}")
+    set("${output}" "${header}" PARENT_SCOPE)
+endfunction()
+
+main_test_product(esp32s3 waveshare_esp32_s3_touch_amoled_1_8
+    s3_reference MAIN_S3_PRODUCT_HEADER)
+main_test_product(esp32p4 waveshare_esp32_p4_wifi6_touch_lcd_3_5
+    p4_reference MAIN_P4_PRODUCT_HEADER)
+main_test_product(esp32s31 espressif_esp_mosaico
+    mosaico_reference MAIN_MOSAICO_PRODUCT_HEADER)
 
 function(configure_main_host_target target)
     target_compile_features(${target} PRIVATE c_std_11)
@@ -142,16 +141,21 @@ add_main_host_test(app_runtime_test app_runtime_test)
 
 get_target_property(runtime_sources app_runtime_test SOURCES)
 get_target_property(runtime_includes app_runtime_test INCLUDE_DIRECTORIES)
-add_executable(app_runtime_hosted_test ${runtime_sources})
-target_link_libraries(app_runtime_hosted_test PRIVATE Threads::Threads)
-target_include_directories(app_runtime_hosted_test PRIVATE ${runtime_includes}
+function(main_test_runtime name product_header)
+    add_executable(${name} ${runtime_sources})
+    target_link_libraries(${name} PRIVATE Threads::Threads)
+    target_include_directories(${name} PRIVATE ${runtime_includes})
+    configure_main_host_target(${name})
+    target_compile_options(${name} PRIVATE "SHELL:-include ${product_header}")
+    add_main_host_test(${name} ${name})
+endfunction()
+
+main_test_runtime(app_runtime_mosaico_test "${MAIN_MOSAICO_PRODUCT_HEADER}")
+main_test_runtime(app_runtime_hosted_test "${MAIN_P4_PRODUCT_HEADER}")
+target_include_directories(app_runtime_hosted_test PRIVATE
     ../../../layers/middleware/components/network_http/include
     ../../../layers/middleware/components/weather_service/tests/host/port_include)
 target_compile_definitions(app_runtime_hosted_test PRIVATE CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS=1)
-configure_main_host_target(app_runtime_hosted_test)
-target_compile_options(app_runtime_hosted_test PRIVATE
-    "SHELL:-include ${MAIN_P4_PRODUCT_HEADER}")
-add_main_host_test(app_runtime_hosted_test app_runtime_hosted_test)
 
 set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     fakes
@@ -222,6 +226,7 @@ add_executable(app_runtime_power_test
     ../../app_runtime_power.c
 )
 target_include_directories(app_runtime_power_test PRIVATE ${runtime_includes})
+target_compile_definitions(app_runtime_power_test PRIVATE CONFIG_IDF_TARGET_ESP32S31=1)
 configure_main_host_target(app_runtime_power_test)
 add_main_host_test(app_runtime_power_test app_runtime_power_test)
 

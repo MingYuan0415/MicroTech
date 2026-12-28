@@ -115,6 +115,20 @@ class BuildSafetyTest(unittest.TestCase):
                 self.assertEqual(acquisitions.value, 1)
                 self.assertFalse(marker.exists())
 
+    def test_parallel_products_cannot_share_output_at_the_same_timestamp(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(mt, "LOG_ROOT", Path(temp) / "logs"), \
+                mock.patch.object(mt, "_timestamp", return_value="20260101-000000-000000"):
+            for suffix in ("ui-shots", "sim"):
+                first = mt._new_run_dir(suffix)
+                (first / "build-context.json").write_text("mosaico_reference")
+                second = mt._new_run_dir(suffix)
+                self.assertNotEqual(first, second)
+                self.assertEqual(set(mt.LOG_ROOT.glob(f"*-{suffix}")), {first, second})
+                self.assertFalse((second / "build-context.json").exists())
+            with mock.patch.object(mt.os, "getpid", side_effect=[121, 122]):
+                self.assertNotEqual(mt._new_log("ui"), mt._new_log("ui"))
+
     def test_new_log_rotates_general_and_serial_capture_logs_independently(self):
         general = ("-device-probe.log", "-device-probe-chip.log", "-build-idf.log")
         captures = ("-device-monitor.log", "-device-logs.log", "-device-crash.log",

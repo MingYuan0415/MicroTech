@@ -41,7 +41,7 @@
         {"cmd": "step", "ms": 660},
         {"cmd": "tap_text", "text": "音量"},
         {"cmd": "assert_result", "method": "sim.nvs", "params": {"action": "get_u8", "key": "volume"}, "expect": {"value": 71}},
-        {"cmd": "touch", "action": "down", "x": 286, "y": 282},
+        {"cmd": "touch", "action": "down", "x": 286, "y": 282, "by_product": {"mosaico_reference": {"x": 392}}},
         {"cmd": "step", "ms": 66},
         {"cmd": "touch", "action": "move", "x": 38, "y": 282},
         {"cmd": "step", "ms": 66},

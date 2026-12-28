@@ -58,7 +58,7 @@ class SimBuildGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("configured for", result.stdout)
 
-    def test_explicit_gate_builds_four_configurations(self):
+    def test_explicit_gate_builds_six_configurations(self):
         with tempfile.TemporaryDirectory() as temp, mock.patch.object(mt, 'ROOT', Path(temp)), \
                 mock.patch.object(mt, '_require_sim_env'), mock.patch.object(mt, 'LOG_ROOT', Path(temp)):
             def record(spec, *args, **kwargs):
@@ -69,7 +69,7 @@ class SimBuildGateTest(unittest.TestCase):
             with mock.patch.object(mt, '_build_sim_configuration', side_effect=record) as build:
                 self.assertEqual(mt._build_sim_gate(False, 1)[0], 0)
             self.assertEqual([call.args[0].name for call in build.call_args_list],
-                             ['s3-fake', 's3-real', 'p4-fake', 'minimal-fake'])
+                             ['mosaico-fake', 'mosaico-real', 's3-fake', 's3-real', 'p4-fake', 'minimal-fake'])
 
     def test_scenario_dispatch_builds_once_then_reuses(self):
         with tempfile.TemporaryDirectory() as temp:

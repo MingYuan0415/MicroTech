@@ -9,6 +9,7 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_touch.h"
 #include "lvgl.h"
+#include "mt_product_profile.h"
 #include "sim_bsp.h"
 
 struct sim_panel
@@ -60,6 +61,13 @@ esp_err_t sim_bsp_init(void)
     s_display_port.transport.max_transfer_lines = 20U;
     s_display_port.transport.dma_max_full_lines = 20U;
     s_display_port.transport.data_lines = 1U;
+#elif SIM_MOSAICO
+    s_display_port.transport.kind = BSP_DISPLAY_TRANSPORT_QSPI;
+    s_display_port.transport.clock_hz = 40000000U;
+    s_display_port.transport.x_alignment = 4U;
+    s_display_port.transport.max_transfer_lines = 15U;
+    s_display_port.transport.dma_max_full_lines = 30U;
+    s_display_port.transport.data_lines = 4U;
 #else
     s_display_port.transport.kind = BSP_DISPLAY_TRANSPORT_QSPI;
     s_display_port.transport.clock_hz = 40000000U;
@@ -343,7 +351,7 @@ esp_err_t sim_bsp_key(sim_key_t key, sim_key_action_t action)
     unsigned int index;
     app_manager_key_t mapped;
 
-    if (key != SIM_KEY_BOOT && key != SIM_KEY_POWER)
+    if (key != SIM_KEY_BOOT && (MT_PRODUCT_AI_KEY || key != SIM_KEY_POWER))
     {
         return ESP_ERR_INVALID_ARG;
     }

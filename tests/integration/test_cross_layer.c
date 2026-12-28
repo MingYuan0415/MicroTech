@@ -3842,7 +3842,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     _click_action("存储管理");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "storage"));
     _exercise_real_page_screen_lifecycle(
-        APP_MANAGER_ID_SETTINGS, "storage", "存储管理", 1U, 0U, 0U, 0U);
+        APP_MANAGER_ID_SETTINGS, "storage", MT_PRODUCT_INTERNAL_STORAGE ? "内置存储" : "存储管理", 1U, 0U, 0U, 0U);
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "device"));
     _click_back();
@@ -6683,7 +6683,7 @@ static void _test_control_center_recorder_card(void)
     host_recorder_fail_next_command(ESP_ERR_INVALID_STATE);
     _tap_action(LV_SYMBOL_PAUSE);
     assert(host_recorder_pause_count() == pause_count + 1U);
-    assert(_ui_has_text("存储卡或音频不可用"));
+    assert(_ui_has_text(MT_PRODUCT_INTERNAL_STORAGE ? "内置存储或音频不可用" : "存储卡或音频不可用"));
     assert(!_ui_has_text("处理中"));
     _tap_action(LV_SYMBOL_PAUSE);
     assert(host_recorder_pause_count() == pause_count + 2U);

@@ -115,7 +115,7 @@ static atomic_int s_runtime_state = APP_RUNTIME_STOPPED;
 static app_runtime_ownership_t s_ownership;
 static const bsp_rtc_ops_t *s_runtime_rtc;
 static const bsp_imu_ops_t *s_runtime_imu;
-static const bsp_sd_ops_t *s_runtime_sd;
+static const bsp_media_ops_t *s_runtime_media;
 static bsp_display_lease_t s_display_lease;
 static bool s_factory_reset_pending;
 
@@ -359,18 +359,18 @@ static esp_err_t _app_runtime_imu_poll_interrupt(bool *active)
     return s_runtime_imu->get_interrupt_level(active);
 }
 
-static esp_err_t _app_runtime_sd_mount(
+static esp_err_t _app_runtime_media_mount(
     void *context, const sd_storage_service_config_t *config,
     sd_storage_service_mount_mode_t mode,
     void **out_handle)
 {
-    const bsp_sd_ops_t *ops = context;
+    const bsp_media_ops_t *ops = context;
     if (ops == NULL || config == NULL || out_handle == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
 
-    const bsp_sd_config_t board_config =
+    const bsp_media_config_t board_config =
     {
         .mount_point = config->mount_path,
         .format_if_mount_failed =
@@ -382,9 +382,9 @@ static esp_err_t _app_runtime_sd_mount(
     return ops->mount(&board_config);
 }
 
-static esp_err_t _app_runtime_sd_unmount(void *context, void *handle)
+static esp_err_t _app_runtime_media_unmount(void *context, void *handle)
 {
-    const bsp_sd_ops_t *ops = context;
+    const bsp_media_ops_t *ops = context;
     if (ops == NULL || handle != ops)
     {
         return ESP_ERR_INVALID_ARG;
@@ -392,21 +392,21 @@ static esp_err_t _app_runtime_sd_unmount(void *context, void *handle)
     return ops->unmount();
 }
 
-static bool _app_runtime_sd_is_mounted(void *context, void *handle)
+static bool _app_runtime_media_is_mounted(void *context, void *handle)
 {
-    const bsp_sd_ops_t *ops = context;
+    const bsp_media_ops_t *ops = context;
     return ops != NULL && handle == ops && ops->is_mounted();
 }
 
-static esp_err_t _app_runtime_sd_format(void *context, void *handle,
-                                        const sd_storage_service_config_t *config)
+static esp_err_t _app_runtime_media_format(void *context, void *handle,
+        const sd_storage_service_config_t *config)
 {
-    const bsp_sd_ops_t *ops = context;
+    const bsp_media_ops_t *ops = context;
     if (ops == NULL || handle != ops || config == NULL || ops->format == NULL)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    const bsp_sd_config_t board_config =
+    const bsp_media_config_t board_config =
     {
         .mount_point = config->mount_path,
         .format_if_mount_failed = false,
@@ -416,10 +416,10 @@ static esp_err_t _app_runtime_sd_format(void *context, void *handle,
     return ops->format(&board_config);
 }
 
-static esp_err_t _app_runtime_sd_get_space(void *context, void *handle,
+static esp_err_t _app_runtime_media_get_space(void *context, void *handle,
         uint64_t *total_bytes, uint64_t *free_bytes)
 {
-    const bsp_sd_ops_t *ops = context;
+    const bsp_media_ops_t *ops = context;
     if (ops == NULL || handle != ops || ops->get_space == NULL)
     {
         return ESP_ERR_INVALID_ARG;
@@ -665,7 +665,7 @@ static esp_err_t _app_runtime_stop_active_services(void)
             return result;
         }
         s_ownership.sd_attempted = false;
-        s_runtime_sd = NULL;
+        s_runtime_media = NULL;
     }
     if (s_ownership.audio_attempted)
     {
@@ -1388,21 +1388,21 @@ static esp_err_t _app_runtime_start_app_services(
         }
     }
 
-    if ((context->capabilities & BSP_CAPABILITY_SD) != 0)
+    if ((context->capabilities & (BSP_CAPABILITY_SD | BSP_CAPABILITY_NAND)) != 0)
     {
-        s_runtime_sd = bsp_hal_get_sd();
-        if (s_runtime_sd == NULL)
+        s_runtime_media = bsp_hal_get_media();
+        if (s_runtime_media == NULL)
         {
             return ESP_ERR_INVALID_STATE;
         }
         const sd_storage_service_mount_ops_t sd_ops =
         {
-            .context = (void *)s_runtime_sd,
-            .mount = _app_runtime_sd_mount,
-            .unmount = _app_runtime_sd_unmount,
-            .is_mounted = _app_runtime_sd_is_mounted,
-            .format = _app_runtime_sd_format,
-            .get_space = _app_runtime_sd_get_space,
+            .context = (void *)s_runtime_media,
+            .mount = _app_runtime_media_mount,
+            .unmount = _app_runtime_media_unmount,
+            .is_mounted = _app_runtime_media_is_mounted,
+            .format = _app_runtime_media_format,
+            .get_space = _app_runtime_media_get_space,
         };
         result = sd_storage_service_register_mount_ops(&sd_ops);
         if (result != ESP_OK)
@@ -1415,7 +1415,8 @@ static esp_err_t _app_runtime_start_app_services(
         result = sd_storage_service_init(&context->product->sd);
         if (result != ESP_OK)
         {
-            LOG_W("SD card unavailable: %s", esp_err_to_name(result));
+            LOG_W("media %s unavailable: %s", context->product->sd.mount_path,
+                  esp_err_to_name(result));
         }
     }
     if (s_ownership.audio_attempted)
@@ -1427,6 +1428,9 @@ static esp_err_t _app_runtime_start_app_services(
             .directory = "MicroTech/Recordings",
             .max_duration_seconds = 30U * 60U,
             .minimum_free_bytes = 8U * 1024U * 1024U,
+            /* Allow four 16 KiB allocation units for WAV and directory metadata. */
+            .capture_reserve_bytes = context->product->device_info.internal_storage ?
+            64U * 1024U : 0U,
             /* The capture path runs the microphone mono at a fixed analog
              * gain, so a take sits far below the playback level of
              * synthesised audio. 6 dB lands a normal speaking voice near
@@ -1893,7 +1897,7 @@ esp_err_t app_runtime_start(void)
     memset(&s_ownership, 0, sizeof(s_ownership));
     s_runtime_rtc = NULL;
     s_runtime_imu = NULL;
-    s_runtime_sd = NULL;
+    s_runtime_media = NULL;
     s_factory_reset_pending = false;
     app_runtime_pm_reset();
 

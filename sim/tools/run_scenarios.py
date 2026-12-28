@@ -226,6 +226,7 @@ class Runner:
         self.keep_going = keep_going
         self.sock = None
         self._lost_connection = False
+        self.product = None
         self.width = 368
         self.height = 448
         self.deadline = None
@@ -240,6 +241,7 @@ class Runner:
         self._lost_connection = False
         ping = self.call('sim.ping')
         self.targets = {key: ping.get(key, 'unknown') for key in ('target', 'config_target')}
+        self.product = ping.get('product')
         self.width = int(ping.get('width', self.width))
         self.height = int(ping.get('height', self.height))
 
@@ -924,6 +926,8 @@ class Runner:
         self._wait_weather(step, previous)
 
     def _step(self, step):
+        if self.product in step.get('by_product', {}):
+            step = {**step, **step['by_product'][self.product]}
         cmd = step['cmd']
         if cmd == 'seed_notes':
             self._seed_notes(step)
@@ -994,7 +998,7 @@ class Runner:
                 self.call('sim.step', {'ms': 660})
                 time.sleep(0.05)
                 texts = [node.get('text') for node in _walk(self.call('sim.tree')['tree'])]
-                if '存储卡 /' in texts:
+                if ('内置存储 /' if self.product == 'mosaico_reference' else '存储卡 /') in texts:
                     break
                 self._step({'cmd': 'tap_image', 'semantic': '0x579B'})
             else:
@@ -1045,8 +1049,15 @@ class Runner:
             self.call('sim.touch', {'action': 'up', 'x': x1, 'y': y1})
             self.call('sim.step', {'ms': int(step.get('settle_ms', 330))})
         elif cmd == 'key':
-            self.call('sim.key', {'button': step['button'],
-                                  'action': step['action']})
+            button = step['button']
+            if self.product == 'mosaico_reference' and button == 'power':
+                # Shared scenarios request a display toggle or a menu hold.
+                # On Mosaico exercise the PM request and the actual AI wake path.
+                if step['action'] == 'click' and self.call('sim.pm', {'get': True})['pm_state'] < 2:
+                    self.call('sim.screen_off')
+                    return
+                button = 'ai'
+            self.call('sim.key', {'button': button, 'action': step['action']})
         elif cmd == 'set_power':
             self.call('sim.set_power', {k: step[k] for k in
                                         ('voltage', 'pct', 'charging') if k in step})

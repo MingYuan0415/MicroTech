@@ -59,7 +59,7 @@
     {"cmd": "step", "times": 100},
     {"cmd": "sd", "action": "umount"},
     {"cmd": "step", "times": 24},
-    {"cmd": "wait_text", "text": "请先挂载 SD 卡"},
+    {"cmd": "wait_text", "text": "请先挂载 SD 卡", "by_product": {"mosaico_reference": {"text": "请先挂载内置存储"}}},
     {"cmd": "sd", "action": "mount"},
     {"cmd": "step", "times": 24},
     {"cmd": "wait_text", "text": "相册  24"}

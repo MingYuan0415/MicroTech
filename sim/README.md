@@ -41,23 +41,24 @@ The LVGL options (DEMOS/EXAMPLES/THORVG=OFF, `LV_BUILD_CONF_PATH`) are already
 fixed inside `sim/CMakeLists.txt`, so the command line does not need to repeat
 them.
 
-The simulator takes its product and panel geometry from the current root
-`idf.py build`: `build/mt_product_profile.h` supplies `MT_PRODUCT_NAME` and the
-selected board's `MT_BOARD_DISPLAY_PROFILE` supplies the pixel dimensions.
-The framebuffer,
-SDL window, PNG encoder and agent geometry follow that compile-time panel; the
-product's board also determines `SIM_STANDBY_SUPPORTED`. If the profile is not
-available, the target in `build/config/sdkconfig.h` selects the default product.
-Use `-DSIM_PRODUCT=<product-id>` to select another product explicitly; its board
-manifest still owns the panel dimensions. The full structural scenario suite
-uses the S3 fixture for product-specific features and some coordinates.
-Shared scenarios can use semantic actions, percentage coordinates and the
-connected panel bounds.
+The simulator reads the product from the root firmware build, falling back
+to the default product for its configured target and then to Mosaico. `build/mt_product_profile.h` supplies
+`MT_PRODUCT_NAME` and the selected board's `MT_BOARD_DISPLAY_PROFILE` supplies
+the pixel dimensions. The framebuffer, SDL window, PNG encoder and agent
+geometry follow that compile-time panel; the product's board also determines
+`SIM_STANDBY_SUPPORTED`. Mosaico uses a 480 × 480 panel with simulated 30 Hz
+and X alignment 4. Use `-DSIM_PRODUCT=<product-id>` to select another product
+explicitly; its board manifest still owns the panel dimensions.
+`SIM_MOSAICO_REVISION` defaults to V1.2; `SIM_MOSAICO_REVISION=1.0` enables the
+LED test. Both revisions provide a motor and two magnetic sensors. Shared
+scenarios can use semantic actions, percentage coordinates and panel bounds.
 
-`sim/ci/run_ci.sh` defaults to `SIM_PRODUCT=s3_reference`. The environment
+`sim/ci/run_ci.sh` defaults to `SIM_PRODUCT=mosaico_reference`. The environment
 variable or `--product` selects a different fixture. Plain `mt.py ui` follows
 the root firmware product. `mt.py ui --product <id>` and
 `mt.py sim --product <id>` use the matching fake build under `build/sim-gate/`.
+`mt.py sim --product mosaico_reference --scenario <name>` provides `ai_key`,
+`power_menu`, `diagnostics_v10`, `nand_initialization` and `nand_recording`.
 
 ```sh
 cmake -S sim -B build/sim-p4 -G Ninja -DSIM_PRODUCT=p4_reference
@@ -172,7 +173,7 @@ SDL_VIDEODRIVER=dummy ./build/sim/microtech_sim --headless --ci \
 CLI: `--headless`, `--ci`, `--res-dir <staged resource directory>`,
 `--nvs-dir <NVS directory>`, `--agent-port N`, `--window-scale N`,
 `--out-dir <screenshot directory>`, `--frames N`, `--navigate <app_id>`,
-`--screenshot NAME`, `--brightness N`, `--key boot|power`,
+`--screenshot NAME`, `--brightness N`, `--key <name>,<action>`,
 `--swipe x1,y1,x2,y2[,steps]`, `--ci-step N`. In CI, `--frames N` advances
 33 ms per iteration; outside CI each iteration pumps events and presents; `0`
 means residency. A screenshot is only produced when `--screenshot` is given
@@ -253,8 +254,8 @@ scenario crosses those warning boundaries with the same dataset. Use the
 substitute): BLE radio/pairing/GATT, Wi-Fi scan and association/RSSI, the real
 audio I2S path, `system_pm` standby/deep sleep, SD FAT formatting and
 mount-failure semantics, the RTC alarm, DMA/QSPI timing, the actual reboot of a
-factory reset. CI reports a fixed 8 GiB SD capacity (6 GiB free), which does
-not represent hardware `statvfs`.
+factory reset. CI reports fixed capacity fixtures for SD (8 GiB, 6 GiB free)
+and Mosaico NAND (112 MiB usable and free by default).
 
 ## Real Music Backend (opt-in)
 
@@ -368,18 +369,26 @@ configuration manually, with the gate as the backstop).
 
 ## Agent Bridge
 
-Without `--sd-dir`, every start creates a private `/tmp/mt-sd-XXXXXX` sandbox,
+Without `--sd-dir`, every start creates a private `mt-sd-XXXXXX` sandbox
+under an absolute `TMPDIR` (otherwise `/tmp`),
 and only sandboxes owned by that instance may be simulated-formatted. An
 explicit `--sd-dir DIR` can still be browsed, recorded to, and deleted from, but
-format
-returns unsupported; ordinary working directories are never formatted. The
+format returns unsupported. The
 recording full-path budget is 192 bytes (including NUL), and the file manager
 full backend-path budget is 1024 bytes.
+
+`SIM_MOSAICO_NAND=uninitialized` prevents the normal NAND mount. Simulated
+initialization through the Settings confirmation is available only in an owned
+temporary backing directory (`--sd-dir` omitted); an explicit `--sd-dir` is
+never formatted. The uninitialized sandbox contains `REC_original.wav` to
+check data preservation. Mosaico rejects direct `sim.sd` format requests.
+`SIM_MOSAICO_NAND=low_space` reports 16 MiB free to exercise the recorder's
+4:21 limit. These simulated capacities do not enforce a filesystem quota.
 
 The `album` action of `sim.sd` seeds 24 DCIM files, including a damaged
 image, for the Album scenarios and page review.
 
-`sim.sd`'s mount/umount/format go through the real file worker and maintain the
+Supported `sim.sd` mount/umount/format actions go through the real file worker and maintain the
 generation bound at request submission. fail_mount/fail_format/fail_space inject
 failures; fault reports a medium failure for recovery verification. The fixture
 creates bounded Chinese directories and multi-page long-name files inside the
@@ -405,8 +414,12 @@ shallow nodes, `total`, and `truncated`), `sim.inspect {layer?,path,depth?,
 max_nodes?}` (one path subtree), `sim.hit_test {x,y}` (topmost touch target),
 `sim.query_geometry {x,y}` or `{layer,path}` (coords, content coords, click
 area, scroll and overflow state), `sim.touch {action,x,y}`,
-`sim.key {button,action}` (press/release/click, holding for 1000 ms of LVGL
-time emits one long press and suppresses the release click), `sim.navigate {app}` (posts to
+`sim.key {button,action}` (press/release/click; this and
+`--key <name>,<action>` use `ai` with `boot` as a HOME compatibility alias and
+`F1` on Mosaico, with no software `POWER` or `F2`; holding for 1000 ms of LVGL
+time emits one long press and suppresses the release click),
+`sim.screen_off` (requests display off, then the first AI key wakes),
+`sim.navigate {app}` (posts to
 the mailbox, does not block), `sim.apps` (the registered App list plus
 `active_page`, `page_stack_valid`, `page_stack_transitioning`,
 `page_stack_stable`, and the complete retained `music_pages` stack; normal mode
@@ -589,7 +602,7 @@ read-only assertion failures for diagnosis, stopping before a side-effect step.
 The default remains serial and fail-fast. With `--jobs`,
 a hard failure prevents queued scenarios from starting, while already-running
 scenarios finish. `mt.py sim --no-build` validates the cached `build/sim`
-against `SIM_PRODUCT` (default `s3_reference`); set `SIM_PRODUCT` to reuse a
+against `SIM_PRODUCT` (default `mosaico_reference`); set `SIM_PRODUCT` to reuse a
 non-default product build.
 
 **Scenario screenshots are review artifacts**: screenshots are copied under
@@ -615,7 +628,7 @@ changes; an unexpected change means the gate is working.
 The snapshot width matches the panel. Its height is the viewport height
 plus the reachable scroll distance. The first screen shows the top of the
 page, including any heading that scrolls with the content. The panel is
-368 × 448 on S3 and 320 × 480 on P4. An inset list inside an ordinary
+368 × 448 on S3, 320 × 480 on P4, and 480 × 480 on Mosaico. An inset list inside an ordinary
 page, or a page whose remaining travel is below the drag threshold
 (`MIN_REACHABLE_TRAVEL`) at the top, produces a single frame.
 
@@ -704,6 +717,10 @@ built-in Apps, Home shortcuts and navigation, timers, weather, PM/scroll/
 recorder lifecycle, Flybirds, Music, charging, control center, storage, and the
 agent and acceptance contracts. Tree assertions are the primary gate.
 
+Scenario steps accept `by_product`; its shallow fields override the step only
+for the matching simulator product, and product-specific scenarios override
+shared ones.
+
 The scenario runner accepts `weather_fixture` with a `files` map from endpoint
 names to fixture paths, including `current`. It installs all responses,
 connects Wi-Fi, requests a refresh and waits for a newer generation with the
@@ -786,7 +803,7 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
   SDL, and the agent thread only follows the lock discipline table;
 - The only pixel path: flush_cb → `custom_draw_bitmap` →
   `esp_lcd_panel_draw_bitmap` (sim_bsp blits into the panel-sized RGB565 FB:
-  368×448 on S3, 320×480 on P4) →
+  368×448 on S3, 320×480 on P4, 480×480 on Mosaico) →
   synchronous `lv_display_flush_ready`;
 - The host must not use `lv_draw_sw_rgb565_swap` (the on-device swap only serves
   QSPI panel endianness).

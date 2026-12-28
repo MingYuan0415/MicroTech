@@ -1,0 +1,15 @@
+{
+  "name": "ai-key",
+  "steps": [
+    {"cmd": "expect_error", "method": "sim.key", "params": {"button": "power", "action": "click"}},
+    {"cmd": "navigate", "app": "diagnostics"},
+    {"cmd": "wait_text", "text": "磁力计 1"},
+    {"cmd": "tree_assert", "absent": {"text": "状态灯自检"}},
+    {"cmd": "key", "button": "ai", "action": "click"},
+    {"cmd": "wait_tree", "contains": {"image_semantic_id": "0x5779", "flags.visible": true}},
+    {"cmd": "key", "button": "ai", "action": "click"},
+    {"cmd": "key", "button": "ai", "action": "click"},
+    {"cmd": "wait_text", "text": "最近任务", "include_layers": true},
+    {"cmd": "assert_result", "method": "sim.switcher", "params": {"get": true}, "expect": {"visible": true}}
+  ]
+}

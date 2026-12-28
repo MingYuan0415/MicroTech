@@ -77,7 +77,7 @@ root `CMakeLists.txt` sets the Component Manager's `DEPENDENCIES_LOCK` build
 property so each target resolves into its own file; the files are committed and
 are not a combined release manifest. `tests/configuration/test_dependency_pins.py`
 judges conditional manifest entries against each lock's own `target`, so a
-deliberate S3 or P4 build does not make the other target's lock look stale.
+deliberate S31, S3 or P4 build keeps the other targets’ locks independent.
 Build and verify each target separately from a clean build directory.
 
 ## 4. Check Entry Point

@@ -34,18 +34,21 @@ cmake --build build/sim
 LVGL 选项（DEMOS/EXAMPLES/THORVG=OFF、`LV_BUILD_CONF_PATH`）已在
 `sim/CMakeLists.txt` 内固化，命令行无需重复传。
 
-模拟器从当前根工程的 `idf.py build` 产物读取版型：`build/mt_product_profile.h`
+模拟器先从根工程固件构建产物读取产品，缺失时使用已配置目标的默认产品。
+两者都不存在时默认使用 Mosaico。`build/mt_product_profile.h`
 提供 `MT_PRODUCT_NAME`，所选板卡的 `MT_BOARD_DISPLAY_PROFILE` 头文件提供屏幕像素尺寸。
 framebuffer、SDL 窗口、PNG 编码器和 agent 几何均跟随该编译期面板；产品的板卡
-同时决定 `SIM_STANDBY_SUPPORTED`。若 profile 不存在，则根据
-`build/config/sdkconfig.h` 中的目标选择默认产品。可用
-`-DSIM_PRODUCT=<product-id>` 显式选择其他产品；分辨率仍由该产品的板卡清单决定。
-完整结构化场景以 S3 为基准，部分能力和坐标依赖该产品。共用场景可以用语义动作、
-百分比坐标和当前面板边界。
-`sim/ci/run_ci.sh` 默认 `SIM_PRODUCT=s3_reference`，可通过环境变量
+同时决定 `SIM_STANDBY_SUPPORTED`。Mosaico 使用 480 × 480 面板、模拟 30 Hz 和
+X 对齐 4。可用 `-DSIM_PRODUCT=<product-id>` 显式选择其他产品；分辨率仍由该产品的
+板卡清单决定。`SIM_MOSAICO_REVISION` 默认 V1.2，设为 `1.0` 时启用状态灯自检。
+两个版本均模拟振动马达和两个磁力计。
+共用场景可以用语义动作、百分比坐标和当前面板边界。
+`sim/ci/run_ci.sh` 默认 `SIM_PRODUCT=mosaico_reference`，可通过环境变量
 `SIM_PRODUCT` 或 `--product` 选择产品。`mt.py ui` 默认跟随根工程的固件产品。
 `mt.py ui --product <id>` 和 `mt.py sim --product <id>` 使用
 `build/sim-gate/` 下对应产品的 fake 构建。
+`mt.py sim --product mosaico_reference --scenario <name>` 可用 `ai_key`、
+`power_menu`、`diagnostics_v10`、`nand_initialization` 和 `nand_recording`。
 
 ```sh
 cmake -S sim -B build/sim-p4 -G Ninja -DSIM_PRODUCT=p4_reference
@@ -134,7 +137,7 @@ SDL_VIDEODRIVER=dummy ./build/sim/microtech_sim --headless --ci \
 
 CLI：`--headless`、`--ci`、`--res-dir <staged 资源目录>`、`--nvs-dir <NVS 目录>`、
 `--agent-port N`、`--window-scale N`、`--out-dir <截图目录>`、`--frames N`、
-`--navigate <app_id>`、`--screenshot NAME`、`--brightness N`、`--key boot|power`、
+`--navigate <app_id>`、`--screenshot NAME`、`--brightness N`、`--key <name>,<action>`、
 `--swipe x1,y1,x2,y2[,steps]`、`--ci-step N`。`--frames N` 在 CI 中每次推进 33 ms，
 非 CI 中每次泵事件并呈现；`0` 表示驻留。截图只有显式指定 `--screenshot` 才生成，
 未指定 `--out-dir` 时写入当前目录，否则写入该目录。
@@ -189,7 +192,7 @@ Agent 协议（TCP JSON-RPC，默认 `127.0.0.1:5002`）见
 **sim 不覆盖的边界**（需上板验证，宿主测试不替代）：BLE 射频/配对/GATT、
 Wi-Fi 扫描与关联/RSSI、真实音频 I2S 链路、`system_pm` 待机/深睡、SD FAT 格式化
 与挂载失败语义、RTC 闹钟、DMA/QSPI 时序、factory reset 的实际重启。CI 上报
-固定的 8 GiB SD 容量（6 GiB 可用），不代表真机 `statvfs`。
+固定容量，SD 为 8 GiB（6 GiB 可用），Mosaico 的 NAND 默认总量与可用空间均为 112 MiB。
 
 ## Real 音乐后端（可选）
 
@@ -285,14 +288,22 @@ LVGL 侧仍四方核对并强制 CANVAS/SNAPSHOT/IMAGE/FREETYPE PORT/FS_POSIX=0 
 
 ## Agent 桥
 
-不传 `--sd-dir` 时，每次启动创建独立的 `/tmp/mt-sd-XXXXXX` 沙箱，只有该实例
+不传 `--sd-dir` 时，每次启动在绝对路径 `TMPDIR`（否则使用 `/tmp`）下创建独立的
+`mt-sd-XXXXXX` 沙箱，只有该实例
 拥有的沙箱允许模拟格式化。显式 `--sd-dir DIR` 仍可浏览、录音和删除，但格式化
 返回不支持；普通工作目录不会被格式化。录音完整路径预算为 192 字节（含 NUL），
 文件管理的完整后端路径预算为 1024 字节。
 
+`SIM_MOSAICO_NAND=uninitialized` 会阻止 NAND 正常挂载。只有使用实例拥有的临时
+后备目录（未传 `--sd-dir`）时，才能经 Settings 确认执行模拟初始化；显式
+`--sd-dir` 永远不会被格式化。未初始化的私有目录预置 `REC_original.wav`，用于检查数据保留。
+Mosaico 拒绝直接通过 `sim.sd` 发起格式化。
+`SIM_MOSAICO_NAND=low_space` 上报 16 MiB 可用空间，用于验证录音的 4 分 21 秒上限。
+这些模拟容量不会给宿主文件系统设定配额。
+
 `sim.sd` 的 `album` 操作在 DCIM 中生成 24 个文件，其中包含一张损坏图片，供相册场景及页面审查使用。
 
-`sim.sd` 的 mount/umount/format 经真实文件 worker，维护请求绑定提交时的代次。
+`sim.sd` 支持的 mount/umount/format 经真实文件 worker，维护请求绑定提交时的代次。
 fail_mount/fail_format/fail_space 注入失败；fault 报告介质故障用于恢复验证。
 fixture 在卷内创建有界中文目录与多页长名称文件，供 UI 审查；write/clear 修改录音
 目录时持 MAINTENANCE 并发布 SD revision，录音占用期间拒绝执行。
@@ -313,7 +324,10 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 `sim.hit_test {x,y}`（最上层触摸目标）、`sim.query_geometry {x,y}` 或
 `{layer,path}`（坐标、内容区、点击区、滚动和溢出状态）、`sim.touch {action,x,y}`、
 `sim.key {button,action}`
-（press/release/click，按住满 1000 ms 的 LVGL 时间产生一次长按，松手时省略单击）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
+（press/release/click；此方法与 `--key <name>,<action>` 均使用 `ai`，`boot` 为
+HOME 兼容别名，Mosaico 另有 `F1`，没有软件 `POWER` 或 `F2`；按住满 1000 ms 的
+LVGL 时间产生一次长按，松手时省略单击）、`sim.screen_off`（请求熄屏，之后首次按
+AI 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
 （已注册 App 列表，另含 `active_page`、`page_stack_valid`、
 `page_stack_transitioning`、`page_stack_stable` 和完整的保留 `music_pages` 栈；
 普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤
@@ -447,8 +461,8 @@ sim/ci/run_ci.sh build/sim          # 构建自定义模拟器目录
 
 快速循环选项：`--no-build` 复用已验证的 `build/sim`；`--jobs N` 最多并行 N 条场景；
 `--keep-going` 在只读断言失败后继续诊断，遇到下一个有副作用的步骤前停止。默认仍是串行、遇错停止；使用 `--jobs` 时，
-失败后不会再启动排队中的场景，但已运行的场景会完成。`mt.py sim --no-build` 会按
-`SIM_PRODUCT` 校验 `build/sim` 的缓存配置；需要复用非默认产品构建时显式设置该环境变量。
+失败后不会再启动排队中的场景，但已运行的场景会完成。`mt.py sim --no-build` 会按 `SIM_PRODUCT`（默认 `mosaico_reference`）校验
+`build/sim` 的缓存配置；需要复用非默认产品构建时显式设置该环境变量。
 
 **场景截图是审查产物**：截图复制到 `$LOG_DIR/snapshots_<scenario>/`；
 只有树和行为断言会令场景失败。`review_pages.py` 独立负责页面状态矩阵、几何 lint
@@ -463,7 +477,7 @@ sim/ci/run_ci.sh build/sim          # 构建自定义模拟器目录
 **全页快照。** 页面滚动区延伸到屏幕下沿时，`review_pages.py` 使用 `sim.touch`
 分段拖动，根据 `sim.tree` 中的 `scroll.top` 和 `scroll.bottom` 拼接完整页面。
 快照宽度与面板相同，高度为视口高度加上可达的滚动距离。首屏保留页面顶部及随内容
-滚动的标题。S3 面板为 368 × 448，P4 面板为 320 × 480。普通页面内嵌的列表，
+滚动的标题。S3 面板为 368 × 448，P4 面板为 320 × 480，Mosaico 面板为 480 × 480。普通页面内嵌的列表，
 以及在顶部时可滚动距离未超过拖动阈值（`MIN_REACHABLE_TRAVEL`）的页面，输出单帧截图。
 
 审查器在合成后的系统层树中检查覆盖界面。控制中心这类内嵌且可滚动的覆盖层会在其
@@ -523,6 +537,9 @@ product/target/panel 身份核对。若清单声明了 `config_target`，实时�
 App、主页快捷方式与导航、计时器、天气、PM/滚动/录音生命周期、Flybirds、音乐、
 充电、控制中心、存储，以及 agent 与验收契约。树断言为主门禁。
 
+场景步骤支持 `by_product`：其浅层字段仅对匹配的模拟器产品覆盖当前步骤，产品专属
+场景覆盖共用场景。
+
 场景步骤 `weather_fixture` 的 `files` 字段将端点名映射到测试数据文件路径，
 其中包含 `current`。运行器装好全部响应后连接 Wi-Fi，请求刷新，等待新一代数据
 达到预期状态。`wait_weather` 检查当前数据，也适用于限流后保留缓存的场景。
@@ -578,7 +595,7 @@ python3 sim/tools/run_scenarios.py sim/ci/scenarios/all_apps.json
 
 - LVGL worker 独占 `lv_timer_handler`，主线程泵 SDL，Agent 线程只走锁纪律表；
 - 唯一像素路径：flush_cb → `custom_draw_bitmap` → `esp_lcd_panel_draw_bitmap`
-  （sim_bsp blit 进面板尺寸的 RGB565 FB：S3 为 368×448，P4 为 320×480）→ 同步 `lv_display_flush_ready`；
+  （sim_bsp blit 进面板尺寸的 RGB565 FB：S3 为 368×448，P4 为 320×480，Mosaico 为 480×480）→ 同步 `lv_display_flush_ready`；
 - 宿主禁止 `lv_draw_sw_rgb565_swap`（真机 swap 仅服务 QSPI 面板端序）。
 
 ## 目录

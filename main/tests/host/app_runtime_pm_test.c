@@ -589,11 +589,11 @@ static void _test_config_and_bridges(void)
     _test_clear_trace();
     assert(app_runtime_pm_prepare_power(BSP_CAPABILITY_POWER) == ESP_OK);
     assert(s_test.power_ops_registered);
-    power_info_t info;
+    power_info_t info = {.is_discharging = true};
     assert(s_test.registered_power_ops.get_info(&info) == ESP_OK);
     assert(info.battery_voltage_mv == 4012U);
     assert(info.battery_percent == 73);
-    assert(info.is_charging);
+    assert(info.is_charging && !info.is_discharging);
     assert(info.is_vbus_connected);
     app_runtime_pm_clear_power();
     assert(s_test.registered_power_ops.get_info(&info) ==

@@ -585,6 +585,7 @@ def _apply_product_overrides(spec, product, apps=None):
         for state in page.get('states', []):
             state_key = '%s/%s' % (page_key, state['name'])
             override = state_overrides.get(state_key) or {}
+            state.update(override.get('replace') or {})
             remove = set(override.get('expect_visible_remove') or [])
             if remove:
                 state['expect_visible'] = [

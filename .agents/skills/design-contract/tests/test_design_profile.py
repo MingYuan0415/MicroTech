@@ -143,6 +143,29 @@ class DesignProfileTest(unittest.TestCase):
                 self.assertEqual(context, DESIGN.select_profile(
                     PROFILES_DIR, TARGETS_DIR, product=product))
 
+    def test_mosaico_reference_resolves_to_480_square_target(self) -> None:
+        context = DESIGN.select_profile(
+            PROFILES_DIR, TARGETS_DIR, product="mosaico_reference")
+        self.assertEqual(context["target"]["id"], "panel_480x480_touch_30hz")
+        self.assertEqual(context["selection"]["product"], "mosaico_reference")
+        self.assertEqual(context["selection"]["target_source"], "product")
+        self.assertEqual(context["selection"]["profile_source"], "active")
+        self.assertTrue(context["target"]["supported"])
+        self.assertFalse(context["target"]["fixture"])
+        self.assertEqual(context["target"]["display"]["orientation"], "square")
+        self.assertTrue(context["target"]["display"]["emissive"])
+        self.assertEqual(context["target"]["display"]["dpi"], 314)
+        self.assertEqual(context["target"]["resources"]["cpu_class"], "esp32s31")
+        self.assertEqual(context["resolved"]["min_touch_px"], 75)
+        reference = _target("panel_368x448_touch_60hz")
+        self.assertEqual(context["target"]["resources"]["available_font_px"],
+                         reference["resources"]["available_font_px"])
+
+    def test_square_60hz_fixture_remains_unsupported(self) -> None:
+        fixture = _target("panel_480x480_touch_60hz")
+        self.assertFalse(fixture["supported"])
+        self.assertTrue(fixture["fixture"])
+
     def test_design_with_synthetic_target_is_independent_of_active_profile(self) -> None:
         context = DESIGN.select_profile(
             PROFILES_DIR, TARGETS_DIR, explicit_target="panel_240x320_touch_30hz")

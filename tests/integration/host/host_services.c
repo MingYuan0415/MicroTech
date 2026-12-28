@@ -730,6 +730,24 @@ void host_power_set_snapshot(const power_service_snapshot_t *snapshot)
     s_power_snapshot_valid = true;
 }
 
+esp_err_t power_service_get_diagnostics(power_service_diagnostics_t *snapshot)
+{
+    (void)snapshot;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t power_service_diagnostics_enable(bool active)
+{
+    (void)active;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t power_service_test_output(bool led)
+{
+    (void)led;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
 esp_err_t power_service_get_snapshot(power_service_snapshot_t *snapshot)
 {
     if (snapshot == NULL)

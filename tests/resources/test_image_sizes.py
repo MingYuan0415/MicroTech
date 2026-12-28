@@ -10,6 +10,7 @@ class ImagePlanTest(unittest.TestCase):
         for product, expected, included, excluded in (
             ("s3_reference", (368, 448), "level__icon", "camera__icon"),
             ("p4_reference", (320, 480), "camera__icon", "level__icon"),
+            ("mosaico_reference", (480, 480), "level__icon", "camera__icon"),
             ("minimal", (368, 448), "settings__icon", "weather_app"),
         ):
             with self.subTest(product=product):
@@ -31,6 +32,7 @@ class ImagePlanTest(unittest.TestCase):
         for product, launcher, row, shortcut, glyph, weather, charging, band, ridge in (
             ("s3_reference", 72, 42, 52, 28, (40, 32), 96, 52, 40),
             ("p4_reference", 63, 37, 45, 24, (35, 28), 83, 45, 35),
+            ("mosaico_reference", 77, 45, 56, 30, (43, 34), 103, 68, 52),
         ):
             with self.subTest(product=product):
                 (width, _), images = product_plan(product)
@@ -44,9 +46,39 @@ class ImagePlanTest(unittest.TestCase):
                     self.assertEqual(sizes[name + ".png"], (edge, edge), name)
                 self.assertEqual(sizes["home__day.png"], (width, band))
                 self.assertEqual(sizes["home__night.png"], (width, band))
-                self.assertEqual(sizes["flybirds__ridge.png"], (width, ridge))
+                self.assertEqual(sizes["flybirds__ridge.png"], (width // 2, ridge))
+                self.assertEqual(sizes["flybirds__ridge_right.png"],
+                                 (width - width // 2, ridge))
                 for sprite in ("glide", "lift"):
                     self.assertEqual(sizes[f"flybirds__{sprite}.png"], (30, 24))
+
+    def test_ridge_slices_cover_image_without_seam(self):
+        for product, width, height in (
+            ("s3_reference", 368, 40),
+            ("p4_reference", 320, 35),
+            ("mosaico_reference", 480, 52),
+        ):
+            with self.subTest(product=product):
+                _, images = product_plan(product)
+                parts = [item for item in images if item.name == "flybirds__ridge.png"
+                         or item.name.startswith("flybirds__ridge_right")]
+                self.assertEqual(len(parts), 2)
+                left = 0
+                for part, image in enumerate(parts):
+                    expected_width = width // 2 if part == 0 else width - width // 2
+                    self.assertEqual(
+                        image.semantic,
+                        "APP_IMAGE_FLYBIRDS_RIDGE" if part == 0
+                        else "APP_IMAGE_FLYBIRDS_RIDGE_RIGHT")
+                    self.assertEqual(image.size, (expected_width, height))
+                    self.assertEqual(image.format, "RGB565A8")
+                    self.assertEqual(image.mode, "contain")
+                    self.assertEqual(image.canvas_width, width)
+                    self.assertEqual(image.canvas_height, height)
+                    self.assertEqual(image.left, left)
+                    self.assertEqual(image.top, 0)
+                    left += expected_width
+                self.assertEqual(left, width)
 
     def test_complete_background_strips_and_preview(self):
         for product, card in (("s3_reference", (188, 230)), ("p4_reference", (174, 262))):

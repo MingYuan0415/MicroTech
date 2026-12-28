@@ -1,9 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
 if(NOT IDF_TARGET)
-    set(IDF_TARGET "esp32s3")
+    if(DEFINED ENV{IDF_TARGET} AND NOT "$ENV{IDF_TARGET}" STREQUAL "")
+        set(IDF_TARGET "$ENV{IDF_TARGET}")
+    else()
+        set(IDF_TARGET "esp32s31")
+    endif()
 endif()
 # The Component Manager rewrites the dependency lock whenever the target
-# changes. Keep one committed lock per target so S3 and P4 builds do not dirty
+# changes. Keep one committed lock per target so multi-target builds do not dirty
 # a shared root dependencies.lock.
 set(DEPENDENCIES_LOCK "dependencies.lock.${IDF_TARGET}")
 set(MT_BOARD "" CACHE STRING
@@ -203,6 +207,13 @@ elseif(MT_BOARD_ID STREQUAL "waveshare_esp32_p4_wifi6_touch_lcd_3_5")
         target_compile_options(${_bt_component} PRIVATE -Wno-array-bounds)
         target_compile_definitions(${_bt_component} PRIVATE
             MYNEWT_VAL_BLE_RESTART_PAIR=0)
+    endif()
+elseif(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
+    # Keep the same peripheral-only Device Link pairing policy on native BLE.
+    if(CONFIG_BT_NIMBLE_MAX_BONDS EQUAL 1)
+        idf_component_get_property(_bt_component bt COMPONENT_LIB)
+        target_compile_options(${_bt_component} PRIVATE -Wno-array-bounds)
+        target_compile_definitions(${_bt_component} PRIVATE MYNEWT_VAL_BLE_RESTART_PAIR=0)
     endif()
 else()
     message(FATAL_ERROR "The selected MicroTech board has no root build profile")

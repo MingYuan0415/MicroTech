@@ -5,6 +5,10 @@
 #endif
 
 #include "app_runtime.h"
+#if CONFIG_IDF_TARGET_ESP32S31
+    #include "app_runtime_power.h"
+    #include "bsp_usb_console.h"
+#endif
 
 #include "esp_app_desc.h"
 #include "esp_ota_ops.h"
@@ -73,8 +77,23 @@ static void _log_boot_identity(void)
 
 void app_main(void)
 {
+#if CONFIG_IDF_TARGET_ESP32S31
+    const esp_err_t usb = bsp_usb_console_start();
+    if (usb != ESP_OK)
+    {
+        LOG_E("USB CDC unavailable: %s", esp_err_to_name(usb));
+    }
+#endif
     _log_boot_identity();
+    LOG_I("product=%s platform=%s", MT_PRODUCT_NAME, MT_PRODUCT_DEVICE_PLATFORM);
     const esp_err_t result = app_runtime_start();
+#if CONFIG_IDF_TARGET_ESP32S31
+    bsp_usb_console_ready(result == ESP_OK ? app_runtime_power_usb_restart : NULL);
+    if (result == ESP_OK)
+    {
+        LOG_I("runtime ready: %s", MT_PRODUCT_NAME);
+    }
+#endif
 #ifdef MT_CAMERA_PROBE
     if (result == ESP_OK)
     {

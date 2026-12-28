@@ -2427,7 +2427,7 @@
           "name": "home",
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -2453,7 +2453,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798732800, "trust_time": true}},
             {"cmd": "set_power", "voltage": 4200, "pct": 100, "charging": false},
@@ -2469,7 +2469,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1785888100, "trust_time": true}},
             {
@@ -2493,7 +2493,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -2518,7 +2518,7 @@
           "fresh": true,
           "seed": [
             {"cmd": "long_press", "x": 170, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "set_time", "epoch": 1785888100},
             {
@@ -3069,8 +3069,8 @@
           "seed": [
             {"cmd": "call", "method": "sim.set_time", "params": {"epoch": 1798367775, "trust_time": true}},
             {"cmd": "long_press", "x": 180, "y": 205},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "使用"},
             {"cmd": "wait_text", "text": "12月27日  周日"}
           ],
@@ -3088,7 +3088,7 @@
         {
           "name": "today",
           "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
-          "seed": [{"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1}],
+          "seed": [{"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}}],
           "expect_visible": ["主页风格", "今日概览", "使用", "18:36"],
           "expect_absent": ["选图", "使用中"],
           "expect_image": ["0x577D"]
@@ -3104,8 +3104,8 @@
           "name": "photo",
           "pre_seed": [{"cmd": "set_time", "epoch": 1798367775}],
           "seed": [
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1}
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}}
           ],
           "expect_visible": ["主页风格", "照片时钟", "选图", "使用", "18:36"],
           "expect_image": ["0x577E"]
@@ -3115,8 +3115,8 @@
           "fresh": true,
           "pre_seed": [{"cmd": "sd", "action": "umount"}],
           "seed": [
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "选图"}
           ],
           "expect_visible": ["选择壁纸", "默认壁纸", "未挂载存储卡"]
@@ -3126,8 +3126,8 @@
           "fresh": true,
           "pre_seed": [{"cmd": "sd", "action": "album"}],
           "seed": [
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
-            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
+            {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 360, "x1": 96}}},
             {"cmd": "tap_text", "text": "选图"},
             {"cmd": "step", "times": 100}
           ],
@@ -7508,6 +7508,233 @@
     }
   ],
   "product_overrides": {
+    "mosaico_reference": {
+      "skip_pages": [
+        "camera/preview"
+      ],
+      "states": {
+        "settings/display/standby_available": {
+          "expect_visible_remove": ["熄屏后待机"],
+          "replace": {"expect_absent": ["熄屏后待机"], "single_line": ["自动熄屏"]}
+        },
+        "settings/keys/home": {
+          "replace": {
+            "expect_visible": [
+              "按键设置",
+              "AI 键",
+              "单击",
+              "双击",
+              "长按",
+              "系统主页",
+              "最近任务",
+              "电源菜单",
+              "恢复默认"
+            ]
+          }
+        },
+        "settings/keys/power": {
+          "replace": {
+            "seed": [
+              {
+                "cmd": "tap_text",
+                "text": "长按"
+              },
+              {
+                "cmd": "step",
+                "ms": 330
+              }
+            ],
+            "expect_visible": [
+              "选择动作",
+              "AI 键 · 长按",
+              "电源菜单"
+            ],
+            "single_line": [
+              "AI 键 · 长按",
+              "电源菜单"
+            ]
+          }
+        },
+        "settings/keys/reset_sheet": {
+          "replace": {
+            "expect_visible": [
+              "恢复默认按键",
+              "AI 键的单击、双击、长按将恢复默认行为。",
+              "取消"
+            ]
+          }
+        },
+        "settings/keys-picker/home_single": {
+          "replace": {
+            "expect_visible": [
+              "选择动作",
+              "AI 键 · 单击",
+              "系统主页",
+              "最近任务"
+            ]
+          }
+        },
+        "settings/storage/mounted": {
+          "replace": {
+            "expect_visible": [
+              "内置存储",
+              "挂载状态",
+              "重新初始化内置存储",
+              "安全卸载"
+            ]
+          }
+        },
+        "settings/storage/unmounted": {
+          "replace": {
+            "expect_visible": [
+              "内置存储",
+              "重新挂载",
+              "初始化内置存储"
+            ]
+          }
+        },
+        "settings/storage/faulted": {
+          "replace": {
+            "expect_visible": [
+              "存储故障",
+              "重新挂载",
+              "初始化内置存储"
+            ]
+          }
+        },
+        "files/browse/failed_navigation": {
+          "replace": {
+            "expect_visible": ["审查目录/多层路径", "请先在存储管理中初始化或挂载"]
+          }
+        },
+        "files/browse/root": {
+          "replace": {
+            "expect_visible": [
+              "内置存储 /",
+              "审查目录"
+            ]
+          }
+        },
+        "settings/storage/format_confirm": {
+          "replace": {
+            "seed": [
+              {
+                "cmd": "sd",
+                "action": "mount"
+              },
+              {
+                "cmd": "navigate",
+                "app": "settings",
+                "page": "storage"
+              },
+              {
+                "cmd": "step",
+                "ms": 660
+              },
+              {
+                "cmd": "tap_text",
+                "text": "重新初始化内置存储"
+              }
+            ],
+            "expect_visible": [
+              "清除整块 NAND",
+              "清除并初始化",
+              "取消"
+            ]
+          }
+        },
+        "settings/storage/format_cancel": {
+          "replace": {
+            "seed": [
+              {
+                "cmd": "sd",
+                "action": "mount"
+              },
+              {
+                "cmd": "navigate",
+                "app": "settings",
+                "page": "storage"
+              },
+              {
+                "cmd": "step",
+                "ms": 660
+              },
+              {
+                "cmd": "tap_text",
+                "text": "重新初始化内置存储"
+              },
+              {
+                "cmd": "tap_text",
+                "text": "取消"
+              }
+            ],
+            "expect_visible": [
+              "内置存储",
+              "内置存储可用"
+            ]
+          }
+        },
+        "home/styles/no_card": {
+          "replace": {
+            "expect_visible": [
+              "选择壁纸",
+              "默认壁纸",
+              "内置存储未挂载"
+            ]
+          }
+        },
+        "home/styles/gallery": {
+          "replace": {
+            "expect_absent": [
+              "读取中",
+              "内置存储未挂载"
+            ]
+          }
+        },
+        "files/browse/unmounted": {
+          "replace": {
+            "expect_visible": [
+              "内置存储 /",
+              "请先在存储管理中初始化或挂载"
+            ]
+          }
+        },
+        "diagnostics/root/diag": {
+          "replace": {
+            "expect_visible": [
+              "诊断",
+              "NAND",
+              "磁力计 1",
+              "磁力计 2",
+              "振动自检"
+            ]
+          }
+        },
+        "album/main/empty": {
+          "replace": {
+            "expect_visible": [
+              "相册",
+              "暂无照片",
+              "内置存储 / DCIM"
+            ]
+          }
+        },
+        "album/main/no_card": {
+          "replace": {
+            "seed": [
+              {
+                "cmd": "wait_text",
+                "text": "请先挂载内置存储"
+              }
+            ],
+            "expect_visible": [
+              "相册",
+              "请先挂载内置存储"
+            ]
+          }
+        }
+      }
+    },
     "p4_reference": {
       "skip_pages": [
         "level/root"

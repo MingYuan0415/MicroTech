@@ -2,9 +2,9 @@
 
 # MicroTech
 
-MicroTech is ESP-IDF firmware for two Waveshare touchscreen boards based on
-the ESP32-S3 and ESP32-P4. You can feed fish on the watch face, check the
-forecast or use a photo from your SD card as wallpaper. The boards and the
+MicroTech is ESP-IDF touchscreen firmware for Espressif ESP-Mosaico and
+Waveshare ESP32-S3 and ESP32-P4 boards. Feed fish on the watch face, check
+the forecast or use a local photo as wallpaper. The boards and the
 [desktop simulator](sim/README.md) run the same LVGL pages. A
 [product manifest](products/README.md) selects the board, screen layout and
 apps for each build.
@@ -24,7 +24,7 @@ sample data. Select an image to see it at native resolution.
   <a href="assets/readme/s3-photo-clock.png"><img src="assets/readme/s3-photo-clock.png" width="32%" alt="Photo Clock with the built-in lighthouse wallpaper"></a>
 </p>
 
-**Choose a watch face.** The default on both boards is “像素鱼缸” (Pixel Aquarium).
+**Choose a watch face.** The default on all three boards is “像素鱼缸” (Pixel Aquarium).
 Tap the water to feed the fish. Long-press anywhere on the face to open
 “主页风格”, swipe through the previews and tap “使用”. The board remembers
 your choice after a restart. Swipe left on any face to see up to four favorite apps.
@@ -36,15 +36,17 @@ your choice after a restart. Swipe left on any face to see up to four favorite a
   time of day. The app labels cached and expired readings.
 - **“照片时钟” (Photo Clock)** starts with a lighthouse illustration.
   Tap “选图” in the preview to choose a PNG or baseline JPEG directly inside
-  `DCIM/` at the root of the SD card. The image must match the panel exactly
-  (368×448 on S3, 320×480 on P4). If the card is removed, the lighthouse
-  returns until the card is mounted again and the image is available.
+  `DCIM/` at the root of the media volume. Images must match the panel
+  exactly (480×480 on Mosaico, 368×448 on S3, 320×480 on P4).
+  The lighthouse returns while the image is unavailable.
 
-**Gestures and buttons.** Swipe inward from either edge to go back. By default, HOME
-opens the app grid from the watch face and returns to the watch face from an
-app. Double-press HOME for recent tasks. Hold POWER and confirm “关机” to
-shut down or “重启” to restart. In “系统设置” → “按键设置”, you can
-assign actions to single, double and long presses of HOME and POWER.
+**Gestures and buttons.** Swipe inward from either edge to go back. Click
+AI on Mosaico or HOME on S3/P4 to return to the watch face. From there,
+click again to open the app grid. Double-click for recent tasks. Long-press
+AI on Mosaico or POWER on S3/P4 for “关机” or “重启”, then confirm.
+Customize these gestures in “系统设置” → “按键设置”. On Mosaico the first
+AI press after screen off wakes the display. POWER is hardware-controlled
+and BOOT is available for download recovery.
 
 **P4** · Weather, Music and Control Center
 
@@ -54,7 +56,7 @@ assign actions to single, double and long presses of HOME and POWER.
   <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="Control Center showing a six-second recording and a connected phone"></a>
 </p>
 
-**Record in the background.** With an SD card mounted, start a voice memo and
+**Record in the background.** With the media volume mounted, start a voice memo and
 switch apps. Swipe down from the middle of the top edge to open Control Center.
 The “语音备忘录” card shows elapsed time. Tap it to return to the
 [recorder](assets/readme/p4-recorder.png).
@@ -66,29 +68,32 @@ dedicated adjustment screen. Use short drags for [fine control](assets/readme/p4
 or longer drags for larger changes. Release inside the pad to apply the
 change or outside to cancel. If the speaker is muted, it stays muted.
 
-Both reference builds include a stopwatch, countdown and focus timers, notes
-and to-dos with nine-key Pinyin input, a calculator, an SD file browser and
+All three reference builds include a stopwatch, countdown and focus timers, notes
+and to-dos with nine-key Pinyin input, a calculator, a file browser and
 “飞鸟” (Flybirds). The timer picker and calculator keep unfinished edits
 when the screen turns off.
 
 ## Boards
 
+- [`mosaico_reference`](products/mosaico_reference/product.cmake) · Espressif ESP-Mosaico CoreBoard V1.0 / V1.2 (default)
 - [`s3_reference`](products/s3_reference/product.cmake) · Waveshare ESP32-S3-Touch-AMOLED-1.8
 - [`p4_reference`](products/p4_reference/product.cmake) · Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5
 
-| Item | ESP32-S3 | ESP32-P4 |
-| --- | --- | --- |
-| Panel | 368×448 AMOLED | 320×480 IPS LCD |
-| Wi-Fi / BLE | Built in | ESP32-C6 over SDIO |
-| Audio | ES8311 | ES8311 |
-| SD card | SPI | SDMMC |
-| Idle power modes | Screen off and CPU standby | Screen off only |
-| IMU / RTC | Yes | No |
+| Item | ESP32-S31 · Mosaico | ESP32-S3 | ESP32-P4 |
+| --- | --- | --- | --- |
+| Panel | 480×480 AMOLED | 368×448 AMOLED | 320×480 IPS LCD |
+| Wi-Fi / BLE | Built in | Built in | ESP32-C6 over SDIO |
+| Audio | ES8311 | ES8311 | ES8311 |
+| Files | 128 MB SPI NAND | SPI SD | SDMMC |
+| Idle power modes | Screen off | Screen off and CPU standby | Screen off |
+| IMU / external RTC | Yes / No | Yes / Yes | No / No |
 
-The S3 includes a [bubble level](assets/readme/s3-level.png) that uses the
-onboard IMU. The P4 supports an optional OV5647 camera. With an SD card
-mounted, tap the shutter to save the preview as a PNG in `DCIM/`. Both
-boards can browse that folder in “相册” (Album).
+Mosaico and S3 include a [bubble level](assets/readme/s3-level.png)
+using the onboard IMU. Mosaico uses the same apps as S3. A single image
+selects the CoreBoard pin map at boot. External Mosaico modules are
+outside this product. P4 supports an optional OV5647 camera. Tap the
+shutter to save a PNG in `DCIM/` on a mounted SD card. All three products
+can browse their media volume's `DCIM/` folder in “相册”.
 
 **S3 standby.** With Bluetooth on and a phone paired, the screen can turn
 off, but the S3 stays out of CPU standby so the phone can reconnect. The BLE
@@ -105,8 +110,8 @@ if the ESP-Hosted link fails to start.
 ## Build
 
 Start in a shell with ESP-IDF 6.1.1 activated, CMake 3.22 or newer and Ninja.
-The [S3](dependencies.lock.esp32s3) and [P4](dependencies.lock.esp32p4)
-dependency locks both select LVGL 9.6.1.
+The [S31](dependencies.lock.esp32s31), [S3](dependencies.lock.esp32s3)
+and [P4](dependencies.lock.esp32p4) locks select LVGL 9.6.1.
 
 ```sh
 git clone --recurse-submodules https://github.com/MingYuan0415/MicroTech.git
@@ -117,25 +122,26 @@ python -m pip install -r requirements-asset-pipeline.txt
 For an existing checkout, run `git submodule update --init --recursive` from
 the repository root, then run the Python install command above.
 
-Choose one target. The example builds the S3 reference product. For P4,
-use `idf.py set-target esp32p4` on the first line. Switching targets replaces
-the local `sdkconfig`, so save any private settings you need first.
+A fresh build defaults to Mosaico. In an existing checkout, select
+`esp32s31` explicitly to switch from another board. For the Waveshare boards
+use `esp32s3` or `esp32p4`. Changing targets replaces the local `sdkconfig`,
+so save private settings first.
 
 ```sh
-idf.py set-target esp32s3
-idf.py build
+idf.py set-target esp32s31
+python3 tools/agent/mt.py build idf
 ```
 
 The first build prepares the managed components and `build/config/sdkconfig.h`
 used by the simulator. You can do this without connecting a board.
 
-**Build both reference products in parallel.** To check both boards with
+**Build the three reference products in parallel.** To check all boards with
 repository defaults, use the [build wrapper](doc/agent-workflow.md). It keeps
 each build in `.cache/agent/firmware/<product>/` and leaves the root
 `sdkconfig` and `build/` intact. The flash command below uses the root build.
 
 ```sh
-python3 tools/agent/mt.py build idf --products s3_reference,p4_reference --jobs 2
+python3 tools/agent/mt.py build idf --products mosaico_reference,s3_reference,p4_reference --jobs 3
 ```
 
 ## Desktop simulator
@@ -161,18 +167,64 @@ SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 ```
 
 Choose `1` to launch, `1` for `home`, then `2` for offline mode. Click and drag
-to simulate touch. **F1** acts as HOME and **F2** as POWER. This session starts
+to simulate touch. **F1** acts as AI on Mosaico. On S3 and P4,
+**F1** and **F2** act as HOME and POWER. This session starts
 without the sample forecast. Choose `0` in the terminal to stop the simulator.
 
 ## First boot
 
-Connect the board that matches the build. Run the following command from the
-repository root to flash the firmware and resources, then open the serial
-monitor. Press `Ctrl+]` to exit the monitor.
+### ESP-Mosaico
+
+Use a USB data cable to connect the CoreBoard Type-C port directly.
+A running MicroTech CDC console can enter the ROM downloader automatically.
+For a factory board with an unrecognized console, or if the application
+cannot start, turn the board off. Hold BOOT, press POWER to turn it on
+and release BOOT once the ROM port appears. See the official
+[V1.2](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s31/esp-mosaico/user_guide.html)
+and [V1.0](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s31/esp-mosaico/user_guide_v1.0.html)
+guides. Use the port assigned on your system.
+
+```sh
+python3 tools/agent/mt.py device status --port /dev/ttyACM0 --probe
+```
+
+**First installation replaces the entire 16 MiB NOR**, including the previous
+firmware, settings and data partitions. Use this command only for migration.
+
+```sh
+python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --initialize-nor --monitor
+```
+
+For normal updates omit `--initialize-nor`. The wrapper follows the same USB
+serial number as the device changes from ROM to application CDC. WSL may
+need USB forwarding and read/write access restored on the new port. If
+writing succeeded but boot verification failed, check the monitor log.
+Use `python3 tools/agent/mt.py device smoke --port /dev/ttyACM0` on the
+running console to check a fresh software restart.
+
+**NAND is separate.** Files, Album and Recorder use a private MicroTech
+volume at `/media`. The board leaves unrecognized NAND contents untouched.
+To create the volume, open “系统设置” → “设备状态” → “存储管理” →
+“初始化内置存储”. Confirm “清除并初始化” only if you intend to erase the
+entire NAND, including factory files and photos. Keep power connected.
+
+Recorder requires at least 8 MiB free. It sets aside 64 KiB for metadata
+when calculating the available time and saves the WAV at the displayed
+limit, up to 30 minutes per recording.
+
+To view both magnetometers and test vibration, open “系统设置” → “关于与维护”
+and tap “MicroTech” five times. V1.0 also offers a status LED test.
+
+### Waveshare S3 and P4
+
+Run this from the project root to flash firmware and resources and open the
+serial monitor. Press `Ctrl+]` to exit.
 
 ```sh
 idf.py flash monitor
 ```
+
+### Setup wizard
 
 On the “欢迎使用 MicroTech” screen, choose “在设备上配网” to enter Wi-Fi
 credentials on the board or “手机配网” to use a phone over BLE. Once Wi-Fi
@@ -191,7 +243,7 @@ and starting the connection from the phone.
 When a paired phone reconnects, Bluetooth settings and Control Center show
 “正在验证” during authentication, “正在恢复” during automatic recovery and
 “已连接” once authenticated. Clients that support file transfers can upload
-and download SD card files. With wallpaper support, a client can also apply
+and download files on the media volume. With wallpaper support, a client can also apply
 a photo to “照片时钟” or restore the lighthouse.
 
 ### Optional online services
@@ -216,7 +268,7 @@ The [architecture diagram](assets/readme/architecture.svg) shows how apps
 and services connect to the board or simulator. App Manager handles
 navigation and page lifecycles. The watch face and Weather share a forecast
 from `weather_service`. A separate `recorder_service` keeps writing audio
-to the SD card when you switch apps.
+to the media volume when you switch apps.
 
 Each build packages the selected fonts and images in `res`. Notes use the
 separate `data` partition in the [16 MB partition table](partitions_16m_single_app_res_data.csv).

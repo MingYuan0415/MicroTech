@@ -93,10 +93,19 @@ class AppResourceTest(unittest.TestCase):
             "ridge": (sizes["DEFAULT_FIELD_WIDTH"], 40),
         }.items():
             with self.subTest(name=name):
-                self.assertIn(f"assets/{name}.svg|flybirds__{name}.png|"
-                              f"APP_IMAGE_FLYBIRDS_{name.upper()}|{width}|{height}|SVG", manifest)
                 drawing = ET.parse(app / "assets" / f"{name}.svg").getroot()
                 self.assertEqual(drawing.get("viewBox"), f"0 0 {width} {height}")
+                if name == "ridge":
+                    self.assertIn(
+                        "assets/ridge.svg|flybirds__ridge.png|APP_IMAGE_FLYBIRDS_RIDGE|",
+                        manifest)
+                    self.assertIn(
+                        "assets/ridge.svg|flybirds__ridge_right.png|"
+                        "APP_IMAGE_FLYBIRDS_RIDGE_RIGHT|", manifest)
+                    self.assertEqual(manifest.count("assets/ridge.svg|"), 2)
+                else:
+                    self.assertIn(f"assets/{name}.svg|flybirds__{name}.png|"
+                                  f"APP_IMAGE_FLYBIRDS_{name.upper()}|{width}|{height}|SVG", manifest)
 
     def test_home_scene_resources(self) -> None:
         app = APPS_DIR / "home_app"

@@ -278,10 +278,9 @@
   },
   {
    "cmd": "tree_assert",
+   "fullscreen": true,
    "contains": {
     "type": "lv_obj",
-    "coords.y": 0,
-    "coords.h": 448,
     "flags.scrollable": false
    }
   },
@@ -351,7 +350,7 @@
   {"cmd": "tap_image", "semantic": "0x5798"},
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5782"}},
   {"cmd": "tap_image", "semantic": "0x5781"},
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 64, "coords.h": 384, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 64, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calendar.png"
@@ -374,7 +373,7 @@
     "text": "C"
    }
   },
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 128, "coords.h": 320, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}},
   {"cmd": "tap_text", "text": "7"},
   {"cmd": "tap_text", "text": "×"},
   {"cmd": "tap_text", "text": "8"},
@@ -407,7 +406,7 @@
     "text": "56"
    }
   },
-  {"cmd": "tree_assert", "contains": {"type": "lv_obj", "coords.y": 128, "coords.h": 320, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}},
   {
    "cmd": "screenshot",
    "name": "apps_calculator.png"
@@ -431,7 +430,7 @@
     "text": "有效采样"
    }
   },
-  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "SD"}},
+  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "SD"}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "NAND"}}}},
   {
    "cmd": "tree_assert",
    "contains": {
@@ -783,10 +782,9 @@
   },
   {
    "cmd": "tree_assert",
+   "fullscreen": true,
    "contains": {
     "type": "lv_obj",
-    "coords.y": 0,
-    "coords.h": 448,
     "flags.scrollable": true,
     "scroll.y": {"min": 1}
    }
@@ -812,14 +810,14 @@
   },
   {"cmd": "tap_text", "text": "自动熄屏"},
   {"cmd": "tap_text", "text": "30 秒"},
-  {"cmd": "tree_assert", "contains": {"text": "熄屏后待机", "flags.visible": true}},
+  {"cmd": "tree_assert", "contains": {"text": "熄屏后待机", "flags.visible": true}, "by_product": {"mosaico_reference": {"contains": null, "absent": {"text": "熄屏后待机", "flags.visible": true}}}},
   {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
   {"cmd": "wait_idle"},
-  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_label", "text": "待机"}},
-  {"cmd": "tap_text", "text": "待机", "include_layers": true},
-  {"cmd": "tree_assert", "contains": {"text": "立即待机"}, "params": {"include_layers": true}},
+  {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_label", "text": "待机"}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "熄屏"}}}},
+  {"cmd": "tap_text", "text": "待机", "include_layers": true, "by_product": {"mosaico_reference": {"text": "熄屏"}}},
+  {"cmd": "tree_assert", "contains": {"text": "立即待机"}, "params": {"include_layers": true}, "by_product": {"mosaico_reference": {"contains": {"text": "立即熄屏"}}}},
   {"cmd": "tap_text", "text": "取消", "include_layers": true},
-  {"cmd": "drag", "x0": 184, "y0": 438, "x1": 184, "y1": 360, "steps": 6, "hold_steps": 2, "settle_ms": 495},
+  {"cmd": "drag", "x0": 184, "y0": 438, "x1": 184, "y1": 360, "steps": 6, "hold_steps": 2, "settle_ms": 495, "by_product": {"mosaico_reference": {"y0": 470}}},
   {"cmd": "assert_result", "method": "sim.control_center", "params": {"get": true}, "expect": {"visible": false}},
   {
    "cmd": "step",
@@ -939,13 +937,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "存储管理"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "存储管理"}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "内置存储"}}}},
   {
    "cmd": "tree_assert",
    "contains": {
@@ -978,13 +970,7 @@
   {
    "cmd": "wait_idle"
   },
-  {
-   "cmd": "tree_assert",
-   "contains": {
-    "type": "lv_label",
-    "text": "存储卡 /"
-   }
-  },
+  {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "存储卡 /"}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "内置存储 /"}}}},
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5780"}},
   {"cmd": "tree_assert", "absent": {"image_semantic_id": "0x579B", "flags.visible": true}},
   {
@@ -1031,22 +1017,12 @@
     "text": "取消"
    }
   },
-  {
-   "cmd": "touch",
-   "action": "down",
-   "x": 184,
-   "y": 326
-  },
+  {"cmd": "touch", "action": "down", "x": 184, "y": 326, "by_product": {"mosaico_reference": {"x": 240, "y": 365}}},
   {
    "cmd": "step",
    "times": 2
   },
-  {
-   "cmd": "touch",
-   "action": "up",
-   "x": 184,
-   "y": 326
-  },
+  {"cmd": "touch", "action": "up", "x": 184, "y": 326, "by_product": {"mosaico_reference": {"x": 240, "y": 365}}},
   {
    "cmd": "step",
    "times": 5

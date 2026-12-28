@@ -37,6 +37,7 @@ static esp_err_t _power_get_info(power_info_t *info)
     info->battery_percent = (int8_t)atomic_load(&s_power_percent);
     info->is_charging = atomic_load(&s_power_charging);
     info->is_vbus_connected = atomic_load(&s_power_vbus);
+    info->is_discharging = !info->is_charging && !info->is_vbus_connected;
     return ESP_OK;
 }
 

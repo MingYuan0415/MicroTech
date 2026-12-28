@@ -1,8 +1,7 @@
 #!/bin/sh
 # Simulator CI entry: build + config drift + staged parity + per-scenario
 # deterministic sessions (each scenario gets a fresh sim process and a
-# fresh NVS directory). Scenario fixtures use the S3 368x448 structural
-# baseline; set SIM_PRODUCT in the environment to run another product.
+# fresh NVS directory). Product fixtures take precedence over shared ones.
 #
 # Usage: sim/ci/run_ci.sh [build-dir] [--product ID] [--scenario NAME]... [--log-dir DIR]
 #        [--no-build] [--jobs N] [--keep-going]
@@ -20,7 +19,7 @@ usage() {
 usage: sim/ci/run_ci.sh [build-dir] [--product ID] [--scenario NAME]... [--log-dir DIR]
                         [--no-build] [--jobs N] [--keep-going]
 
-  --product ID    select the simulator product (defaults to SIM_PRODUCT or s3_reference)
+  --product ID    select the simulator product (defaults to SIM_PRODUCT or mosaico_reference)
   --no-build      reuse an existing build (CMake cache, binary and resources)
   --jobs N        run up to N scenarios concurrently (default: 1)
   --keep-going    continue after a failed scenario/assertion for diagnosis
@@ -105,7 +104,7 @@ mkdir -p "$LOG_DIR"
 LOG_DIR="$(cd "$LOG_DIR" && pwd)"
 echo "logs: $LOG_DIR"
 
-SIM_PRODUCT="${SIM_PRODUCT:-s3_reference}"
+SIM_PRODUCT="${SIM_PRODUCT:-mosaico_reference}"
 SCENARIO_DIR="$ROOT/sim/ci/scenarios"
 if [ "$SIM_PRODUCT" = "minimal" ]; then
     SCENARIO_DIR="$SCENARIO_DIR/minimal"
@@ -188,7 +187,18 @@ run_one() {
 
 failed=0
 if [ -z "$SCENARIO_FILES" ]; then
-    SCENARIO_FILES="$SCENARIO_DIR"/*.json
+    for scenario in "$SCENARIO_DIR"/*.json; do
+        override="$SCENARIO_DIR/$SIM_PRODUCT/${scenario##*/}"
+        if [ -f "$override" ]; then
+            scenario="$override"
+        fi
+        SCENARIO_FILES="$SCENARIO_FILES $scenario"
+    done
+    for scenario in "$SCENARIO_DIR/$SIM_PRODUCT"/*.json; do
+        if [ -f "$scenario" ] && [ ! -f "$SCENARIO_DIR/${scenario##*/}" ]; then
+            SCENARIO_FILES="$SCENARIO_FILES $scenario"
+        fi
+    done
 fi
 
 if [ "$JOBS" -eq 1 ]; then

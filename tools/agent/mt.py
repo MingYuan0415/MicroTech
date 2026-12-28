@@ -51,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from sim.tools import build_context
 from tools import format_sources
-from tools.agent import products, verify
+from tools.agent import mosaico, products, verify
 
 BUILD_ROOT = Path(os.environ.get("MT_BUILD_ROOT", ROOT / "build" / "agent"))
 LOG_ROOT = Path(os.environ.get("MT_LOG_ROOT", ROOT / ".cache" / "agent" / "logs"))
@@ -124,6 +124,8 @@ class SimBuild:
 
 
 SIM_BUILDS = (
+    SimBuild("mosaico-fake", "build/sim-gate/mosaico-fake", "mosaico_reference", "fake"),
+    SimBuild("mosaico-real", "build/sim-gate/mosaico-real", "mosaico_reference", "real"),
     SimBuild("s3-fake", "build/sim-gate/s3-fake", "s3_reference", "fake"),
     SimBuild("s3-real", "build/sim-gate/s3-real", "s3_reference", "real"),
     SimBuild("p4-fake", "build/sim-gate/p4-fake", "p4_reference", "fake"),
@@ -306,6 +308,13 @@ def _prune_run_dirs(pattern: str, keep: int) -> None:
             shutil.rmtree(old, ignore_errors=True)
 
 
+def _new_run_dir(name: str) -> Path:
+    # Parallel products can start on the same clock tick under WSL.
+    # Reserve the directory before copying a build identity or writing shots.
+    LOG_ROOT.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{_timestamp()}-", suffix=f"-{name}", dir=LOG_ROOT))
+
+
 def _new_log(name: str) -> Path:
     LOG_ROOT.mkdir(parents=True, exist_ok=True)
     # A single flash produces several probe logs. Rotate serial captures
@@ -321,7 +330,7 @@ def _new_log(name: str) -> Path:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 if os.fstat(handle.fileno()).st_mtime < cutoff:
                     old.unlink()
-    return LOG_ROOT / f"{_timestamp()}-{name}.log"
+    return LOG_ROOT / f"{_timestamp()}-{os.getpid()}-{name}.log"
 
 
 @contextlib.contextmanager
@@ -781,9 +790,13 @@ def _device_product() -> str:
     except OSError:
         pass
     config = ROOT / "build/config/sdkconfig.h"
-    if config.is_file() and '#define CONFIG_IDF_TARGET "esp32p4"' in config.read_text().splitlines():
-        return "p4_reference"
-    return "s3_reference"
+    if config.is_file():
+        lines = config.read_text().splitlines()
+        if '#define CONFIG_IDF_TARGET "esp32p4"' in lines:
+            return "p4_reference"
+        if '#define CONFIG_IDF_TARGET "esp32s3"' in lines:
+            return "s3_reference"
+    return "mosaico_reference"
 
 
 def _build_sim_configuration(spec: SimBuild | None, clean: bool, timeout: int,
@@ -1716,7 +1729,7 @@ def _device_monitor_command(port: str, reset: bool, elf: Path,
         sys.executable, "-m", "esp_idf_monitor", str(elf),
         "--port", port,
         "--baud", "115200",
-        "--target", str(meta.get("target") or "esp32s3"),
+        "--target", str(meta.get("target") or "esp32s31"),
         "--decode-panic", "backtrace",
         "--decode-coredumps", "info",
     ]
@@ -1869,6 +1882,9 @@ def _device_status_data(args: argparse.Namespace) -> dict[str, object]:
     if args.probe:
         if not port:
             raise UsageError("--probe needs a serial port; pass --port")
+        if data["target"] == mosaico.TARGET:
+            data["probe"] = mosaico.probe(port)
+            return data
         log = _new_log("device-probe")
         rc, _, _ = _run(
             [sys.executable, "-m", "esptool", "--port", port, "read-mac"],
@@ -2069,6 +2085,41 @@ def _boot_banner_check(log: Path, meta: dict[str, object]) -> tuple[list[str], b
     return lines, True
 
 
+def _mosaico_read(port: str, log: Path, reset: bool, seconds: float | None,
+                  *, follow: bool = False, expect: str | None = None) -> int:
+    """CDC needs asserted DTR for log delivery. Monitor reset pulses are unsafe here."""
+    def matches(line: str) -> bool:
+        raw = _strip_monitor_timestamp(_strip_ansi(line))
+        return any(re.search(expect, text) for text in (raw, _strip_monitor_message_prefix(raw)))
+
+    try:
+        port = mosaico.console(port, reset=reset)
+        ok = mosaico.capture(port, log, seconds, boot=False, follow=follow,
+                             match=matches if expect is not None else None)
+        return 0 if ok else 124
+    except OSError as error:
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(f"\nCDC capture failed: {error}\n")
+        return 1
+
+
+def _mosaico_boot_check(log: Path, meta: dict[str, object], *,
+                        software_reset: bool = False) -> tuple[list[str], bool]:
+    lines, ok = _boot_banner_check(log, meta)
+    banner = _boot_banner(log) or {}
+    body = _read_body(log)
+    current = body.rpartition("boot id=")[2]
+    if (banner.get("partition") != "factory" or body.count("boot id=") != 1 or
+            f"runtime ready: {mosaico.PRODUCT}" not in current or
+            "runtime startup failed" in body):
+        lines.append("[FAIL] expected one Mosaico factory boot and a ready runtime")
+        ok = False
+    if software_reset and banner.get("reason") != "SW":
+        lines.append("[FAIL] expected software restart")
+        ok = False
+    return lines, ok
+
+
 def _cmd_device_logs(args: argparse.Namespace) -> int:
     if args.timeout is not None and args.timeout <= 0:
         raise UsageError("--timeout must be greater than zero")
@@ -2086,13 +2137,19 @@ def _cmd_device_logs(args: argparse.Namespace) -> int:
     if not elf.is_file():
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     log = _new_log("device-logs")
-    command = _device_monitor_command(port, args.reset, elf)
     started = time.monotonic()
     try:
-        if args.follow:
+        if meta.get("target") == mosaico.TARGET:
+            seconds = args.timeout if args.follow else min(args.seconds, args.timeout or args.seconds)
+            rc = _mosaico_read(port, log, args.reset, seconds, follow=args.follow)
+            if rc == 0 and args.timeout and (args.follow or args.timeout < args.seconds):
+                rc = 124
+        elif args.follow:
+            command = _device_monitor_command(port, args.reset, elf)
             rc, seconds, _ = _run_streaming(command, log,
                                             timeout=args.timeout)
         else:
+            command = _device_monitor_command(port, args.reset, elf)
             timeout = (args.timeout if args.timeout is not None
                        else args.seconds + 10)
             rc, seconds, _ = _run_with_input(
@@ -2144,16 +2201,17 @@ def _cmd_device_monitor(args: argparse.Namespace) -> int:
     except re.error as error:
         raise UsageError(f"invalid --expect expression: {error}") from error
     log = _new_log("device-monitor")
-    # The monitor's own expect command sees the raw line; prepending
-    # timestamps would make anchored expressions such as ^boot id= impossible.
-    command = _device_monitor_command(port, args.reset, elf,
-                                      timestamps=False)
     started = time.monotonic()
-    rc, seconds, _ = _run_with_input(
-        command, log, args.timeout + 10,
-        "expect --timeout %d %s\n" %
-        (args.timeout, _monitor_command_expect(args.expect)),
-    )
+    if meta.get("target") == mosaico.TARGET:
+        rc = _mosaico_read(port, log, args.reset, args.timeout, expect=args.expect)
+    else:
+        # Match the raw line so anchored expressions such as ^boot id= work.
+        command = _device_monitor_command(port, args.reset, elf, timestamps=False)
+        rc, _, _ = _run_with_input(
+            command, log, args.timeout + 10,
+            "expect --timeout %d %s\n" %
+            (args.timeout, _monitor_command_expect(args.expect)),
+        )
     rc = _normalize_monitor_rc(rc, log)
     lines = _device_monitor_lines(rc, log, args.expect)
     if rc == 0 and lines and lines[0].startswith("[FAIL]"):
@@ -2188,6 +2246,64 @@ def _cmd_device_crash(args: argparse.Namespace) -> int:
     return _finish(lines, log, "device crash", port, rc, started)
 
 
+def _flash_mosaico(args: argparse.Namespace, before: dict[str, object],
+                   log: Path, started: float) -> int:
+    """Use one ROM session. An independent esptool probe may exit S31 download mode."""
+    port = str(before["port"])
+    probe = before["probe"]
+    mac = probe["mac"]
+    build = Path(str(before["build_dir"]))
+    written = False
+    details: list[str] = []
+    try:
+        if before["product"] != mosaico.PRODUCT or not (build / "flash_args").is_file():
+            raise ValueError("expected the complete mosaico_reference build")
+        tool = [sys.executable, "-m", "esptool", "--chip", mosaico.TARGET]
+        with tempfile.TemporaryDirectory(prefix="mt-mosaico-") as tmp:
+            image = ["@flash_args"]
+            if getattr(args, "app_only", False):
+                if not (build / "flash_app_args").is_file():
+                    raise ValueError("missing application flash arguments")
+                image = ["@flash_app_args"]
+            if getattr(args, "initialize_nor", False):
+                # --erase-all needs a stub. This ROM instead writes one image
+                # padded with erased bytes across all NOR partitions.
+                merged = str(Path(tmp) / "microtech-nor.bin")
+                rc, _, _ = _run(tool + ["merge-bin", "--pad-to-size", "16MB",
+                                        "-o", merged, "@flash_args"], log, 60, cwd=build)
+                if rc or Path(merged).stat().st_size != 16 * 1024 * 1024:
+                    raise ValueError("could not prepare a 16 MiB NOR image")
+                image = ["--flash-size", "16MB", "0x0", merged]
+            if probe["mode"] == mosaico.APP:
+                mosaico.download(port)
+            rom = mosaico.wait_for(mac, mosaico.ROM, 45)
+            cmd = tool + ["--port", rom, "--baud", "460800", "--before", "no-reset",
+                          "--after", "hard-reset", "--no-stub", "write-flash", "--compress", *image]
+            rc, _, _ = _run(cmd, log, args.timeout, cwd=build)
+            if rc:
+                return _finish([f"[FAIL] device flash rc={rc}", *_tail(_read_body(log), 18)],
+                               log, "device flash", port, rc, time.monotonic() - started)
+            written = True
+        console = mosaico.wait_for(mac, mosaico.APP, 60)
+        details.append(f"  mac: {mac}  ROM: {rom}  CDC: {console}")
+        if args.monitor:
+            monitor_log = log.with_name(log.stem + "-monitor.log")
+            details.append(f"  monitor: {_rel(monitor_log)}")
+            mosaico.capture(console, monitor_log, args.monitor_timeout)
+            banner_lines, ok = _mosaico_boot_check(monitor_log, _device_build_meta())
+            details.extend(banner_lines)
+            if not ok:
+                raise ValueError(f"check the log, then verify a fresh boot with device smoke --port {console}")
+    except (OSError, ValueError) as error:
+        if not log.exists():
+            log.write_text(str(error) + "\n", encoding="utf-8")
+        state = "verify (image written)" if written else "preparation"
+        return _finish([f"[FAIL] device flash {state}", *details, str(error)],
+                       log, "device flash", port, 1, time.monotonic() - started)
+    return _finish(["[PASS] device flash", *details], log, "device flash", port, 0,
+                   time.monotonic() - started)
+
+
 def _cmd_device_flash(args: argparse.Namespace) -> int:
     if not args.yes:
         print("[ENV] device flash requires --yes. Supply it for a requested flash "
@@ -2198,6 +2314,8 @@ def _cmd_device_flash(args: argparse.Namespace) -> int:
     monitor_timeout = getattr(args, "monitor_timeout", 20)
     if args.monitor and monitor_timeout <= 0:
         raise UsageError("--monitor-timeout must be greater than zero")
+    if args.timeout <= 0:
+        raise UsageError("--timeout must be greater than zero")
     port = _device_port(args.port, required=True)
     log = _new_log("device-flash")
     started = time.monotonic()
@@ -2210,8 +2328,10 @@ def _cmd_device_flash(args: argparse.Namespace) -> int:
         ]
         return _finish(lines, log, "device flash", port, 1,
                        time.monotonic() - started)
-    before = _device_status_data(
-        argparse.Namespace(port=port, probe=True, json=True))
+    if (getattr(args, "initialize_nor", False) or getattr(args, "app_only", False)) and \
+            before.get("target") != mosaico.TARGET:
+        raise UsageError("--initialize-nor and --app-only apply only to ESP-Mosaico")
+    before = _device_status_data(argparse.Namespace(port=port, probe=True, json=True))
     if not _device_probe_ok(before):
         lines = [
             "[FAIL] device flash refused: pre-flash identity probe failed",
@@ -2219,6 +2339,8 @@ def _cmd_device_flash(args: argparse.Namespace) -> int:
         ]
         return _finish(lines, log, "device flash", port, 1,
                        time.monotonic() - started)
+    if before.get("target") == mosaico.TARGET:
+        return _flash_mosaico(args, before, log, started)
     build_dir = str(before.get("build_dir") or ROOT / "build")
     rc, seconds, _ = _run(
         ["idf.py", "-B", build_dir, "-p", port, "flash"], log, args.timeout)
@@ -2287,6 +2409,17 @@ def _cmd_device_smoke(args: argparse.Namespace) -> int:
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     log = _new_log("device-smoke")
     started = time.monotonic()
+    if meta.get("target") == mosaico.TARGET:
+        try:
+            console = mosaico.console(port, reset=True)
+            mosaico.capture(console, log, args.seconds)
+            details, ok = _mosaico_boot_check(log, meta, software_reset=True)
+        except OSError as error:
+            details, ok = [str(error)], False
+            if not log.exists():
+                log.write_text(str(error) + "\n", encoding="utf-8")
+        lines = ["[PASS] device smoke" if ok else "[FAIL] device smoke", *details]
+        return _finish(lines, log, "device smoke", port, 0 if ok else 1, started)
     rc, seconds, _ = _run_with_input(
         _device_monitor_command(port, True, elf), log, args.seconds + 10,
         f"expect --timeout {args.seconds} boot id=\n",
@@ -2705,8 +2838,7 @@ def _cmd_sim(args: argparse.Namespace, spec: SimBuild | None = None) -> int:
             _require_sim_env([None])
     _prune_run_dirs("*-sim", 10)
     log = _new_log("sim")
-    log_dir = LOG_ROOT / f"{_timestamp()}-sim"
-    log_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = _new_run_dir("sim")
     cmd = [
         "sh", str(ROOT / "sim/ci/run_ci.sh"), "--log-dir", str(log_dir),
     ]
@@ -2750,8 +2882,7 @@ def _cmd_ui(args: argparse.Namespace, spec: SimBuild | None = None) -> int:
             return _finish(
                 lines, build_log, "ui build", "sim", rc, started, args.full
             )
-    shots = LOG_ROOT / f"{_timestamp()}-ui-shots"
-    shots.mkdir(parents=True, exist_ok=True)
+    shots = _new_run_dir("ui-shots")
     context = shots / "build-context.json"
     report = shots / "report.json"
     log = _new_log("ui")
@@ -3010,7 +3141,7 @@ def build_parser() -> argparse.ArgumentParser:
     selection.add_argument("--all", action="store_true", help="build idf for all registered products")
     build.add_argument("--jobs", type=int, choices=range(1, 9),
                        help="parallel IDF products (default 3) or simulator configurations (default 1)")
-    build.add_argument("--idf-target", choices=("esp32p4", "esp32s3"),
+    build.add_argument("--idf-target", choices=("esp32p4", "esp32s3", "esp32s31"),
                        help="build the target's default product with an isolated sdkconfig; use --clean when switching targets")
     build.add_argument("--size", action="store_true",
                        help="include the IDF firmware size report")
@@ -3135,7 +3266,7 @@ def build_parser() -> argparse.ArgumentParser:
     device_status = device_sub.add_parser("status", help="show build and board identity")
     device_status.add_argument("--port", default=None)
     device_status.add_argument("--probe", action="store_true",
-                               help="read MAC/chip ID; this resets the board")
+                               help="read MAC/chip ID (USB descriptors on S31, reset on S3/P4)")
     device_status.add_argument("--json", action="store_true")
     device_status.set_defaults(device_func=_cmd_device_status)
 
@@ -3156,7 +3287,7 @@ def build_parser() -> argparse.ArgumentParser:
     device_logs.set_defaults(device_func=_cmd_device_logs)
 
     device_monitor = device_sub.add_parser(
-        "monitor", help="run a non-interactive esp-idf-monitor command stream")
+        "monitor", help="wait for a pattern on the device console")
     device_monitor.add_argument("--port", default=None)
     device_monitor.add_argument("--expect", required=True,
                                 help="regular expression to wait for")
@@ -3175,6 +3306,11 @@ def build_parser() -> argparse.ArgumentParser:
     device_flash.add_argument("--port", default=None)
     device_flash.add_argument("--yes", action="store_true",
                               help="use the current task's authorization to flash this board")
+    flash_scope = device_flash.add_mutually_exclusive_group()
+    flash_scope.add_argument("--app-only", action="store_true",
+                             help="Mosaico firmware only, requires matching resources and partition layout")
+    flash_scope.add_argument("--initialize-nor", action="store_true",
+                              help="Mosaico first install only, replace the entire 16 MiB NOR including settings")
     device_flash.add_argument("--monitor", action="store_true")
     device_flash.add_argument("--monitor-timeout", type=int, default=20,
                               help="seconds to wait for the boot banner with --monitor")

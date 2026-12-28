@@ -12,6 +12,9 @@
 #include "recorder_service.h"
 #include "sd_storage_service.h"
 #include "sdkconfig.h"
+#if CONFIG_IDF_TARGET_ESP32S31
+    #include "bsp_usb_console.h"
+#endif
 
 #include <stdatomic.h>
 
@@ -24,6 +27,7 @@ static int64_t s_deadline_us;
 static bool s_recorder;
 static bool s_music;
 static bool s_sd;
+static bool s_download;
 
 static bool _power_can_shutdown(void)
 {
@@ -149,9 +153,24 @@ static app_manager_power_status_t _power_execute(app_manager_power_action_t acti
             !recorder_service_is_busy() && !music_service_is_playing())
     {
         status = APP_MANAGER_POWER_FAILED;
-        if (action == APP_MANAGER_POWER_RESTART)
+        const bsp_media_ops_t *media = usage.token != 0U ? bsp_hal_get_media() : NULL;
+        if (media && media->sync && media->sync() != ESP_OK)
         {
-            esp_restart();
+            LOG_E("media sync failed before shutdown");
+            status = APP_MANAGER_POWER_SAVE_FAILED;
+        }
+        else if (action == APP_MANAGER_POWER_RESTART)
+        {
+#if CONFIG_IDF_TARGET_ESP32S31
+            if (s_download)
+            {
+                bsp_usb_restart_for_download();
+            }
+            else
+#endif
+            {
+                esp_restart();
+            }
         }
         else if (_power_can_shutdown())
         {
@@ -183,7 +202,7 @@ static void _power_worker(void *arg)
     vTaskDelete(NULL);
 }
 
-static esp_err_t _power_request(app_manager_power_action_t action, uint32_t timeout_ms)
+static esp_err_t _power_begin(app_manager_power_action_t action, uint32_t timeout_ms, bool download)
 {
     if (timeout_ms == 0U || (action != APP_MANAGER_POWER_OFF && action != APP_MANAGER_POWER_RESTART))
     {
@@ -198,6 +217,7 @@ static esp_err_t _power_request(app_manager_power_action_t action, uint32_t time
         atomic_store(&s_running, false);
         return ESP_ERR_INVALID_STATE;
     }
+    s_download = download;
     s_deadline_us = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
     atomic_store(&s_status, _power_recording() ? APP_MANAGER_POWER_SAVING : APP_MANAGER_POWER_EXECUTING);
     if (xTaskCreatePinnedToCore(_power_worker, "power_action", 6144U,
@@ -208,6 +228,21 @@ static esp_err_t _power_request(app_manager_power_action_t action, uint32_t time
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+static esp_err_t _power_request(app_manager_power_action_t action, uint32_t timeout_ms)
+{
+    return _power_begin(action, timeout_ms, false);
+}
+
+esp_err_t app_runtime_power_usb_restart(bool download)
+{
+#if CONFIG_IDF_TARGET_ESP32S31
+    return _power_begin(APP_MANAGER_POWER_RESTART, 5000, download);
+#else
+    (void)download;
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }
 
 static app_manager_power_status_t _power_status(void)

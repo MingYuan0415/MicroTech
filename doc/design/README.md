@@ -63,7 +63,7 @@ mode, sources and product when known.
 
 | Target | Use |
 | --- | --- |
-| `panel_368x448_touch_60hz`, `panel_320x480_touch_30hz` | Supported renderers |
+| `panel_368x448_touch_60hz`, `panel_320x480_touch_30hz`, `panel_480x480_touch_30hz` | Supported renderers |
 | `generic_constrained` | Unknown-device fallback |
 | `panel_240x320_touch_30hz`, `panel_480x480_touch_60hz`, `panel_128x64_mono_keypad` | Synthetic test targets |
 

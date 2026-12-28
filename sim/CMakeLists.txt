@@ -54,8 +54,10 @@ if(NOT _sim_default_product)
     endif()
     if(_sim_target STREQUAL "esp32p4")
         set(_sim_default_product "p4_reference")
-    else()
+    elseif(_sim_target STREQUAL "esp32s3")
         set(_sim_default_product "s3_reference")
+    else()
+        set(_sim_default_product "mosaico_reference")
     endif()
 endif()
 set(SIM_PRODUCT "${_sim_default_product}" CACHE STRING
@@ -85,10 +87,11 @@ if(NOT SIM_BSP_H_RES OR NOT SIM_BSP_V_RES)
         "Cannot parse panel geometry from '${MT_BOARD_DISPLAY_PROFILE}'")
 endif()
 if(NOT ((SIM_BSP_H_RES EQUAL 320 AND SIM_BSP_V_RES EQUAL 480) OR
-        (SIM_BSP_H_RES EQUAL 368 AND SIM_BSP_V_RES EQUAL 448)))
+        (SIM_BSP_H_RES EQUAL 368 AND SIM_BSP_V_RES EQUAL 448) OR
+        (SIM_BSP_H_RES EQUAL 480 AND SIM_BSP_V_RES EQUAL 480)))
     message(FATAL_ERROR
         "Simulator does not support panel ${SIM_BSP_H_RES}x${SIM_BSP_V_RES}; "
-        "expected 368x448 or 320x480")
+        "expected 368x448, 320x480 or 480x480")
 endif()
 set(SIM_PANEL "${SIM_BSP_H_RES}x${SIM_BSP_V_RES}" CACHE STRING
     "Derived from the selected product's board panel" FORCE)
@@ -461,6 +464,7 @@ target_include_directories(microtech_sim PRIVATE
 # is deliberately NOT defined (mailbox must drain on the LVGL worker timer).
 target_compile_definitions(microtech_sim PRIVATE
     APP_RESOURCES_ENABLED=1
+    SIM_MOSAICO=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     SIM_BSP_H_RES=${SIM_BSP_H_RES}U
     SIM_BSP_V_RES=${SIM_BSP_V_RES}U
     SIM_STANDBY_SUPPORTED=$<BOOL:${SIM_STANDBY_SUPPORTED}>

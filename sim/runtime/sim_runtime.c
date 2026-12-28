@@ -37,6 +37,7 @@
 #include "time_service.h"
 #include "lvgl.h"
 #include "mt_log.h"
+#include "mt_product_profile.h"
 #include "onboarding_service.h"
 #include "weather_service.h"
 #include "timer_service.h"
@@ -237,6 +238,28 @@ static esp_err_t _input_unregister(void)
     sim_bsp_input_unregister();
     return ESP_OK;
 }
+
+#if SIM_MOSAICO
+static void _sim_diagnostics(bool active, bool motor, bool led,
+                             float field_ut[2][3], bool valid[2])
+{
+    if (led)
+    {
+        fprintf(stderr, "sim: status LED pulse\n");
+    }
+    if (motor)
+    {
+        fprintf(stderr, "sim: motor pulse\n");
+    }
+    if (active)
+    {
+        const float samples[2][3] = {{18.0f, -6.0f, 35.0f}, {17.0f, -8.0f, 34.0f}};
+        memcpy(field_ut, samples, sizeof(samples));
+        valid[0] = true;
+        valid[1] = true;
+    }
+}
+#endif
 
 static uint32_t s_power_tick;
 static uint32_t s_power_timeout;
@@ -453,6 +476,9 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
         .directory = "MicroTech/Recordings",
         .max_duration_seconds = 30U * 60U,
         .minimum_free_bytes = 8U * 1024U * 1024U,
+        /* Allow four 16 KiB allocation units for WAV and directory metadata. */
+        .capture_reserve_bytes = MT_PRODUCT_INTERNAL_STORAGE ?
+        64U * 1024U : 0U,
         /* Match the device product policy so the simulator exercises the same
          * capture level as the board. */
         .input_gain_db = 6U,
@@ -479,7 +505,13 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
                     esp_err_to_name(file_result));
         }
     }
-    result = power_service_register_power_ops(&sim_power_ops);
+    power_service_power_ops_t power_ops = sim_power_ops;
+#if SIM_MOSAICO
+    const char *revision = getenv("SIM_MOSAICO_REVISION");
+    power_ops.has_status_led = revision && strcmp(revision, "1.0") == 0;
+    power_ops.diagnostics = _sim_diagnostics;
+#endif
+    result = power_service_register_power_ops(&power_ops);
     if (result == ESP_OK)
     {
         result = power_service_init(&product->power);
@@ -513,17 +545,12 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
         .resource_checksum = APP_RESOURCES_CHECKSUM,
         .image_resources = APP_RESOURCES_IMAGE_TABLE,
         .image_resource_count = APP_RESOURCES_IMAGE_COUNT,
-#if SIM_BSP_H_RES == 320
         .device_info = {
-            .panel = "320 x 480 IPS",
-            .platform = "ESP32-P4",
+            .panel = MT_PRODUCT_DEVICE_PANEL,
+            .platform = MT_PRODUCT_DEVICE_PLATFORM,
+            .internal_storage = MT_PRODUCT_INTERNAL_STORAGE,
+            .ai_key = MT_PRODUCT_AI_KEY,
         },
-#else
-        .device_info = {
-            .panel = "368 x 448 AMOLED",
-            .platform = "ESP32-S3",
-        },
-#endif
         .screen_ops = {
             .suspend = screen->suspend,
             .resume_prepare = screen->resume_prepare,

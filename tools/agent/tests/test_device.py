@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -685,6 +685,160 @@ class FlashMonitorRegressionTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[2], 11)
         self.assertEqual(run.call_args.args[3],
                          "expect --timeout 1 boot id=\nexit\n")
+
+
+class MosaicoDeviceTest(unittest.TestCase):
+    MAC = "aa:bb:cc:dd:ee:01"
+    PORT = "/dev/ttyACM30"
+    ROM = "/dev/ttyACM31"
+    APP = "/dev/ttyACM32"
+    BANNER = ("I (123) main: boot id=0123456789abcdef reason=SW "
+              "version=1.0.0 elf=abcdef123 partition=factory\n")
+    READY = "I (3400) main: runtime ready: mosaico_reference\n"
+
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.build = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        for name in ("flash_args", "flash_app_args", "microtech.elf"):
+            (self.build / name).touch()
+        self.log = self.build / "session.log"
+        self.probe = {"mode": mt.mosaico.APP, "chip": "ESP32-S31", "mac": self.MAC}
+        self.info = {"target": mt.mosaico.TARGET, "product": mt.mosaico.PRODUCT,
+                     "port": self.PORT, "build_dir": str(self.build), "build_ready": True,
+                     "app_elf": str(self.build / "microtech.elf"),
+                     "app_version": "1.0.0", "elf_sha256": "abcdef123456"}
+        self.output = io.StringIO()
+        self.text = self.BANNER + self.READY
+        self.parser = mt.build_parser()
+        stack.enter_context(redirect_stdout(self.output))
+
+        def patch(owner, name, **kwargs):
+            return stack.enter_context(mock.patch.object(owner, name, **kwargs))
+
+        patch(mt, "_new_log", return_value=self.log)
+        patch(mt, "_append_stats")
+        patch(mt, "_device_build_meta", return_value=self.info)
+        patch(mt, "_device_serial_ports", return_value=[])
+        self.probe_port = patch(mt.mosaico, "probe", return_value=self.probe)
+        self.download = patch(mt.mosaico, "download")
+        self.console = patch(mt.mosaico, "console", return_value=self.APP)
+        self.capture = patch(mt.mosaico, "capture", side_effect=self._capture)
+        self.wait = patch(mt.mosaico, "wait_for", side_effect=lambda mac, mode, timeout:
+                          self.ROM if mode == mt.mosaico.ROM else self.APP)
+        self.run = patch(mt, "_run", side_effect=self._run)
+        self.monitor = patch(mt, "_run_with_input", side_effect=AssertionError("legacy reset"))
+
+    def _capture(self, port, output, timeout, **kwargs):
+        self.assertEqual(port, self.APP)
+        output.write_text(self.text, encoding="utf-8")
+        match = kwargs.get("match")
+        return not match or any(match(line) for line in self.text.splitlines())
+
+    def _run(self, command, log, timeout, **kwargs):
+        log.touch()
+        if "merge-bin" in command:
+            self.assertEqual(command[command.index("--pad-to-size") + 1], "16MB")
+            with Path(command[command.index("-o") + 1]).open("wb") as handle:
+                handle.truncate(16 * 1024 * 1024)
+        return 0, 0.1, 0
+
+    def _command(self, name, *flags):
+        args = self.parser.parse_args(["device", name, "--port", self.PORT, *flags])
+        return args.device_func(args)
+
+    def _flash(self, *flags):
+        self.info["app_bin"] = str(self.build / "microtech.bin")
+        Path(self.info["app_bin"]).touch()
+        return self._command("flash", "--yes", *flags)
+
+    def test_application_to_rom_to_application_follows_one_mac(self):
+        self.assertEqual(self._flash(), 0)
+        self.download.assert_called_once_with(self.PORT)
+        self.assertEqual([call.args[:2] for call in self.wait.call_args_list],
+                         [(self.MAC, mt.mosaico.ROM), (self.MAC, mt.mosaico.APP)])
+        self.run.assert_called_once()
+        write = self.run.call_args.args[0]
+        self.assertEqual(write[write.index("--port") + 1], self.ROM)
+        self.assertEqual(write[write.index("--after") + 1], "hard-reset")
+        self.assertIn("write-flash", write)
+        self.assertIn("--no-stub", write)
+        self.assertNotIn(self.PORT, write)
+        self.assertEqual(write[-1], "@flash_args")
+        self.assertIn(f"ROM: {self.ROM}", self.output.getvalue())
+        self.assertIn(f"CDC: {self.APP}", self.output.getvalue())
+        self.capture.assert_not_called()
+
+    def test_rom_direct_and_app_only(self):
+        self.probe["mode"] = mt.mosaico.ROM
+        self.assertEqual(self._flash("--app-only"), 0)
+        self.download.assert_not_called()
+        self.run.assert_called_once()
+        self.assertEqual(self.run.call_args.args[0][-1], "@flash_app_args")
+
+    def test_first_install_merges_full_nor_only_when_requested(self):
+        self.assertEqual(self._flash("--initialize-nor"), 0)
+        merge, write = (call.args[0] for call in self.run.call_args_list)
+        self.assertIn("merge-bin", merge)
+        self.assertIn("write-flash", write)
+        self.assertEqual(write[-1], merge[merge.index("-o") + 1])
+        self.assertNotIn("@flash_args", write)
+
+    def test_mismatched_product_and_missing_app_args_never_touch_device(self):
+        self.info["product"] = "s3_reference"
+        self.assertEqual(self._flash(), 1)
+        self.info["product"] = mt.mosaico.PRODUCT
+        (self.build / "flash_app_args").unlink()
+        self.assertEqual(self._flash("--app-only"), 1)
+        self.run.assert_not_called()
+        self.download.assert_not_called()
+        self.wait.assert_not_called()
+
+    def test_bad_timeout_and_wrong_flash_scope_refused_before_probe(self):
+        with self.assertRaises(mt.UsageError):
+            self._flash("--timeout", "0")
+        self.info["target"] = "esp32s3"
+        for flag in ("--app-only", "--initialize-nor"):
+            with self.assertRaises(mt.UsageError):
+                self._flash(flag)
+        self.run.assert_not_called()
+        self.probe_port.assert_not_called()
+
+    def test_monitor_proves_factory_image_and_runtime(self):
+        self.assertEqual(self._flash("--monitor"), 0)
+        self.capture.assert_called_once()
+        for invalid in (self.READY, self.BANNER, self.READY + self.BANNER,
+                        self.BANNER * 2 + self.READY, self.text + "runtime startup failed",
+                        self.text.replace("SW", "CPU_LOCKUP"),
+                        self.text.replace("factory", "ota_0"),
+                        self.text.replace("abcdef", "ffffff"),
+                        self.text.replace("1.0.0", "1.0.1")):
+            with self.subTest(invalid=invalid):
+                self.text = invalid
+                self.assertEqual(self._flash("--monitor"), 1)
+                self.assertIn("verify (image written)", self.output.getvalue())
+
+    def test_smoke_requires_new_software_boot(self):
+        (self.build / "app.bin").touch()
+        self.info["app_bin"] = str(self.build / "app.bin")
+        self.assertEqual(self._command("smoke"), 0)
+        self.console.assert_called_once_with(self.PORT, reset=True)
+        self.text = self.text.replace("reason=SW", "reason=USB")
+        self.assertEqual(self._command("smoke"), 1)
+        self.download.assert_not_called()
+
+    def test_console_capture_and_expect_keep_reset_explicit(self):
+        self.assertEqual(self._command("logs", "--seconds", "2"), 0)
+        self.console.assert_called_once_with(self.PORT, reset=False)
+        self.assertEqual(self.capture.call_args.args[-1], 2)
+        self.assertEqual(self._command("monitor", "--reset", "--expect", "^boot id="), 0)
+        self.console.assert_called_with(self.PORT, reset=True)
+        self.assertEqual(self._command("monitor", "--expect", "missing"), 124)
+        self.text = ""
+        self.assertEqual(self._command("logs"), 1)
+        self.console.side_effect = OSError("wrong console")
+        self.assertEqual(self._command("logs"), 1)
+        self.download.assert_not_called()
 
 
 if __name__ == "__main__":

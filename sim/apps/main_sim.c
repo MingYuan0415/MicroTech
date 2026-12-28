@@ -19,6 +19,7 @@
 #include <SDL.h>
 
 #include "app_manager.h"
+#include "mt_product_profile.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -277,7 +278,7 @@ static void _pump_sdl(const sim_options_t *opt, SDL_Window *window)
                 (void)sim_bsp_key(SIM_KEY_BOOT, down ? SIM_KEY_ACTION_PRESS
                                   : SIM_KEY_ACTION_RELEASE);
             }
-            else if (event.key.keysym.sym == SDLK_F2)
+            else if (!MT_PRODUCT_AI_KEY && event.key.keysym.sym == SDLK_F2)
             {
                 (void)sim_bsp_key(SIM_KEY_POWER, down ? SIM_KEY_ACTION_PRESS
                                   : SIM_KEY_ACTION_RELEASE);
@@ -479,9 +480,19 @@ int main(int argc, char **argv)
         sim_nvs_set_dir(opt.nvs_dir);
     }
     {
-        char sandbox[] = "/tmp/mt-sd-XXXXXX";
         const bool owned_sandbox = opt.sd_dir == NULL;
-        const char *sd_path = owned_sandbox ? mkdtemp(sandbox) : opt.sd_dir;
+        const char *sd_path = opt.sd_dir;
+        char sandbox[PATH_MAX];
+        if (owned_sandbox)
+        {
+            const char *parent = getenv("TMPDIR");
+            const int n = snprintf(sandbox, sizeof(sandbox), "%s/mt-sd-XXXXXX",
+                                   parent && parent[0] == '/' ? parent : "/tmp");
+            if (n > 0 && (size_t)n < sizeof(sandbox))
+            {
+                sd_path = mkdtemp(sandbox);
+            }
+        }
         char *absolute = sd_path != NULL && sd_path[0] != '/' ? realpath(sd_path, NULL) : NULL;
         if (absolute != NULL)
         {
@@ -494,7 +505,15 @@ int main(int argc, char **argv)
         free(absolute);
     }
     host_audio_set_available(true);
-    if (opt.ci)
+    const char *nand_mode = getenv("SIM_MOSAICO_NAND");
+    const bool low_space = nand_mode && strcmp(nand_mode, "low_space") == 0;
+    if (MT_PRODUCT_INTERNAL_STORAGE && (opt.ci || low_space))
+    {
+        /* Fixed usable capacity after the NAND translation layer and FAT. */
+        host_sd_set_report_capacity(true, 112ULL * 1024 * 1024,
+                                    (low_space ? 16ULL : 112ULL) * 1024 * 1024);
+    }
+    else if (opt.ci)
     {
         /* Deterministic SD capacity so CI/review snapshots do not depend on the
          * free space of the host filesystem backing --sd-dir. */
@@ -571,6 +590,12 @@ int main(int argc, char **argv)
         {
             continue;
         }
+        if (strcmp(kname, "boot") != 0 && strcmp(kname, MT_PRODUCT_AI_KEY ? "ai" : "power") != 0)
+        {
+            fprintf(stderr, "sim key unavailable: %s\n", kname);
+            rc = EXIT_FAILURE;
+            continue;
+        }
         const sim_key_t key = (strcmp(kname, "power") == 0)
                               ? SIM_KEY_POWER : SIM_KEY_BOOT;
         if (strcmp(kact, "click") == 0)
@@ -578,7 +603,7 @@ int main(int argc, char **argv)
             (void)sim_bsp_key(key, SIM_KEY_ACTION_PRESS);
             _script_advance(opt.ci, 3);
             (void)sim_bsp_key(key, SIM_KEY_ACTION_RELEASE);
-            if (strcmp(kname, "boot") == 0)
+            if (key == SIM_KEY_BOOT)
             {
                 /* Single-click home resolves after the double-click window
                  * in real time; wait, then drain the resulting action. */

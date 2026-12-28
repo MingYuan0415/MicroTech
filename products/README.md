@@ -15,6 +15,7 @@ keeps its own service fakes.
 | --- | --- | --- |
 | `s3_reference` | `waveshare_esp32_s3_touch_amoled_1_8` | Full S3 reference feature set, including Level and Album |
 | `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 reference feature set with Camera and Album and without the IMU-only Level App |
+| `mosaico_reference` | `espressif_esp_mosaico` | ESP-Mosaico 480×480 AMOLED reference feature set on ESP32-S31, with the same Apps as S3 including Level and Album. V1.0 and V1.2 use the same image |
 | `minimal` | `waveshare_esp32_s3_touch_amoled_1_8` | Composition fixture: Home, Menu and Settings only |
 
 Each `product.cmake` declares `MT_PRODUCT_ID`, `MT_PRODUCT_BOARD`,
@@ -26,7 +27,8 @@ selected board manifest and emits them into the generated product profile;
 products never duplicate those facts. Products may add service capabilities
 such as `radio`, but the board must declare `MT_BOARD_RADIO_SUPPORTED` for
 that service. The product resolver validates board facts and App
-requirements against the board manifest.
+requirements against the board manifest. SD and NAND share the same media
+capability.
 
 For image exports and simulator geometry, the resolver reads
 `BOARD_LCD_HOR_RES` and `BOARD_LCD_VER_RES` from the selected board's
@@ -38,6 +40,8 @@ consumers as `MT_PRODUCT_PANEL_WIDTH` and `MT_PRODUCT_PANEL_HEIGHT`.
 Automatic verification uses its `offline_boot` scenario to check Home,
 Menu and Settings with radio disabled. Full-page reviews target the regular
 products. Both `build idf --all` and the simulator build gate include `minimal`.
+
+A fresh build with no selected target defaults to `esp32s31`.
 
 Build a product explicitly with:
 

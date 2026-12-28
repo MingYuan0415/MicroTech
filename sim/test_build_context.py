@@ -56,6 +56,43 @@ class BuildContextTest(unittest.TestCase):
             mixed = build_context.collect(build, artifact, 'sim')
             self.assertEqual((mixed['target'], mixed['config_target']), ('esp32p4', 'esp32s3'))
 
+    def test_collect_records_mosaico_product_panel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / 'build'
+            build.mkdir()
+            (build / 'mt_product_profile.h').write_text(
+                '#define MT_PRODUCT_NAME "mosaico_reference"\n'
+                '#define MT_PRODUCT_DESIGN_TARGET "panel_480x480_touch_30hz"\n'
+                '#define MT_PRODUCT_DEVICE_PLATFORM "ESP32-S31"\n'
+                '#define MT_PRODUCT_DEVICE_PANEL "480 x 480 AMOLED"\n',
+                encoding='utf-8',
+            )
+            config = build / 'gen_inc/sdkconfig.h'
+            config.parent.mkdir()
+            config.write_text(
+                '#define CONFIG_IDF_TARGET "esp32s31"\n',
+                encoding='utf-8',
+            )
+            artifact = build / 'microtech_sim'
+            artifact.write_bytes(b'fake-mosaico-binary')
+            context = build_context.collect(build, artifact, 'sim')
+            self.assertEqual(context['schema'], 2)
+            self.assertEqual(context['kind'], 'sim')
+            self.assertEqual(context['target'], 'esp32s31')
+            self.assertEqual(context['config_target'], 'esp32s31')
+            self.assertEqual(context['product'], 'mosaico_reference')
+            self.assertEqual(context['design_target'], 'panel_480x480_touch_30hz')
+            self.assertEqual(context['panel'], {'width': 480, 'height': 480})
+            self.assertEqual(
+                context['artifact_sha256'],
+                hashlib.sha256(b'fake-mosaico-binary').hexdigest(),
+            )
+            self.assertEqual(
+                context['config_sha256'],
+                hashlib.sha256(config.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(context['artifact_size'], len(b'fake-mosaico-binary'))
+
     def test_flash_inventory_tracks_each_image_and_missing_evidence(self):
         with tempfile.TemporaryDirectory() as temp:
             build = Path(temp)

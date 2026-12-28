@@ -15,7 +15,7 @@ Commands:
   hit-test <x> <y>
   query-geometry <x> <y> | [--layer L] --path 0,2
   touch <down|move|up> <x> <y>
-  key <boot|power> <press|release|click>
+  key <ai|boot|power> <press|release|click>
   navigate <app_id> [page_id]
   switcher [--get | --action show|clear_all]
   control-center [--get | --action show|hide]

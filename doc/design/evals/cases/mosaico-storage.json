@@ -1,0 +1,13 @@
+{
+  "id": "mosaico-storage",
+  "skill": "design-contract",
+  "profile": "warm_dark",
+  "target": "panel_480x480_touch_30hz",
+  "archetype": "form_dialog",
+  "brief": "Present the onboard storage initialization warning on a square AMOLED. A user needs to distinguish a normal mount from clearing the entire NAND.",
+  "review": [
+    "Does the full warning fit above both actions at the shipped text sizes?",
+    "Can a user cancel without triggering a destructive operation?",
+    "Is the scope of data loss clear before the final confirmation?"
+  ]
+}

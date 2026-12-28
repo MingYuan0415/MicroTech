@@ -72,15 +72,13 @@ static const app_product_config_t s_product_config =
             .channels = 2U,
             .mclk_multiple = 384U,
         },
-        /* 0..100 maps to -50..0 dB after the ES8311 hardware gain, so 100 is
-         * unity. Anything below it stacks with the -6 dB PA trim and leaves a
-         * voice memo unusable next to the device's own playback. */
+        /* 0..100 maps to -50..0 dB after board-specific PA compensation. */
         .volume_percent = 100U,
         .muted = false,
         .pa_enabled = true,
     },
     .sd = {
-        .mount_path = "/sdcard",
+        .mount_path = MT_PRODUCT_INTERNAL_STORAGE ? "/media" : "/sdcard",
         .max_files = 5,
         .allocation_unit_size = 16U * 1024U,
     },
@@ -122,6 +120,8 @@ static const app_product_config_t s_product_config =
     .device_info = {
         .panel = MT_PRODUCT_DEVICE_PANEL,
         .platform = MT_PRODUCT_DEVICE_PLATFORM,
+        .internal_storage = MT_PRODUCT_INTERNAL_STORAGE,
+        .ai_key = MT_PRODUCT_AI_KEY,
     },
     .radio_enabled = MT_PRODUCT_RADIO_ENABLED,
     .radio_optional = MT_PRODUCT_RADIO_OPTIONAL,

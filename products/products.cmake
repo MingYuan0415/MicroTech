@@ -72,6 +72,14 @@ function(mt_resolve_product board_id requested_product)
     set(MT_PRODUCT_DEVICE_PLATFORM "${MT_BOARD_DEVICE_PLATFORM}")
     set(MT_PRODUCT_SYSTEM_PM_SUPPORTED "${MT_BOARD_SYSTEM_PM_SUPPORTED}")
     set(MT_PRODUCT_HOSTED_RADIO "${MT_BOARD_HOSTED_RADIO}")
+    set(MT_PRODUCT_INTERNAL_STORAGE OFF)
+    if("nand" IN_LIST MT_BOARD_HAL_CAPABILITIES)
+        set(MT_PRODUCT_INTERNAL_STORAGE ON)
+    endif()
+    set(MT_PRODUCT_AI_KEY OFF)
+    if("ai_key" IN_LIST MT_BOARD_HAL_CAPABILITIES)
+        set(MT_PRODUCT_AI_KEY ON)
+    endif()
 
     if(NOT DEFINED MT_PRODUCT_SERVICE_CAPABILITIES)
         message(FATAL_ERROR "${manifest} lacks MT_PRODUCT_SERVICE_CAPABILITIES")
@@ -142,6 +150,8 @@ function(mt_resolve_product board_id requested_product)
     set(MT_PRODUCT_SYSTEM_PM_SUPPORTED
         "${MT_PRODUCT_SYSTEM_PM_SUPPORTED}" PARENT_SCOPE)
     set(MT_PRODUCT_HOSTED_RADIO "${MT_PRODUCT_HOSTED_RADIO}" PARENT_SCOPE)
+    set(MT_PRODUCT_INTERNAL_STORAGE "${MT_PRODUCT_INTERNAL_STORAGE}" PARENT_SCOPE)
+    set(MT_PRODUCT_AI_KEY "${MT_PRODUCT_AI_KEY}" PARENT_SCOPE)
     set(MT_PRODUCT_DEVICE_PANEL "${MT_PRODUCT_DEVICE_PANEL}" PARENT_SCOPE)
     set(MT_PRODUCT_DEVICE_PLATFORM "${MT_PRODUCT_DEVICE_PLATFORM}" PARENT_SCOPE)
     set(MT_PRODUCT_FIRMWARE_REQUIRES
@@ -294,7 +304,9 @@ function(mt_product_write_header output_file)
             MT_PRODUCT_RADIO_ENABLED
             MT_PRODUCT_RADIO_OPTIONAL
             MT_PRODUCT_SYSTEM_PM_SUPPORTED
-            MT_PRODUCT_HOSTED_RADIO)
+            MT_PRODUCT_HOSTED_RADIO
+            MT_PRODUCT_INTERNAL_STORAGE
+            MT_PRODUCT_AI_KEY)
         if(${_mt_bool})
             set(${_mt_bool}_C 1)
         else()
@@ -302,6 +314,6 @@ function(mt_product_write_header output_file)
         endif()
     endforeach()
     set(content
-        "#ifndef MT_PRODUCT_PROFILE_GENERATED_H\n#define MT_PRODUCT_PROFILE_GENERATED_H\n\n#define MT_PRODUCT_NAME \"${MT_PRODUCT_ID}\"\n#define MT_PRODUCT_ID_${product_upper} 1\n#define MT_PRODUCT_RADIO_ENABLED ${MT_PRODUCT_RADIO_ENABLED_C}\n#define MT_PRODUCT_RADIO_OPTIONAL ${MT_PRODUCT_RADIO_OPTIONAL_C}\n#define MT_PRODUCT_SYSTEM_PM_SUPPORTED ${MT_PRODUCT_SYSTEM_PM_SUPPORTED_C}\n#define MT_PRODUCT_HOSTED_RADIO ${MT_PRODUCT_HOSTED_RADIO_C}\n#define MT_PRODUCT_DEVICE_PANEL \"${MT_PRODUCT_DEVICE_PANEL}\"\n#define MT_PRODUCT_DEVICE_PLATFORM \"${MT_PRODUCT_DEVICE_PLATFORM}\"\n#define MT_PRODUCT_DESIGN_TARGET \"${MT_PRODUCT_DESIGN_TARGET}\"\n${app_definitions}\n${reset_block}\nstatic const char *const s_mt_product_app_ids[] =\n{\n${app_checks}};\n\nstatic const char *const s_mt_product_required_app_ids[] =\n{\n${required_checks}};\n\n#endif /* MT_PRODUCT_PROFILE_GENERATED_H */\n")
+        "#ifndef MT_PRODUCT_PROFILE_GENERATED_H\n#define MT_PRODUCT_PROFILE_GENERATED_H\n\n#define MT_PRODUCT_NAME \"${MT_PRODUCT_ID}\"\n#define MT_PRODUCT_ID_${product_upper} 1\n#define MT_PRODUCT_RADIO_ENABLED ${MT_PRODUCT_RADIO_ENABLED_C}\n#define MT_PRODUCT_RADIO_OPTIONAL ${MT_PRODUCT_RADIO_OPTIONAL_C}\n#define MT_PRODUCT_SYSTEM_PM_SUPPORTED ${MT_PRODUCT_SYSTEM_PM_SUPPORTED_C}\n#define MT_PRODUCT_HOSTED_RADIO ${MT_PRODUCT_HOSTED_RADIO_C}\n#define MT_PRODUCT_INTERNAL_STORAGE ${MT_PRODUCT_INTERNAL_STORAGE_C}\n#define MT_PRODUCT_AI_KEY ${MT_PRODUCT_AI_KEY_C}\n#define MT_PRODUCT_DEVICE_PANEL \"${MT_PRODUCT_DEVICE_PANEL}\"\n#define MT_PRODUCT_DEVICE_PLATFORM \"${MT_PRODUCT_DEVICE_PLATFORM}\"\n#define MT_PRODUCT_DESIGN_TARGET \"${MT_PRODUCT_DESIGN_TARGET}\"\n${app_definitions}\n${reset_block}\nstatic const char *const s_mt_product_app_ids[] =\n{\n${app_checks}};\n\nstatic const char *const s_mt_product_required_app_ids[] =\n{\n${required_checks}};\n\n#endif /* MT_PRODUCT_PROFILE_GENERATED_H */\n")
     _mt_product_write_if_changed("${output_file}" "${content}")
 endfunction()

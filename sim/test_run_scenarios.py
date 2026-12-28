@@ -973,5 +973,54 @@ class RpcTimeoutSocketTest(unittest.TestCase):
         self.assertEqual(seen, [0.25])
 
 
+class ProductStepTest(unittest.TestCase):
+    def test_by_product_shallow_override_selects_only_matching_product(self):
+        step = {'cmd': 'touch', 'action': 'down', 'x': 1, 'y': 2,
+                'by_product': {
+                    'mosaico_reference': {'x': 10},
+                    'second_product': {'x': 20, 'y': 30},
+                }}
+        original = json.loads(json.dumps(step))
+        for product, expected in (
+                ('mosaico_reference', {'action': 'down', 'x': 10, 'y': 2}),
+                ('second_product', {'action': 'down', 'x': 20, 'y': 30}),
+                ('unlisted_product', {'action': 'down', 'x': 1, 'y': 2})):
+            with self.subTest(product=product):
+                runner = scenarios.Runner('127.0.0.1', 5002, '.')
+                runner.product = product
+                with patch.object(runner, 'call', return_value={}) as call:
+                    runner._step(step)
+                call.assert_called_once_with('sim.touch', expected)
+                self.assertEqual(step, original)
+
+    def test_files_root_uses_product_specific_storage_label(self):
+        def run(product, labels, error=False):
+            runner = scenarios.Runner('127.0.0.1', 5002, '.')
+            runner.product = product
+            tree = _node('lv_obj', 0, 0, 368, 448, children=[
+                _label(text, 16, 80) for text in labels])
+
+            def call(method, params=None, timeout=None, **kwargs):
+                return {'tree': tree} if method == 'sim.tree' else {}
+
+            with patch.object(runner, 'call', side_effect=call), \
+                    patch.object(runner, '_resolve_touch', return_value=(1, 1)), \
+                    patch.object(scenarios.time, 'sleep'):
+                if error:
+                    with self.assertRaisesRegex(
+                            AssertionError, 'file browser root not reachable'):
+                        runner._step({'cmd': 'files_root'})
+                else:
+                    runner._step({'cmd': 'files_root'})
+
+        for product, own, other in (
+                ('mosaico_reference', '内置存储 /', '存储卡 /'),
+                ('s3_reference', '存储卡 /', '内置存储 /')):
+            with self.subTest(product=product, label=own):
+                run(product, [own])
+            with self.subTest(product=product, rejected=other):
+                run(product, [other], error=True)
+
+
 if __name__ == '__main__':
     unittest.main()

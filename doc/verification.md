@@ -9,6 +9,7 @@ authoritative for its build options.
 
 ```sh
 git submodule update --init --recursive
+idf.py set-target esp32s31 && idf.py build  # ESP-Mosaico, fresh checkout default
 idf.py set-target esp32s3 && idf.py build   # ESP32-S3 board, default product
 idf.py set-target esp32p4  && idf.py build   # ESP32-P4 board, default product
 idf.py -DMT_PRODUCT=<product-id> build       # explicit product after setting target
@@ -16,8 +17,8 @@ idf.py size   # only when the change touches cache, DMA reservation, or resource
 ```
 
 The root build has one active target at a time. `set-target` replaces its local `sdkconfig`.
-Target-specific configuration lands in `sdkconfig.defaults.esp32s3` /
-`sdkconfig.defaults.esp32p4`, shared values in `sdkconfig.defaults`
+Target-specific configuration lands in `sdkconfig.defaults.esp32s31`,
+`sdkconfig.defaults.esp32s3` or `sdkconfig.defaults.esp32p4`, shared values in `sdkconfig.defaults`
 (`idf.py save-defconfig`); never edit `sdkconfig` by hand. The local `sdkconfig`
 may hold private deployment values: back it up before switching targets.
 `REQUIRES`/`PRIV_REQUIRES` must not depend on `CONFIG_xxx`; after a change to
@@ -64,9 +65,9 @@ Every change must leave the host simulator buildable. The gate command is:
 python3 tools/agent/mt.py build sim
 ```
 
-It configures and builds the canonical products under `build/sim-gate/`:
-`s3_reference` with fake and real music, `p4_reference` with fake music, and
-`minimal` with fake music. Panel geometry is derived from each product's board
+It builds six configurations under `build/sim-gate/`. Both `mosaico_reference`
+and `s3_reference` use fake and real music backends. `p4_reference` and
+`minimal` use fake music. Panel geometry is derived from each product's board
 manifest. A failure in any configuration fails the gate. Simulator usage and
 internals are documented in [`sim/README.md`](../sim/README.md).
 
@@ -119,8 +120,8 @@ For another board, register its BSP manifest, Kconfig choice and root build
 profile, then add its product and design target. `list --products` resolves
 the chip and board from those manifests. Check the plan with `verify --plan
 --paths products/<id>`. A new product gets its own firmware workspace,
-integration build and fake simulator. The canonical four simulator builds
-remain a separate acceptance matrix. The simulator supports 368×448 and
+integration build and fake simulator. The canonical six simulator builds
+remain a separate acceptance matrix. The simulator supports 480×480, 368×448 and
 320×480 panels. Product-specific scenarios live in `sim/ci/scenarios/<id>/`
 and page exceptions in `sim/ci/review/spec.json`.
 
@@ -128,7 +129,7 @@ and page exceptions in `sim/ci/review/spec.json`.
 
 - L0 editing: format the task's C/C++ files with `mt.py fmt <paths>`. A standalone host build is optional for intermediate feedback.
 - L1 task: run `mt.py test <suite>` once per affected suite; it already builds. Add the firmware build gate when the change affects the firmware build (see above). Use `--no-build` only after a known-current build. For documentation or tool-only changes, run the directly affected Python groups instead.
-- L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. `ui --state` is for targeted debugging; a full page review is required before acceptance. Neither command builds the four-configuration matrix.
+- L2 visible changes: run the related `mt.py sim --scenario <name>` scenarios and `mt.py ui --pages <affected>`. Expand to actual consumers for shared theme, viewport or navigation changes; use the `ui-review` scope table. `ui --state` is for targeted debugging; a full page review is required before acceptance. Neither command builds the six-configuration matrix.
 - L3 explicit commit/acceptance: run `mt.py fmt --check` for the C baseline, `git diff --check` (also `--cached` for staged changes, in the owning repositories), affected host suites, the simulator build gate, and the firmware build gate when applicable.
 - For device acceptance or diagnosis, run the hardware checks that exercise the requested behavior. Apply the same approach when the user [assigns a board for development or debugging](../AGENTS.md#default-working-mode).
 

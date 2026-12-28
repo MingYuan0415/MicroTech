@@ -580,6 +580,10 @@ static const char *_product_target_name(void)
     {
         return "esp32p4";
     }
+    if (strcmp(MT_PRODUCT_DEVICE_PLATFORM, "ESP32-S31") == 0)
+    {
+        return "esp32s31";
+    }
 #endif
     return CONFIG_IDF_TARGET;
 }
@@ -1137,7 +1141,8 @@ static cJSON *_handle(cJSON *request, bool *ok)
         const char *act = cJSON_GetStringValue(action);
         const bool valid_button = (btn != NULL) &&
                                   ((strcmp(btn, "boot") == 0) ||
-                                   (strcmp(btn, "power") == 0));
+                                   (MT_PRODUCT_AI_KEY ? strcmp(btn, "ai") == 0 :
+                                    strcmp(btn, "power") == 0));
         const bool valid_action = (act != NULL) &&
                                   ((strcmp(act, "press") == 0) ||
                                    (strcmp(act, "release") == 0) ||
@@ -1988,8 +1993,10 @@ static cJSON *_handle(cJSON *request, bool *ok)
         }
         else if (verb != NULL && strcmp(verb, "format") == 0)
         {
-            const esp_err_t format_result = _sim_storage_action(
-                                                FILE_SERVICE_STORAGE_FORMAT);
+            /* Mosaico initialization goes through the Settings confirmation. */
+            const esp_err_t format_result = MT_PRODUCT_INTERNAL_STORAGE ?
+                                            ESP_ERR_NOT_SUPPORTED :
+                                            _sim_storage_action(FILE_SERVICE_STORAGE_FORMAT);
             *ok = format_result == ESP_OK;
             if (!*ok)
             {
@@ -2685,6 +2692,15 @@ static cJSON *_handle(cJSON *request, bool *ok)
             {
                 cJSON_AddStringToObject(result, "error", esp_err_to_name(res));
             }
+        }
+    }
+    else if (strcmp(method, "sim.screen_off") == 0)
+    {
+        const esp_err_t res = app_manager_pm_request_screen_off();
+        *ok = res == ESP_OK;
+        if (!*ok)
+        {
+            cJSON_AddStringToObject(result, "error", esp_err_to_name(res));
         }
     }
     else if (strcmp(method, "sim.pm") == 0)

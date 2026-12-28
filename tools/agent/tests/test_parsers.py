@@ -127,8 +127,8 @@ class SimBuildGateTest(unittest.TestCase):
                 rc, lines, _, _ = mt._build_sim_gate(False, 1)
 
         self.assertEqual(rc, 1)
-        self.assertEqual(calls, ["s3-fake", "s3-real"])
-        self.assertIn("s3-real", lines[0])
+        self.assertEqual(calls, ["mosaico-fake", "mosaico-real"])
+        self.assertIn("mosaico-real", lines[0])
 
 
 class TestResultTest(unittest.TestCase):

@@ -178,6 +178,7 @@ static esp_err_t _app_runtime_pm_power_get_info(power_info_t *output)
         output->battery_voltage_mv = board_info.battery_voltage_mv;
         output->battery_percent = board_info.battery_percent;
         output->is_charging = board_info.is_charging;
+        output->is_discharging = board_info.is_discharging;
         output->is_vbus_connected = board_info.is_vbus_connected;
     }
     return result;
@@ -721,6 +722,8 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
             .is_available = s_bsp_power->is_available,
             .get_info = _app_runtime_pm_power_get_info,
             .poll_irq = _app_runtime_pm_power_poll_irq,
+            .diagnostics = s_bsp_power->diagnostics,
+            .has_status_led = s_bsp_power->has_status_led,
         };
         result = power_service_register_power_ops(&power_ops);
     }

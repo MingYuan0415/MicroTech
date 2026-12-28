@@ -50,7 +50,7 @@ python3 tools/agent/mt.py build idf
 python3 tools/agent/mt.py build idf --coredump
 python3 tools/agent/mt.py build idf --display-diagnostics
 python3 tools/agent/mt.py build idf --product p4_reference
-python3 tools/agent/mt.py build idf --products s3_reference,p4_reference --jobs 2
+python3 tools/agent/mt.py build idf --products mosaico_reference,s3_reference,p4_reference --jobs 3
 python3 tools/agent/mt.py build idf --all --jobs 3
 python3 tools/agent/mt.py device status
 python3 tools/agent/mt.py device logs --snapshot --seconds 10
@@ -79,7 +79,7 @@ coredump-only overlay uses repository defaults.
 
 Use `python3 tools/agent/mt.py build idf --idf-target esp32p4 --clean --size`
 to build the default product from the target defaults and include a size
-summary. The explicit targets `esp32p4` and `esp32s3` use
+summary. The explicit targets `esp32s31`, `esp32p4` and `esp32s3` use
 `build/sdkconfig.<target>`. The wrapper appends `.coredump` and
 `.display-diagnostics` in that order for the selected overlays. For example,
 `build idf --display-diagnostics` uses `build/sdkconfig.display-diagnostics`.
@@ -181,6 +181,9 @@ Host suites are discovered from their `CMakeLists.txt`:
   (P4 reference product), `connectivity`;
 - one alias per `layers/middleware/components/*/tests/host`, using the component
   directory name with `_` replaced by `-` (for example `weather-service`).
+
+Use `mt.py test integration --product mosaico_reference` to check the S31
+composition, or pass another registered product id.
 
 A suite's sanitizer option is read from its `CMakeLists.txt`; `mt.py list` shows
 the alias and option. `connectivity` needs `IDF_PATH`.
@@ -308,8 +311,10 @@ match count. Text and `--json` (`category`, `first_error`, `diagnostics`,
 ## Device Commands
 
 `device status` reads the local build identity and coredump partition layout
-without resetting the board. Adding `--probe` resets the selected board to
-read its chip identity. Text output shows 16 hex characters of the ELF SHA-256.
+without resetting the board. On S3 and P4, `--probe` resets the selected
+board to read its chip identity. On S31 it reads USB descriptors without
+opening the port. It recognizes ESP32-S31 ROM (`303a:0020`) and MicroTech
+ESP-Mosaico CDC (`303a:4001`) by product string and base MAC. Text output shows 16 hex characters of the ELF SHA-256.
 Use `device status --json` for the list of ports and the full `app.elf_sha256`.
 Match the boot banner's `elf=` field against its prefix. The `display` object
 reports the compiled diagnostics flag, partial draw buffer height and glyph
@@ -329,6 +334,26 @@ pass `--yes` directly to `device flash`. This flag uses the authorization
 already given when the user requested a flash or assigned the board for
 development or debugging. Select the board with `--port` and add `--monitor`
 to verify the boot identity after writing.
+
+### ESP-Mosaico USB
+
+Start from the root `mosaico_reference` build. Use `device status --probe
+--port <port>` before writing. `device flash --port <port> --yes --monitor`
+requests ROM download via RTS/DTR when the application console is present.
+It follows the same MAC over re-enumeration, writes in one compressed
+no-stub ROM session, requests a hard reset and waits for application CDC.
+The default writes the build's flash arguments. `--app-only` requires
+matching partitions and resources. `--initialize-nor` is a destructive
+migration that replaces the entire 16 MiB NOR including user settings.
+Both options leave the separate NAND alone. For BOOT recovery and
+first-time media setup see [first boot](../README.md#esp-mosaico).
+
+The S31 log reader asserts DTR for delivery. `device logs` and
+`device monitor` use a CDC software restart request for `--reset`.
+`device smoke` requires a new software reset, one factory-partition boot
+banner matching the local ELF and version, and a ready runtime. Recheck
+forwarding and read/write access if WSL creates a new port. An abnormal
+reset reason still fails the boot check after a successful write.
 
 `verify (image written)` means the write succeeded and a subsequent check
 failed. Use `device smoke` to reset the board and check the boot banner.

@@ -247,6 +247,29 @@ lv_display_t *esp_lv_adapter_register_display(
     return display;
 }
 
+static void (*s_round_area)(lv_area_t *, void *);
+
+static void _sim_round_area(lv_event_t *event)
+{
+    s_round_area(lv_event_get_param(event), lv_event_get_user_data(event));
+}
+
+esp_err_t esp_lv_adapter_set_area_rounder_cb(lv_display_t *display,
+        void (*rounder)(lv_area_t *area, void *user_data), void *user_data)
+{
+    if (!display || display != s_display)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lv_display_remove_event_cb_with_user_data(display, _sim_round_area, user_data);
+    s_round_area = rounder;
+    if (rounder != NULL)
+    {
+        lv_display_add_event_cb(display, _sim_round_area, LV_EVENT_INVALIDATE_AREA, user_data);
+    }
+    return ESP_OK;
+}
+
 lv_display_t *sim_lv_display(void)
 {
     return s_display;

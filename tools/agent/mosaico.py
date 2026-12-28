@@ -1,0 +1,148 @@
+"""Follow a single Mosaico across the S31 ROM and application CDC ports."""
+
+from __future__ import annotations
+
+import codecs
+import os
+import re
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+PRODUCT = "mosaico_reference"
+TARGET = "esp32s31"
+ROM = "rom"
+APP = "application"
+USB_VENDOR = 0x303A
+ROM_PID = 0x0020
+APP_PID = 0x4001
+
+
+def identity(port) -> dict[str, str] | None:
+    """Read the base MAC from USB descriptors without opening a serial session."""
+    if port.vid != USB_VENDOR:
+        return None
+    if port.pid == ROM_PID and port.product == "ESP32-S31":
+        mode = ROM
+    elif port.pid == APP_PID and port.product == "MicroTech ESP-Mosaico":
+        mode = APP
+    else:
+        return None
+    serial = port.serial_number or ""
+    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|[0-9a-fA-F]{12}", serial):
+        return None
+    digits = serial.replace(":", "").lower()
+    if digits in ("0" * 12, "f" * 12):
+        return None
+    mac = ":".join(digits[i:i + 2] for i in range(0, 12, 2))
+    return {"device": port.device, "mode": mode, "mac": mac, "chip": "ESP32-S31"}
+
+
+def _devices() -> list[dict[str, str]]:
+    from serial.tools import list_ports
+    return [info for port in list_ports.comports() if (info := identity(port))]
+
+
+def probe(port: str) -> dict[str, str]:
+    selected = [d for d in _devices() if os.path.realpath(d["device"]) == os.path.realpath(port)]
+    if len(selected) != 1:
+        return {"error": "expected a Mosaico console or ESP32-S31 ROM USB port"}
+    return selected[0]
+
+
+def wait_for(mac: str, mode: str, timeout: float) -> str:
+    """Allow a new OS port number while insisting on the selected eFuse MAC."""
+    deadline = time.monotonic() + timeout
+    denied = None
+    while time.monotonic() < deadline:
+        found = [d["device"] for d in _devices() if d["mode"] == mode and d["mac"] == mac]
+        if len(found) > 1:
+            raise OSError(f"ambiguous USB {mode} ports for {mac}")
+        if found:
+            if os.access(found[0], os.R_OK | os.W_OK):
+                return found[0]
+            denied = found[0]
+        time.sleep(0.15)
+    if denied:
+        raise PermissionError(f"serial port {denied} needs read and write permission")
+    raise TimeoutError(f"waiting for {mode} USB port {mac}, check USB forwarding or BOOT mode")
+
+
+def download(port: str) -> None:
+    """Send the held RTS then DTR request recognized by board_usb_sequence.h."""
+    import serial
+    link = serial.Serial(port=None, baudrate=115200, timeout=0.2, exclusive=True)
+    try:
+        link.dtr = False
+        link.rts = False
+        link.port = port
+        link.open()
+        link.rts = True
+        time.sleep(0.12)
+        link.dtr = True
+        link.rts = False
+        time.sleep(0.08)
+        link.dtr = False
+    finally:
+        link.close()
+
+
+def console(port: str, *, reset: bool) -> str:
+    """Restart through the runtime if requested and follow this board only."""
+    info = probe(port)
+    if info.get("mode") != APP:
+        raise OSError("expected a running MicroTech ESP-Mosaico application CDC port")
+    if not reset:
+        return port
+    import serial
+    command = b"\x1bMT-RESTART\n"
+    with serial.Serial(port, baudrate=115200, write_timeout=1, exclusive=True) as link:
+        if link.write(command) != len(command):
+            raise OSError("incomplete CDC restart request")
+        # The old port can still be present while the power worker saves a
+        # recording. Require its disappearance before accepting a new boot.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if not any(d["mode"] == APP and d["mac"] == info["mac"] for d in _devices()):
+                break
+            time.sleep(0.05)
+        else:
+            raise TimeoutError("application did not disconnect after the CDC restart request")
+    return wait_for(info["mac"], APP, 45)
+
+
+def capture(port: str, output: Path, timeout: float | None, *, boot: bool = True,
+            follow: bool = False, match: Callable[[str], bool] | None = None) -> bool:
+    """Read CDC directly, keeping DTR asserted and preserving the raw log."""
+    import serial
+    deadline = time.monotonic() + timeout if timeout is not None else None
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    with output.open("wb") as stream, serial.Serial(
+            port, baudrate=115200, timeout=0.15, exclusive=True) as link:
+        data = bytearray()
+        ready_at = None
+        while deadline is None or time.monotonic() < deadline:
+            chunk = link.read(2048)
+            if chunk:
+                stream.write(chunk)
+                stream.flush()
+                if follow:
+                    sys.stdout.write(decoder.decode(chunk))
+                    sys.stdout.flush()
+                data.extend(chunk)
+                if match is not None:
+                    while b"\n" in data:
+                        line, _, data = data.partition(b"\n")
+                        if match(line.decode(errors="replace").rstrip("\r")):
+                            return True
+                if boot and (b"runtime startup failed" in data or b"runtime ready: " in data):
+                    if ready_at is None:
+                        ready_at = time.monotonic()
+                del data[:-8192]
+            if ready_at is not None and time.monotonic() - ready_at > 1.0:
+                break
+        if follow:
+            sys.stdout.write(decoder.decode(b"", final=True))
+            sys.stdout.flush()
+        return match is None or bool(data and match(data.decode(errors="replace").rstrip("\r")))

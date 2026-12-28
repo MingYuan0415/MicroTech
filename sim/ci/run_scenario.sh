@@ -107,9 +107,19 @@ case "$name" in
     setup_*) setup_flag='' ;;
     *) setup_flag='--setup-complete' ;;
 esac
+set -- --sd-dir "$sd"
+case "$name" in
+    nand_initialization)
+        # Only directories created by the simulator itself may be formatted.
+        set --
+        export TMPDIR="$RUN_DIR" SIM_MOSAICO_NAND=uninitialized
+        ;;
+    nand_recording) export SIM_MOSAICO_NAND=low_space ;;
+    diagnostics_v10) export SIM_MOSAICO_REVISION=1.0 ;;
+esac
 SIM_DATA_DIR="$data" \
     "$BUILD/microtech_sim" --headless --ci $setup_flag --res-dir "$BUILD/sim_res_fs" \
-    --nvs-dir "$nvs" --sd-dir "$sd" --out-dir "$shots" \
+    --nvs-dir "$nvs" "$@" --out-dir "$shots" \
     --agent-port "$PORT" >"$log" 2>&1 &
 SIM_PID=$!
 

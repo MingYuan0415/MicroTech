@@ -1,0 +1,16 @@
+{
+  "name": "diagnostics-v10",
+  "steps": [
+    {"cmd": "navigate", "app": "diagnostics"},
+    {"cmd": "wait_text", "text": "磁力计 1"},
+    {"cmd": "wait_text", "text": "磁力计 2"},
+    {"cmd": "drag", "x0": 203, "y0": 420, "x1": 203, "y1": 114, "steps": 10},
+    {"cmd": "wait_text", "text": "X +18 Y -6 Z +35 µT"},
+    {"cmd": "wait_text", "text": "X +17 Y -8 Z +34 µT"},
+    {"cmd": "tap_text", "text": "振动自检"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "tap_text", "text": "状态灯自检"},
+    {"cmd": "step", "ms": 990},
+    {"cmd": "screenshot", "name": "diagnostics_v10.png"}
+  ]
+}

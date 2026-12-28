@@ -149,6 +149,7 @@ typedef struct test_runtime
     bool sd_mounted;
     uint32_t imu_sample_rate_hz;
     esp_err_t sd_mount_result;
+    bool format_requested;
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     bool camera_ops_missing;
 #endif
@@ -243,9 +244,11 @@ static void _test_reset(void)
 {
     memset(&s_test, 0, sizeof(s_test));
     s_test.capabilities = BSP_CAPABILITY_DISPLAY | BSP_CAPABILITY_TOUCH |
-                          BSP_CAPABILITY_INPUT | BSP_CAPABILITY_RTC |
+                          BSP_CAPABILITY_INPUT |
                           BSP_CAPABILITY_POWER | BSP_CAPABILITY_IMU |
-                          BSP_CAPABILITY_AUDIO | BSP_CAPABILITY_SD;
+                          BSP_CAPABILITY_AUDIO;
+    s_test.capabilities |= MT_PRODUCT_INTERNAL_STORAGE ? BSP_CAPABILITY_NAND :
+                           BSP_CAPABILITY_SD | BSP_CAPABILITY_RTC;
     s_test.network_ready = true;
     s_test.required_apps_present = true;
     s_test.connectivity_state = CONNECTIVITY_MANAGER_STATE_IP_READY;
@@ -463,6 +466,8 @@ static bool _test_sd_available(void)
 static esp_err_t _test_sd_mount(const bsp_sd_config_t *config)
 {
     assert(config != NULL);
+    assert(strcmp(config->mount_point, MT_PRODUCT_INTERNAL_STORAGE ? "/media" : "/sdcard") == 0);
+    s_test.format_requested = config->format_if_mount_failed;
     return s_test.sd_mount_result;
 }
 
@@ -479,7 +484,7 @@ static bool _test_sd_mounted(void)
 
 static const char *_test_sd_mount_point(void)
 {
-    return "/sdcard";
+    return MT_PRODUCT_INTERNAL_STORAGE ? "/media" : "/sdcard";
 }
 
 static const bsp_sd_ops_t s_sd_ops =
@@ -732,7 +737,7 @@ const bsp_imu_ops_t *bsp_hal_get_imu(void)
     return &s_imu_ops;
 }
 
-const bsp_sd_ops_t *bsp_hal_get_sd(void)
+const bsp_media_ops_t *bsp_hal_get_media(void)
 {
     return &s_sd_ops;
 }
@@ -1091,6 +1096,13 @@ esp_err_t app_manager_init(const struct app_manager_config *config)
     assert(app_config->image_resources == NULL);
     assert(app_config->image_resource_count == 0U);
     assert(app_config->image_resource_count == 0U);
+    assert(app_config->device_info.ai_key == (MT_PRODUCT_AI_KEY != 0));
+    assert(app_config->device_info.internal_storage == (MT_PRODUCT_INTERNAL_STORAGE != 0));
+    if (MT_PRODUCT_INTERNAL_STORAGE)
+    {
+        assert(!app_config->standby_supported);
+        assert(app_config->device_info.ai_key);
+    }
     assert(app_config->standby_supported == (MT_PRODUCT_SYSTEM_PM_SUPPORTED != 0));
     assert((app_config->standby_ops.request_standby != NULL) == app_config->standby_supported);
     assert((app_config->standby_ops.cancel_standby != NULL) == app_config->standby_supported);
@@ -1347,7 +1359,7 @@ esp_err_t sd_storage_service_register_mount_ops(
 esp_err_t sd_storage_service_init(const sd_storage_service_config_t *config)
 {
     assert(config != NULL);
-    assert(strcmp(config->mount_path, "/sdcard") == 0);
+    assert(strcmp(config->mount_path, _test_sd_mount_point()) == 0);
     assert(config->max_files == 5);
     assert(config->allocation_unit_size == 16U * 1024U);
     return _test_result(TEST_EVENT_SD_INIT);
@@ -1740,7 +1752,9 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_EVENT_BUS_INIT,
         TEST_EVENT_BLE_INIT,
         TEST_EVENT_BSP_INIT,
+#if !MT_PRODUCT_INTERNAL_STORAGE
         TEST_EVENT_TIME_REGISTER_RTC,
+#endif
         TEST_EVENT_TIME_INIT,
         TEST_EVENT_CHORE_INIT,
         TEST_EVENT_PM_BUILD_CONFIG,
@@ -1945,7 +1959,9 @@ static void _test_fatal_start_failures(void)
         TEST_EVENT_EVENT_BUS_INIT,
         TEST_EVENT_BLE_INIT,
         TEST_EVENT_BSP_INIT,
+#if !MT_PRODUCT_INTERNAL_STORAGE
         TEST_EVENT_TIME_REGISTER_RTC,
+#endif
         TEST_EVENT_TIME_INIT,
         TEST_EVENT_CHORE_INIT,
         TEST_EVENT_PM_BUILD_CONFIG,
@@ -2250,7 +2266,7 @@ static void _test_sd_mount_error_exposes_cleanup_handle(void)
 
     const sd_storage_service_config_t config =
     {
-        .mount_path = "/sdcard",
+        .mount_path = _test_sd_mount_point(),
         .max_files = 5,
         .allocation_unit_size = 16U * 1024U,
     };
@@ -2261,11 +2277,16 @@ static void _test_sd_mount_error_exposes_cleanup_handle(void)
                                      &config,
                                      SD_STORAGE_SERVICE_MOUNT_NORMAL,
                                      &handle) == ESP_FAIL);
+    assert(!s_test.format_requested);
     assert(handle == &s_sd_ops);
     assert(!s_test.sd_mount_ops.is_mounted(s_test.sd_mount_ops.context,
                                            handle));
     assert(s_test.sd_mount_ops.unmount(s_test.sd_mount_ops.context,
                                        handle) == ESP_OK);
+    assert(s_test.sd_mount_ops.mount(s_test.sd_mount_ops.context, &config,
+                                     SD_STORAGE_SERVICE_MOUNT_RECOVER_FORMAT, &handle) == ESP_FAIL);
+    assert(s_test.format_requested);
+    assert(s_test.sd_mount_ops.unmount(s_test.sd_mount_ops.context, handle) == ESP_OK);
     assert(app_runtime_stop() == ESP_OK);
 }
 

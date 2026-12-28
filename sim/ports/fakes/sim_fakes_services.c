@@ -31,6 +31,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -607,6 +608,9 @@ static atomic_bool s_sd_force_mount_failure;
 static atomic_bool s_sd_force_format_failure;
 static atomic_bool s_sd_force_space_failure;
 static bool s_sd_format_allowed;
+#if SIM_MOSAICO
+    static bool s_nand_uninitialized;
+#endif
 static uint64_t s_sd_report_total;
 static uint64_t s_sd_report_free;
 static bool s_sd_adapter_handle;
@@ -681,6 +685,10 @@ esp_err_t host_sd_boot(const char *dir, bool owned_sandbox)
     }
     memcpy(s_sd_dir, dir, length + 1U);
     s_sd_format_allowed = owned_sandbox;
+#if SIM_MOSAICO
+    const char *state = getenv("SIM_MOSAICO_NAND");
+    s_nand_uninitialized = state && strcmp(state, "uninitialized") == 0;
+#endif
     memcpy(s_sd_mount_dir, dir, length + 1U);
     if (snprintf(s_sd_recordings, sizeof(s_sd_recordings),
                  "%s/MicroTech/Recordings", s_sd_dir) >=
@@ -702,6 +710,14 @@ esp_err_t host_sd_boot(const char *dir, bool owned_sandbox)
                 "+ names must fit %u bytes); recordings will not list\n",
                 strlen(s_sd_recordings), RECORDER_SERVICE_PATH_BYTES);
     }
+#if SIM_MOSAICO
+    /* Seed foreign content before the storage service attempts its first
+     * mount. Normal file operations must still fail on this unavailable volume. */
+    if (owned_sandbox && s_nand_uninitialized)
+    {
+        return host_sd_write_wav("REC_original.wav", 1);
+    }
+#endif
     return ESP_OK;
 }
 
@@ -802,8 +818,11 @@ esp_err_t host_sd_write_wav(const char *name, uint32_t seconds)
     header[42] = (unsigned char)((data_size >> 16) & 0xFFU);
     header[43] = (unsigned char)((data_size >> 24) & 0xFFU);
     file = fopen(path, "wb");
-    if (file == NULL || fwrite(header, 1U, sizeof(header), file) !=
-            sizeof(header))
+    if (file == NULL)
+    {
+        return ESP_FAIL;
+    }
+    if (fwrite(header, 1U, sizeof(header), file) != sizeof(header))
     {
         (void)fclose(file);
         return ESP_FAIL;
@@ -907,54 +926,6 @@ size_t host_sd_list_recordings(char names[][SIM_SD_NAME_MAX], size_t capacity)
     return count;
 }
 
-/* Real SD service host adapter. Safe unmount never moves or deletes backing
- * data. Destructive formatting is restricted to a newly created sim sandbox. */
-
-static esp_err_t _host_sd_adapter_mount(void *context,
-                                        const sd_storage_service_config_t *config,
-                                        sd_storage_service_mount_mode_t mode,
-                                        void **out_handle)
-{
-    (void)context;
-    (void)mode;
-    if (config == NULL || out_handle == NULL || config->mount_path == NULL)
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-    /* A simulated card extraction and a scripted failure both make the mount
-     * fail; neither ever formats. */
-    if (s_sd_force_mount_failure || !host_sd_is_mounted())
-    {
-        return ESP_FAIL;
-    }
-    if (strcmp(s_sd_mount_dir, config->mount_path) != 0)
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-    /* The card became available again: restore the backing directory if a
-     * previous simulated unmount renamed it away. */
-    if (_host_sd_ensure_directory(s_sd_mount_dir) != ESP_OK)
-    {
-        return ESP_FAIL;
-    }
-    *out_handle = &s_sd_adapter_handle;
-    return ESP_OK;
-}
-
-static esp_err_t _host_sd_adapter_unmount(void *context, void *handle)
-{
-    (void)context;
-    /* Only the service's own handle is released. The backing directory stays:
-     * a safe unmount removes no user data. */
-    return handle == &s_sd_adapter_handle ? ESP_OK : ESP_ERR_INVALID_ARG;
-}
-
-static bool _host_sd_adapter_is_mounted(void *context, void *handle)
-{
-    (void)context;
-    return handle == &s_sd_adapter_handle && host_sd_is_mounted();
-}
-
 static int _host_sd_remove_entry(const char *path, const struct stat *info,
                                  int type, struct FTW *position)
 {
@@ -980,8 +951,76 @@ static esp_err_t _host_sd_adapter_format(void *context, void *handle,
     {
         return ESP_FAIL;
     }
-    return nftw(s_sd_mount_dir, _host_sd_remove_entry, 16, FTW_DEPTH | FTW_PHYS) == 0 ?
-           ESP_OK : ESP_FAIL;
+    if (nftw(s_sd_mount_dir, _host_sd_remove_entry, 16, FTW_DEPTH | FTW_PHYS) != 0)
+    {
+        return ESP_FAIL;
+    }
+#if SIM_MOSAICO
+    s_nand_uninitialized = false;
+#endif
+    return ESP_OK;
+}
+
+/* Real SD service host adapter. Safe unmount never moves or deletes backing
+ * data. Destructive formatting is restricted to a newly created sim sandbox. */
+
+static esp_err_t _host_sd_adapter_mount(void *context,
+                                        const sd_storage_service_config_t *config,
+                                        sd_storage_service_mount_mode_t mode,
+                                        void **out_handle)
+{
+    (void)context;
+    (void)mode;
+    if (config == NULL || out_handle == NULL || config->mount_path == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* A simulated card extraction and a scripted failure both make the mount
+     * fail; neither ever formats. */
+    if (s_sd_force_mount_failure || !host_sd_is_mounted())
+    {
+        return ESP_FAIL;
+    }
+    if (strcmp(s_sd_mount_dir, config->mount_path) != 0)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* Directory presence models the physical device. Mosaico additionally
+     * requires a recognized volume or an explicit recovery request. */
+    if (_host_sd_ensure_directory(s_sd_mount_dir) != ESP_OK)
+    {
+        return ESP_FAIL;
+    }
+#if SIM_MOSAICO
+    if (mode == SD_STORAGE_SERVICE_MOUNT_RECOVER_FORMAT)
+    {
+        const esp_err_t result = _host_sd_adapter_format(context, &s_sd_adapter_handle, config);
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+    }
+    else if (s_nand_uninitialized)
+    {
+        return ESP_ERR_NOT_FOUND;
+    }
+#endif
+    *out_handle = &s_sd_adapter_handle;
+    return ESP_OK;
+}
+
+static esp_err_t _host_sd_adapter_unmount(void *context, void *handle)
+{
+    (void)context;
+    /* Only the service's own handle is released. The backing directory stays:
+     * a safe unmount removes no user data. */
+    return handle == &s_sd_adapter_handle ? ESP_OK : ESP_ERR_INVALID_ARG;
+}
+
+static bool _host_sd_adapter_is_mounted(void *context, void *handle)
+{
+    (void)context;
+    return handle == &s_sd_adapter_handle && host_sd_is_mounted();
 }
 
 static esp_err_t _host_sd_adapter_get_space(void *context, void *handle,

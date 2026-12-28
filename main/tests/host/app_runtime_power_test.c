@@ -1,5 +1,6 @@
 #include "app_runtime_power.h"
 #include "app_runtime_pm.h"
+#include "bsp_usb_console.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -19,8 +20,12 @@ static bool s_fail_save;
 static bool s_storage_busy;
 static bool s_prepared;
 static bool s_locked;
+static bool s_media_sync_enabled;
+static unsigned s_media_sync_count;
+static esp_err_t s_media_sync_result;
 static unsigned s_off_count;
 static unsigned s_restart_count;
+static unsigned s_download_count;
 static esp_err_t s_off_result;
 
 void test_log_write(const char *level, const char *tag, const char *format, ...)
@@ -146,6 +151,20 @@ esp_err_t sd_storage_service_usage_release(const sd_storage_service_usage_t *usa
     return ESP_OK;
 }
 
+static esp_err_t _test_media_sync(void)
+{
+    assert(s_locked && s_prepared);
+    ++s_media_sync_count;
+    return s_media_sync_result;
+}
+
+const bsp_media_ops_t *bsp_hal_get_media(void)
+{
+    static const bsp_media_ops_t sync_ops = {.sync = _test_media_sync};
+    static const bsp_media_ops_t no_sync_ops = {.sync = NULL};
+    return s_media_sync_enabled ? &sync_ops : &no_sync_ops;
+}
+
 static esp_err_t _test_off(void)
 {
     assert(s_locked && s_prepared);
@@ -163,6 +182,12 @@ void esp_restart(void)
 {
     assert(s_locked && s_prepared);
     ++s_restart_count;
+}
+
+void bsp_usb_restart_for_download(void)
+{
+    assert(s_locked && s_prepared);
+    ++s_download_count;
 }
 
 int main(void)
@@ -200,7 +225,41 @@ int main(void)
     assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
     s_worker(s_argument);
     assert(s_restart_count == 1U && !s_locked && !s_prepared);
+
+    s_off_result = ESP_OK;
+    s_media_sync_enabled = true;
+    s_media_sync_result = ESP_OK;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 1U && s_restart_count == 2U);
+    assert(!s_locked && !s_prepared);
+
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 2U && s_off_count == 3U);
+    assert(!s_locked && !s_prepared);
+
+    s_media_sync_result = ESP_FAIL;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 3U && s_restart_count == 2U && s_off_count == 3U);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED && !s_locked && !s_prepared);
+
+    assert(app_runtime_power_usb_restart(true) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 4U && s_download_count == 0U);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED);
+    s_media_sync_result = ESP_OK;
+    assert(app_runtime_power_usb_restart(true) == ESP_OK);
+    assert(app_runtime_power_usb_restart(false) == ESP_ERR_INVALID_STATE);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 5U && s_download_count == 1U && s_restart_count == 2U);
+    assert(app_runtime_power_usb_restart(false) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == 6U && s_download_count == 1U && s_restart_count == 3U);
+
     app_runtime_power_close();
+    assert(app_runtime_power_usb_restart(true) == ESP_ERR_INVALID_STATE);
     assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_ERR_INVALID_STATE);
     return 0;
 }

@@ -1,0 +1,19 @@
+{
+  "name": "nand-recording",
+  "steps": [
+    {"cmd": "step", "times": 20},
+    {"cmd": "navigate", "app": "recorder", "page": "root"},
+    {"cmd": "wait_text", "text": "可用 16 MB · 上限 4:21"},
+    {"cmd": "tap_image", "semantic": "0x5797"},
+    {"cmd": "wait_text", "text": "录音中"},
+    {"cmd": "step", "times": 36},
+    {"cmd": "screenshot", "name": "limited_recording.png", "wait_idle": false},
+    {"cmd": "tap_image", "semantic": "0x5795"},
+    {"cmd": "wait_text", "text": "已暂停"},
+    {"cmd": "tap_image", "semantic": "0x5794"},
+    {"cmd": "wait_text", "text": "录音中"},
+    {"cmd": "tap_image", "semantic": "0x5796"},
+    {"cmd": "wait_text", "text": "1 个录音"},
+    {"cmd": "tree_assert", "contains": {"type": "lv_label", "text": "可用 16 MB · 上限 4:21"}}
+  ]
+}

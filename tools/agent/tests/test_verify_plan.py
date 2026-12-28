@@ -28,10 +28,12 @@ class VerifyPlanTest(unittest.TestCase):
         self.assertIn("build idf --product p4_reference", out)
         self.assertIn("camera/preview", out)
         self.assertNotIn("s3_reference", out)
+        self.assertNotIn("mosaico_reference", out)
         self.assertNotIn("minimal", out)
 
     def test_app_ui_covers_reference_products_and_minimal(self):
         out = plan("--paths", "layers/apps/common/src/app_ui.c")
+        self.assertIn("build idf --product mosaico_reference", out)
         self.assertIn("build idf --product s3_reference", out)
         self.assertIn("build idf --product p4_reference", out)
         self.assertIn("build idf --product minimal", out)
@@ -41,6 +43,7 @@ class VerifyPlanTest(unittest.TestCase):
     def test_quick_host_integration_tests_all_products(self):
         out = plan("--quick", "--paths", "tests/integration/host/host_freertos.c")
         self.assertIn("test integration --product minimal", out)
+        self.assertIn("test integration --product mosaico_reference", out)
         self.assertIn("test integration --product s3_reference", out)
         self.assertIn("test integration --product p4_reference", out)
         self.assertNotIn("build idf", out)
@@ -54,6 +57,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.assertNotIn("ui --product", out)
         self.assertNotIn("s3_reference", out)
         self.assertNotIn("p4_reference", out)
+        self.assertNotIn("mosaico_reference", out)
 
     def test_accept_agent_workflow_doc(self):
         out = plan("--accept", "--paths", "doc/agent-workflow.md")
@@ -65,8 +69,23 @@ class VerifyPlanTest(unittest.TestCase):
     def test_sdkconfig_esp32p4_targets_p4_reference_only(self):
         out = plan("--paths", "sdkconfig.defaults.esp32p4")
         self.assertIn("build idf --product p4_reference", out)
+        self.assertNotIn("build idf --product mosaico_reference", out)
         self.assertNotIn("build idf --product s3_reference", out)
         self.assertNotIn("build idf --product minimal", out)
+
+    def test_sdkconfig_esp32s31_targets_mosaico_reference_only(self):
+        out = plan("--paths", "sdkconfig.defaults.esp32s31")
+        self.assertIn("build idf --product mosaico_reference", out)
+        self.assertNotIn("--product s3_reference", out)
+        self.assertNotIn("--product p4_reference", out)
+        self.assertNotIn("--product minimal", out)
+
+    def test_mosaico_board_display_targets_mosaico_reference_only(self):
+        out = plan("--paths", "layers/bsp/espressif/esp-mosaico/board_display.c")
+        self.assertIn("build idf --product mosaico_reference", out)
+        self.assertNotIn("--product s3_reference", out)
+        self.assertNotIn("--product p4_reference", out)
+        self.assertNotIn("--product minimal", out)
 
     def test_p4_reference_camera_preview_scenario(self):
         out = plan("--paths", "sim/ci/scenarios/p4_reference/camera_preview.json")
@@ -85,7 +104,7 @@ class VerifyPlanTest(unittest.TestCase):
         out = plan("--accept", "--jobs", "8", "--paths",
                    "sim/tools/review_pages.py", "sim/tools/run_scenarios.py")
         self.assertRegex(out, r"mt\.py build sim(?: --jobs [1-8])?\n")
-        for name in ("s3_reference", "p4_reference"):
+        for name in ("mosaico_reference", "s3_reference", "p4_reference"):
             self.assertNotIn(f"mt.py build sim --product {name}", out)
             self.assertIn(f"3  mt.py sim --product {name} --no-build", out)
             self.assertIn(f"4  mt.py ui --product {name} --no-build", out)
