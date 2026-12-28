@@ -106,18 +106,7 @@ static bool _power_lock_storage(int64_t deadline, sd_storage_service_usage_t *us
 {
     while (_power_before_deadline(deadline))
     {
-        sd_storage_service_snapshot_t snapshot;
-        if (sd_storage_service_get_snapshot(&snapshot) != ESP_OK)
-        {
-            return false;
-        }
-        if (snapshot.phase == SD_STORAGE_SERVICE_PHASE_UNMOUNTED ||
-                snapshot.phase == SD_STORAGE_SERVICE_PHASE_ERROR)
-        {
-            return !snapshot.maintenance && snapshot.access_users == 0U && snapshot.session_users == 0U;
-        }
-        if (snapshot.mounted && sd_storage_service_usage_acquire(
-                    SD_STORAGE_SERVICE_USAGE_MAINTENANCE, usage) == ESP_OK)
+        if (sd_storage_service_shutdown_acquire(usage) == ESP_OK)
         {
             return true;
         }
@@ -154,10 +143,14 @@ static app_manager_power_status_t _power_execute(app_manager_power_action_t acti
     {
         status = APP_MANAGER_POWER_FAILED;
         const bsp_media_ops_t *media = usage.token != 0U ? bsp_hal_get_media() : NULL;
-        if (media && media->sync && media->sync() != ESP_OK)
+        if (media && media->sync && media->is_mounted() && media->sync() != ESP_OK)
         {
             LOG_E("media sync failed before shutdown");
             status = APP_MANAGER_POWER_SAVE_FAILED;
+        }
+        else if (!_power_before_deadline(deadline))
+        {
+            status = APP_MANAGER_POWER_BUSY;
         }
         else if (action == APP_MANAGER_POWER_RESTART)
         {

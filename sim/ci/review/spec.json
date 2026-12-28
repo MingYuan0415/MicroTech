@@ -2379,7 +2379,7 @@
         {
           "name": "warning",
           "seed": [],
-          "expect_visible": ["将清除的内容", "设备绑定授权", "确认恢复出厂设置"],
+          "expect_visible": ["将清除的内容", "设备绑定授权", "照片和录音会保留", "确认恢复出厂设置"],
           "single_line": ["确认恢复出厂设置"]
         },
         {
@@ -2396,6 +2396,18 @@
           "expect_absent": ["取消"],
           "expect_visible": ["设备绑定授权", "确认恢复出厂设置"],
           "single_line": ["确认恢复出厂设置"]
+        },
+        {
+          "name": "saved",
+          "seed": [
+            {"cmd": "tap_text", "text": "确认恢复出厂设置"},
+            {"cmd": "tap_text", "text": "恢复出厂设置", "include_layers": true},
+            {"cmd": "wait_text", "text": "已保存，下次启动时生效", "timeout_ms": 3000}
+          ],
+          "expect_absent": ["取消", "正在保存恢复请求", "无法保存恢复请求"],
+          "expect_visible": ["已保存，下次启动时生效"],
+          "single_line": ["已保存，下次启动时生效"],
+          "allow_disabled": ["确认恢复出厂设置"]
         }
       ]
     },

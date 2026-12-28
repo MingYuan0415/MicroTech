@@ -602,6 +602,7 @@ static void _test_config_and_bridges(void)
 
     _test_clear_trace();
     assert(app_runtime_pm_prepare_power(BSP_CAPABILITY_POWER) == ESP_OK);
+    assert(s_test.registered_power_ops.poll_irq == NULL);
     assert(s_test.power_ops_registered);
     power_info_t info = {.is_discharging = true};
     assert(s_test.registered_power_ops.get_info(&info) == ESP_OK);

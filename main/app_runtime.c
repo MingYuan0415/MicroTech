@@ -45,10 +45,6 @@
     #include "camera_service.h"
 #endif
 
-#ifdef ESP_PLATFORM
-    #include "esp_system.h"
-#endif
-
 #include "esp_heap_caps.h"
 
 #include <stdatomic.h>
@@ -134,9 +130,14 @@ static uint32_t _app_runtime_ui_dispatch_depth(void)
 static void _app_runtime_restart(void *context)
 {
     (void)context;
-#ifdef ESP_PLATFORM
-    esp_restart();
-#endif
+    /* The reset journal is durable. Let the chore callback return before the
+     * power worker waits for chores, recordings and media to quiesce. */
+    const app_manager_power_ops_t power = app_runtime_power_get_ops();
+    const esp_err_t result = power.request(APP_MANAGER_POWER_RESTART, 5000U);
+    if (result != ESP_OK)
+    {
+        LOG_W("factory reset pending until next boot: %s", esp_err_to_name(result));
+    }
 }
 
 static void _app_runtime_record_first_error(esp_err_t *first_error,

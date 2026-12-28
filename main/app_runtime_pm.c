@@ -188,16 +188,6 @@ static esp_err_t _app_runtime_pm_power_get_info(power_info_t *output)
     return result;
 }
 
-static esp_err_t _app_runtime_pm_power_poll_irq(uint32_t *status)
-{
-    if (status == NULL || s_bsp_power == NULL ||
-            s_bsp_power->poll_irq == NULL)
-    {
-        return ESP_ERR_INVALID_STATE;
-    }
-    return s_bsp_power->poll_irq(status);
-}
-
 static void _app_runtime_pm_bsp_input_callback(bsp_key_t key,
         bsp_key_event_t event, void *user_data)
 {
@@ -745,7 +735,7 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
         {
             .is_available = s_bsp_power->is_available,
             .get_info = _app_runtime_pm_power_get_info,
-            .poll_irq = _app_runtime_pm_power_poll_irq,
+            .poll_irq = s_bsp_power->poll_irq,
             .diagnostics = s_bsp_power->diagnostics,
             .has_status_led = s_bsp_power->has_status_led,
         };

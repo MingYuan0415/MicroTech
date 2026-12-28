@@ -143,6 +143,8 @@ typedef struct test_runtime
     bool file_participant;
     bool weather_network_ready;
     bool factory_reset_marker_durable;
+    factory_reset_service_config_t reset_config;
+    unsigned restart_requests;
     bool revoke_pending;
     bool device_link_started_gated;
     uint32_t weather_generation;
@@ -991,11 +993,18 @@ void app_runtime_pm_reset(void)
 {
 }
 
+static esp_err_t _test_power_request(app_manager_power_action_t action, uint32_t timeout_ms)
+{
+    assert(action == APP_MANAGER_POWER_RESTART && timeout_ms > 0U);
+    ++s_test.restart_requests;
+    return ESP_ERR_INVALID_STATE;
+}
+
 app_manager_power_ops_t app_runtime_power_get_ops(void)
 {
     return (app_manager_power_ops_t)
     {
-        0
+        .request = _test_power_request,
     };
 }
 
@@ -1706,6 +1715,7 @@ esp_err_t factory_reset_service_init(
 {
     assert(config != NULL);
     assert(config->restart != NULL);
+    s_test.reset_config = *config;
     return _test_result(TEST_EVENT_FACTORY_RESET_INIT);
 }
 
@@ -1875,6 +1885,9 @@ static void _test_successful_lifecycle(void)
     size_t event_count = s_test.event_count;
     assert(app_runtime_start() == ESP_OK);
     assert(s_test.event_count == event_count);
+    assert(s_test.restart_requests == 0U);
+    s_test.reset_config.restart(s_test.reset_config.restart_context);
+    assert(s_test.restart_requests == 1U && app_runtime_is_running());
     assert(app_runtime_stop() == ESP_OK);
     assert(!app_runtime_is_running());
     assert(!s_test.connectivity_participant);

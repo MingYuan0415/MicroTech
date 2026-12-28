@@ -23,6 +23,8 @@ static bool s_locked;
 static bool s_media_sync_enabled;
 static unsigned s_media_sync_count;
 static esp_err_t s_media_sync_result;
+static int64_t s_media_sync_advance_us;
+static bool s_physically_mounted = true;
 static unsigned s_off_count;
 static unsigned s_restart_count;
 static unsigned s_download_count;
@@ -121,32 +123,22 @@ esp_err_t app_runtime_pm_restore_shutdown(void)
     return ESP_OK;
 }
 
-esp_err_t sd_storage_service_get_snapshot(sd_storage_service_snapshot_t *snapshot)
+esp_err_t sd_storage_service_shutdown_acquire(sd_storage_service_usage_t *usage)
 {
-    *snapshot = (sd_storage_service_snapshot_t)
-    {
-        .phase = SD_STORAGE_SERVICE_PHASE_MOUNTED,
-        .mounted = true,
-    };
-    return ESP_OK;
-}
-
-esp_err_t sd_storage_service_usage_acquire(sd_storage_service_usage_kind_t kind,
-        sd_storage_service_usage_t *usage)
-{
-    assert(s_prepared && kind == SD_STORAGE_SERVICE_USAGE_MAINTENANCE);
+    assert(s_prepared && !s_locked);
     if (s_storage_busy)
     {
         return ESP_ERR_INVALID_STATE;
     }
     s_locked = true;
-    usage->token = 1U;
+    usage->token = 2U;
+    usage->generation = 1U;
     return ESP_OK;
 }
 
 esp_err_t sd_storage_service_usage_release(const sd_storage_service_usage_t *usage)
 {
-    assert(s_locked && usage->token == 1U);
+    assert(s_locked && usage->token == 2U);
     s_locked = false;
     return ESP_OK;
 }
@@ -155,13 +147,24 @@ static esp_err_t _test_media_sync(void)
 {
     assert(s_locked && s_prepared);
     ++s_media_sync_count;
+    s_now += s_media_sync_advance_us;
     return s_media_sync_result;
+}
+
+static bool _test_is_mounted(void)
+{
+    assert(s_locked && s_prepared);
+    return s_physically_mounted;
 }
 
 const bsp_media_ops_t *bsp_hal_get_media(void)
 {
-    static const bsp_media_ops_t sync_ops = {.sync = _test_media_sync};
-    static const bsp_media_ops_t no_sync_ops = {.sync = NULL};
+    static const bsp_media_ops_t sync_ops =
+    {
+        .sync = _test_media_sync,
+        .is_mounted = _test_is_mounted,
+    };
+    static const bsp_media_ops_t no_sync_ops = {.is_mounted = _test_is_mounted};
     return s_media_sync_enabled ? &sync_ops : &no_sync_ops;
 }
 
@@ -257,6 +260,49 @@ int main(void)
     assert(app_runtime_power_usb_restart(false) == ESP_OK);
     s_worker(s_argument);
     assert(s_media_sync_count == 6U && s_download_count == 1U && s_restart_count == 3U);
+
+    /* An unmount that failed to sync retains its physical mount. */
+    s_media_sync_result = ESP_FAIL;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED);
+    assert(s_restart_count == 3U && !s_locked && !s_prepared);
+    assert(ops.request(APP_MANAGER_POWER_OFF, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED && s_off_count == 3U);
+    assert(app_runtime_power_usb_restart(true) == ESP_OK);
+    s_worker(s_argument);
+    assert(ops.status() == APP_MANAGER_POWER_SAVE_FAILED && s_download_count == 1U);
+    assert(!s_locked && !s_prepared);
+
+    s_media_sync_result = ESP_OK;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_restart_count == 4U && !s_locked && !s_prepared);
+
+    /* Blank media has no backend cache to flush. */
+    s_physically_mounted = false;
+    s_media_sync_result = ESP_FAIL;
+    const unsigned sync_before = s_media_sync_count;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_media_sync_count == sync_before && s_restart_count == 5U);
+    assert(!s_locked && !s_prepared);
+
+    s_physically_mounted = true;
+    s_media_sync_result = ESP_OK;
+    s_media_sync_advance_us = 20000000;
+    const unsigned restart_before = s_restart_count;
+    const int64_t overrun_start = s_now;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_now - overrun_start >= 20000000);
+    assert(s_restart_count == restart_before && ops.status() == APP_MANAGER_POWER_BUSY);
+    assert(!s_locked && !s_prepared);
+    s_media_sync_advance_us = 0;
+    assert(ops.request(APP_MANAGER_POWER_RESTART, 10000U) == ESP_OK);
+    s_worker(s_argument);
+    assert(s_restart_count == restart_before + 1U && !s_locked && !s_prepared);
 
     app_runtime_power_close();
     assert(app_runtime_power_usb_restart(true) == ESP_ERR_INVALID_STATE);

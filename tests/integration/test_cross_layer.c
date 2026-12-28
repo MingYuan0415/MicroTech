@@ -3876,7 +3876,7 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
     assert(host_factory_reset_service_request_count() == 0U);
     _click_action("恢复出厂设置");
     assert(host_factory_reset_service_request_count() == 1U);
-    assert(_ui_has_text("恢复请求已受理，正在重启"));
+    assert(_wait_for_text_with_timers("已保存，下次启动时生效"));
     assert(app_manager_ui_call(
                _click_action_on_ui, (void *)"确认恢复出厂设置",
                UI_TIMEOUT_MS) == ESP_ERR_NOT_FOUND);
