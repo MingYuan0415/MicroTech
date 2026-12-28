@@ -199,6 +199,25 @@ class ProductCatalogTest(unittest.TestCase):
         self.products = {product["MT_PRODUCT_ID"]: product
                          for product in parsed}
 
+    def test_p4_draw_strip_fits_spi_queue(self) -> None:
+        board = self.boards[self.products["p4_reference"]["MT_PRODUCT_BOARD"]]
+        profile = board["path"].parent / "board_display_profile.h"
+        panel = dict(re.findall(r"#define BOARD_LCD_(\w+)\s+\((\d+)U\)",
+                                profile.read_text(encoding="utf-8")))
+        kconfig = ROOT / "layers/app_manager/app_core/Kconfig"
+        blocks = kconfig.read_text(encoding="utf-8").split("\nconfig ")
+        height = next(block for block in blocks if block.startswith(
+            "APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT\n"))
+        rows = int(re.search(r"default (\d+) if IDF_TARGET_ESP32P4\b", height).group(1))
+        row_bytes = int(panel["HOR_RES"]) * int(panel["BITS_PER_PIXEL"]) // 8
+        requested = row_bytes * int(panel["SPI_MAX_TRANSFER_LINES"])
+        # ESP-IDF 6.1 rounds the SPI bus limit up to whole DMA descriptors.
+        descriptor_bytes = 4092
+        descriptors = (requested + descriptor_bytes - 1) // descriptor_bytes
+        queue_bytes = descriptors * descriptor_bytes * int(panel["SPI_TRANS_QUEUE_DEPTH"])
+        self.assertLessEqual(rows * row_bytes, queue_bytes)
+        self.assertEqual(int(panel["VER_RES"]) % rows, 0)
+
     def test_design_targets_match_board_display_profiles(self) -> None:
         for product_id, product in self.products.items():
             with self.subTest(product=product_id):
