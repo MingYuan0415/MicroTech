@@ -8,10 +8,10 @@ from image_plan import product_plan
 class ImagePlanTest(unittest.TestCase):
     def test_selected_panel_and_product_assets(self):
         for product, expected, included, excluded in (
-            ("s3_reference", (368, 448), "level__icon", "camera__icon"),
-            ("p4_reference", (320, 480), "camera__icon", "level__icon"),
-            ("mosaico_reference", (480, 480), "level__icon", "camera__icon"),
-            ("minimal", (368, 448), "settings__icon", "weather_app"),
+            ("s3_reference", (368, 448), ("level__icon",), ("camera__icon",)),
+            ("p4_reference", (320, 480), ("camera__icon",), ("level__icon",)),
+            ("mosaico_reference", (480, 480), ("level__icon", "camera__icon"), ()),
+            ("minimal", (368, 448), ("settings__icon",), ("weather_app",)),
         ):
             with self.subTest(product=product):
                 panel, exports = product_plan(product)
@@ -19,7 +19,8 @@ class ImagePlanTest(unittest.TestCase):
                 names = {item.name for item in exports}
                 self.assertEqual(len(names), len(exports))
                 self.assertEqual(len({item.semantic for item in exports}), len(exports))
-                self.assertIn(included + ".png", names)
+                for icon in included:
+                    self.assertIn(icon + ".png", names)
                 self.assertFalse(any(name.startswith(excluded) for name in names))
                 for item in exports:
                     self.assertTrue(item.source.is_file(), item.source)

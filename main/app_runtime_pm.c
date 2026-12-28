@@ -6,6 +6,9 @@
 #include "app_manager.h"
 #include "esp_timer.h"
 #include "audio_service.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "camera_service.h"
+#endif
 #include "chore_service.h"
 #include "connectivity_manager.h"
 #include "imu_service.h"
@@ -37,6 +40,7 @@ typedef struct app_runtime_sleep_context
     bool weather_participant;
     bool file_participant;
     bool chore_resume_required;
+    bool camera_resume_required;
     bool connectivity_resume_required;
     bool device_link_resume_required;
     bool imu_resume_required;
@@ -317,7 +321,7 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
         app_runtime_sleep_context_t *sleep, int64_t deadline_us)
 {
     esp_err_t result = ESP_OK;
-    if (sleep->chore_resume_required ||
+    if (sleep->chore_resume_required || sleep->camera_resume_required ||
             sleep->device_link_resume_required ||
             sleep->connectivity_resume_required || sleep->imu_resume_required ||
             sleep->audio_resume_required || sleep->time_resume_required ||
@@ -351,6 +355,19 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
         goto rollback;
     }
 
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    /* A restart can originate on USB while the UI holds a preview. Stop the
+     * sensor on its own worker before entering ROM or syncing the volume. */
+    if (deadline_us != 0)
+    {
+        sleep->camera_resume_required = true;
+        result = camera_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
+        if (result != ESP_OK)
+        {
+            goto rollback;
+        }
+    }
+#endif
     if (sleep->file_participant)
     {
         /* Close admission and wait for in-flight file work. A running format
@@ -577,6 +594,13 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
             sleep->device_link_resume_required = false;
         }
     }
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    if (sleep->camera_resume_required)
+    {
+        camera_service_resume();
+        sleep->camera_resume_required = false;
+    }
+#endif
     if (sleep->chore_resume_required)
     {
         const esp_err_t result = chore_service_resume(timeout_ms);

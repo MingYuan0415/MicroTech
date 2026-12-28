@@ -93,6 +93,7 @@ if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
 endif()
 
 target_compile_definitions(test_cross_layer PRIVATE
+    MT_CAMERA_SQUARE=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     MT_PRODUCT_ID="${MT_PRODUCT_ID}"
 )
 

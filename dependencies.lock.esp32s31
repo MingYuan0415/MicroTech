@@ -106,6 +106,32 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 2.7.0
+  espressif/esp_cam_sensor:
+    component_hash: 80d07d12ac94b5bd02c0feb81a9d6500f8c2bcae1f2cbb6ad882e20c39a84d35
+    dependencies:
+    - name: espressif/cmake_utilities
+      registry_url: https://components.espressif.com
+      require: private
+      version: 0.*
+    - name: espressif/esp_sccb_intf
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=0.0.5'
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32p4
+    - esp32s3
+    - esp32c3
+    - esp32c5
+    - esp32c6
+    - esp32c61
+    - esp32s31
+    version: 2.7.0
   espressif/esp_codec_dev:
     component_hash: 4779f31a3ba3f9b38aee1afe6ccb9ba8f6108dc3a6e77d39d7d714e9a215371b
     dependencies:
@@ -289,6 +315,16 @@ dependencies:
     - esp32c61
     - esp32h4
     version: 1.0.2
+  espressif/esp_sccb_intf:
+    component_hash: 19581168165db9033bf1ff273c7ce5d37d1a861fc0975c38a06ae65123c084a8
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.1
   espressif/esp_tinyusb:
     component_hash: 0bd9c57b7d17a45336a54949fe49f728c405b6775239dacebed818231d474929
     dependencies:
@@ -475,11 +511,13 @@ direct_dependencies:
 - espressif/bmm150
 - espressif/cjson
 - espressif/esp_audio_codec
+- espressif/esp_cam_sensor
 - espressif/esp_codec_dev
 - espressif/esp_lcd_co5300
 - espressif/esp_lcd_touch_cst9220
 - espressif/esp_lvgl_adapter
 - espressif/esp_new_jpeg
+- espressif/esp_sccb_intf
 - espressif/esp_tinyusb
 - espressif/libpng
 - espressif/spi_nand_flash
@@ -490,6 +528,6 @@ direct_dependencies:
 - nv_storage
 - sd_storage_service
 - wifi_service
-manifest_hash: 39e8bdb858dc02b1582ef09322ae2a246c3441eb6a4a201c37a6aedee4df3257
+manifest_hash: b973d1780abcff8f09d730a209f7c94f600bdc3e7f213e5ba569ea05ff6d30ec
 target: esp32s31
 version: 3.0.0

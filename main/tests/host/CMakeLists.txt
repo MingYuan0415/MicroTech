@@ -193,7 +193,9 @@ add_executable(app_runtime_pm_test
     timer_service_fake.c
     music_service_fake.c
 )
+target_compile_definitions(app_runtime_pm_test PRIVATE MT_PRODUCT_HAS_CAMERA_APP=1)
 target_include_directories(app_runtime_pm_test PRIVATE
+    ../../../layers/middleware/components/camera_service/include
     fakes
     ../..
     ../../../layers/app_manager/app_core/include

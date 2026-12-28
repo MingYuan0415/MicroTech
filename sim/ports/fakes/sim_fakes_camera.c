@@ -30,6 +30,10 @@ static int s_back_index;
 static bool s_borrowed;
 static int s_borrowed_index = -1;
 static uint32_t s_borrowed_sequence;
+#if MT_CAMERA_SQUARE
+    static bool s_mirror;
+    static bool s_flash_pending;
+#endif
 
 static const char *_mode_name(fake_mode_t mode)
 {
@@ -213,6 +217,10 @@ esp_err_t camera_service_start(uint32_t *session)
     }
     s_mode_frames = 0U;
     s_session_frames = 0U;
+#if MT_CAMERA_SQUARE
+    s_mirror = false;
+    s_flash_pending = false;
+#endif
     *session = s_session;
     pthread_mutex_unlock(&s_lock);
     return ESP_OK;
@@ -311,15 +319,49 @@ esp_err_t camera_service_acquire_preview(uint32_t session, camera_preview_t *vie
     const int index = s_back_index;
     s_back_index = 1 - s_back_index;
     const uint32_t sequence = ++s_sequence;
-    _fill_frame(s_buffers[index], sequence);
+    uint16_t *pixels = s_buffers[index];
+    _fill_frame(pixels, sequence);
+#if MT_CAMERA_SQUARE
+    const bool flash = s_flash_pending;
+    s_flash_pending = false;
+    if (s_mirror)
+    {
+        for (uint32_t y = 0; y < CAMERA_PREVIEW_HEIGHT; ++y)
+        {
+            uint16_t *row = pixels + y * CAMERA_PREVIEW_WIDTH;
+            for (uint32_t x = 0; x < CAMERA_PREVIEW_WIDTH / 2U; ++x)
+            {
+                const uint16_t tmp = row[x];
+                row[x] = row[CAMERA_PREVIEW_WIDTH - 1U - x];
+                row[CAMERA_PREVIEW_WIDTH - 1U - x] = tmp;
+            }
+        }
+    }
+    if (flash)
+    {
+        for (uint32_t i = 0; i < CAMERA_PREVIEW_WIDTH * CAMERA_PREVIEW_HEIGHT; ++i)
+        {
+            uint32_t r = (pixels[i] >> 11) & 0x1FU;
+            uint32_t g = (pixels[i] >> 5) & 0x3FU;
+            uint32_t b = pixels[i] & 0x1FU;
+            r = r + 8U < 31U ? r + 8U : 31U;
+            g = g + 16U < 63U ? g + 16U : 63U;
+            b = b + 8U < 31U ? b + 8U : 31U;
+            pixels[i] = (uint16_t)((r << 11) | (g << 5) | b);
+        }
+    }
+#else
+    const bool flash = false;
+#endif
     ++s_frames;
     ++s_mode_frames;
     ++s_session_frames;
     s_borrowed = true;
     s_borrowed_index = index;
     s_borrowed_sequence = sequence;
-    view->pixels = s_buffers[index];
+    view->pixels = pixels;
     view->sequence = sequence;
+    view->flash = flash;
     pthread_mutex_unlock(&s_lock);
     return ESP_OK;
 }
@@ -347,6 +389,37 @@ esp_err_t camera_service_release_preview(uint32_t session, camera_preview_t *vie
     s_borrowed_sequence = 0U;
     view->pixels = NULL;
     view->sequence = 0U;
+    view->flash = false;
     pthread_mutex_unlock(&s_lock);
     return ESP_OK;
 }
+
+#if MT_CAMERA_SQUARE
+esp_err_t camera_service_set_mirror(uint32_t session, bool enabled)
+{
+    pthread_mutex_lock(&s_lock);
+    if (session == 0U || !s_active || session != s_session ||
+            s_mode != FAKE_MODE_NORMAL || s_flash_pending)
+    {
+        pthread_mutex_unlock(&s_lock);
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_mirror = enabled;
+    pthread_mutex_unlock(&s_lock);
+    return ESP_OK;
+}
+
+esp_err_t camera_service_request_flash(uint32_t session)
+{
+    pthread_mutex_lock(&s_lock);
+    if (session == 0U || !s_active || session != s_session ||
+            s_mode != FAKE_MODE_NORMAL || s_flash_pending)
+    {
+        pthread_mutex_unlock(&s_lock);
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_flash_pending = true;
+    pthread_mutex_unlock(&s_lock);
+    return ESP_OK;
+}
+#endif

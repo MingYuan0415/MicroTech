@@ -86,14 +86,14 @@ when the screen turns off.
 | Audio | ES8311 | ES8311 | ES8311 |
 | Files | 128 MB SPI NAND | SPI SD | SDMMC |
 | Idle power modes | Screen off | Screen off and CPU standby | Screen off |
+| Camera | Optional OV3640 or SC101IOT on left H2 | — | Optional OV5647 |
 | IMU / external RTC | Yes / No | Yes / Yes | No / No |
 
 Mosaico and S3 include a [bubble level](assets/readme/s3-level.png)
-using the onboard IMU. Mosaico uses the same apps as S3. A single image
-selects the CoreBoard pin map at boot. External Mosaico modules are
-outside this product. P4 supports an optional OV5647 camera. Tap the
-shutter to save a PNG in `DCIM/` on a mounted SD card. All three products
-can browse their media volume's `DCIM/` folder in “相册”.
+using the onboard IMU. Mosaico selects the CoreBoard pin map at boot.
+Camera saves a PNG in the mounted volume's `DCIM/` folder, 480×480 on
+Mosaico NAND and 320×480 on P4 SD. All three products can browse this
+folder in “相册”.
 
 **S3 standby.** With Bluetooth on and a phone paired, the screen can turn
 off, but the S3 stays out of CPU standby so the phone can reconnect. The BLE
@@ -202,11 +202,20 @@ writing succeeded but boot verification failed, check the monitor log.
 Use `python3 tools/agent/mt.py device smoke --port /dev/ttyACM0` on the
 running console to check a fresh software restart.
 
-**NAND is separate.** Files, Album and Recorder use a private MicroTech
+**NAND is separate.** Camera, Files, Album and Recorder use a private MicroTech
 volume at `/media`. The board leaves unrecognized NAND contents untouched.
 To create the volume, open “系统设置” → “设备状态” → “存储管理” →
 “初始化内置存储”. Confirm “清除并初始化” only if you intend to erase the
 entire NAND, including factory files and photos. Keep power connected.
+
+**Optional camera.** Power off before fitting the
+[ESP-Mosaico camera module](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s31/esp-mosaico/user_guide_camera.html)
+to the left H2 connector with the lens above the flash. Both CoreBoard
+versions accept camera PCB V1.2
+(OV3640) or V1.4 (SC101IOT). Power on and open “相机”. Preview works
+without a mounted volume. Mount the MicroTech volume to enable the
+shutter. “补光 开” lights a single shot and “镜像 开” mirrors the preview
+and the saved PNG. Tap the last shot at bottom left to open it in “相册”.
 
 Recorder requires at least 8 MiB free. It sets aside 64 KiB for metadata
 when calculating the available time and saves the WAV at the displayed

@@ -464,6 +464,7 @@ target_include_directories(microtech_sim PRIVATE
 # is deliberately NOT defined (mailbox must drain on the LVGL worker timer).
 target_compile_definitions(microtech_sim PRIVATE
     APP_RESOURCES_ENABLED=1
+    MT_CAMERA_SQUARE=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     SIM_MOSAICO=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     SIM_BSP_H_RES=${SIM_BSP_H_RES}U
     SIM_BSP_V_RES=${SIM_BSP_V_RES}U

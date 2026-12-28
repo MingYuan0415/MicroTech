@@ -2,6 +2,7 @@
 
 #include "app_manager.h"
 #include "audio_service.h"
+#include "camera_service.h"
 #include "connectivity_manager.h"
 #include "bsp_hal.h"
 #include "imu_service.h"
@@ -64,6 +65,8 @@ typedef enum
     TEST_CALL_COMMIT_GUARD,
     TEST_CALL_COMMIT_CALLBACK,
     TEST_CALL_SYSTEM_WAKE,
+    TEST_CALL_CAMERA_SUSPEND,
+    TEST_CALL_CAMERA_RESUME,
     TEST_CALL_COUNT,
 } test_call_t;
 
@@ -495,6 +498,17 @@ esp_err_t chore_service_resume(uint32_t timeout_ms)
 {
     assert(timeout_ms == TEST_SLEEP_TIMEOUT_MS);
     return _test_scripted_call(TEST_CALL_CHORE_RESUME);
+}
+
+esp_err_t camera_service_suspend(uint32_t timeout_ms)
+{
+    assert(timeout_ms > 0U && timeout_ms <= TEST_SLEEP_TIMEOUT_MS);
+    return _test_scripted_call(TEST_CALL_CAMERA_SUSPEND);
+}
+
+void camera_service_resume(void)
+{
+    (void)_test_scripted_call(TEST_CALL_CAMERA_RESUME);
 }
 
 esp_err_t power_service_suspend(uint32_t timeout_ms)
@@ -1241,10 +1255,32 @@ int main(void)
     assert(app_runtime_pm_restore_shutdown() == ESP_OK);
     const test_call_t shutdown[] =
     {
-        TEST_CALL_CHORE_SUSPEND, TEST_CALL_DEVICE_LINK_PREPARE_SHUTDOWN,
+        TEST_CALL_CHORE_SUSPEND, TEST_CALL_CAMERA_SUSPEND,
+        TEST_CALL_DEVICE_LINK_PREPARE_SHUTDOWN,
         TEST_CALL_POWER_SUSPEND, TEST_CALL_POWER_RESUME,
-        TEST_CALL_DEVICE_LINK_RESUME, TEST_CALL_CHORE_RESUME,
+        TEST_CALL_DEVICE_LINK_RESUME, TEST_CALL_CAMERA_RESUME,
+        TEST_CALL_CHORE_RESUME,
     };
+    _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
+
+    _test_reset();
+    app_runtime_pm_set_device_link_participant(true);
+    s_test.device_link_active = true;
+    _test_fail_once(TEST_CALL_CAMERA_SUSPEND, ESP_ERR_TIMEOUT);
+    _test_clear_trace();
+    assert(app_runtime_pm_prepare_shutdown(1000000) == ESP_ERR_TIMEOUT);
+    const test_call_t camera_timeout[] =
+    {
+        TEST_CALL_CHORE_SUSPEND, TEST_CALL_CAMERA_SUSPEND,
+        TEST_CALL_CAMERA_RESUME, TEST_CALL_CHORE_RESUME,
+    };
+    _test_expect_trace(camera_timeout, TEST_ARRAY_SIZE(camera_timeout));
+    _test_clear_trace();
+    assert(app_runtime_pm_restore_shutdown() == ESP_OK);
+    _test_expect_trace(NULL, 0U);
+    _test_clear_trace();
+    assert(app_runtime_pm_prepare_shutdown(1000000) == ESP_OK);
+    assert(app_runtime_pm_restore_shutdown() == ESP_OK);
     _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
     _test_config_and_bridges();
     _test_standby_admission();

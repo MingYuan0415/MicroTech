@@ -7509,10 +7509,22 @@
   ],
   "product_overrides": {
     "mosaico_reference": {
-      "skip_pages": [
-        "camera/preview"
-      ],
       "states": {
+        "camera/preview/missing": {
+          "replace": {
+            "expect_visible": ["未检测到摄像头", "关机后将摄像头插入左侧 H2"]
+          }
+        },
+        "camera/preview/no_card": {
+          "replace": {
+            "seed": [
+              {"cmd": "wait_text", "text": "请先挂载内置存储"},
+              {"cmd": "camera", "active": true, "borrowed": true, "min_session_frames": 1},
+              {"cmd": "tree_assert", "contains": {"type": "lv_button", "coords.w": 72, "state.disabled": true}}
+            ],
+            "expect_visible": ["相册", "请先挂载内置存储"]
+          }
+        },
         "settings/display/standby_available": {
           "expect_visible_remove": ["熄屏后待机"],
           "replace": {"expect_absent": ["熄屏后待机"], "single_line": ["自动熄屏"]}

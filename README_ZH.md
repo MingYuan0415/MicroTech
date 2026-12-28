@@ -52,9 +52,10 @@ MicroTech 是一套基于 ESP-IDF 的触屏固件，适配乐鑫 ESP-Mosaico 和
 | 音频 | ES8311 | ES8311 | ES8311 |
 | 文件存储 | 128 MB SPI NAND | SPI SD 卡 | SDMMC |
 | 空闲时的节电方式 | 息屏 | 息屏、CPU 待机 | 息屏 |
+| 摄像头 | 左侧 H2 可选 OV3640 或 SC101IOT | — | 可选 OV5647 |
 | IMU / 独立 RTC | 有 / 无 | 有 / 有 | 无 / 无 |
 
-Mosaico 与 S3 的应用相同，[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。两版 Mosaico 主板共用一份固件，启动时识别引脚布局，外接模块另计。P4 可选配 OV5647 摄像头，挂载 SD 卡后点快门即可将预览画面保存为 PNG 图片，存放在 `DCIM/` 目录。三款开发板都能在「相册」中浏览各自媒体卷里的 `DCIM/` 目录。
+Mosaico 与 S3 的[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。两版 Mosaico 主板共用一份固件，启动时识别引脚布局。相机将 PNG 照片存到已挂载卷的 `DCIM/` 目录，Mosaico 内置 NAND 上的照片为 480×480，P4 SD 卡上的照片为 320×480。三款开发板都能在「相册」中浏览此目录。
 
 **S3 待机。** 蓝牙开启且已绑定手机时，S3 仍可熄屏，但会暂缓 CPU 待机，以便手机重新连接。BLE 控制器可在两次无线事件之间休眠。关闭蓝牙后，绑定记录会保留，也不再阻止 CPU 待机。手机保持连接时也能关机或重启。
 
@@ -123,7 +124,9 @@ python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --initialize-no
 
 日常更新请去掉 `--initialize-nor`。烧录工具根据 USB 序列号跟随 ROM 与应用 CDC 端口的变化。WSL 下可能需要重新转发 USB 设备，并恢复新串口的读写权限。如果写入已完成但启动验证未通过，先检查监视日志。应用串口恢复后，可执行 `python3 tools/agent/mt.py device smoke --port /dev/ttyACM0`，通过一次软件重启重新检查启动状态。
 
-**内置 NAND 单独初始化。** 文件、相册和录音使用挂载在 `/media` 的 MicroTech 专用卷。系统会保留无法识别的 NAND 内容。若要建卷，进入「系统设置」→「设备状态」→「存储管理」→「初始化内置存储」。确认可以清除整块 NAND 上的出厂文件、照片等全部内容后，再点「清除并初始化」。操作期间保持供电。
+**选配摄像头。** 关机后，将 [ESP-Mosaico 摄像头模块](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s31/esp-mosaico/user_guide_camera.html)插入左侧 H2，镜头在上、补光灯在下。两版主板均可搭配 V1.2 摄像头板（OV3640）或 V1.4 摄像头板（SC101IOT）。开机后打开「相机」即可预览。挂载 MicroTech 卷后可按快门拍照。「补光 开」在拍照时短暂点亮补光灯，「镜像 开」同时翻转预览和保存的照片。点左下角缩略图可在「相册」中查看刚拍的照片。
+
+**内置 NAND 单独初始化。** 相机、文件、相册和录音使用挂载在 `/media` 的 MicroTech 专用卷。系统会保留无法识别的 NAND 内容。若要建卷，进入「系统设置」→「设备状态」→「存储管理」→「初始化内置存储」。确认可以清除整块 NAND 上的出厂文件、照片等全部内容后，再点「清除并初始化」。操作期间保持供电。
 
 录音至少需要 8 MiB 可用空间。开录时预留 64 KiB 元数据空间后计算可录时长，单次最长 30 分钟，到达界面显示的上限时自动保存 WAV。
 

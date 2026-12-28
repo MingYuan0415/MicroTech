@@ -443,9 +443,13 @@ HTTPS fixtures),
 `borrowed`, `frames` (cumulative), `session_frames` (borrowed in the current
 session, reset on start/stop, unchanged by mode switches), `starts` (failed
 attempts counted, idempotent restarts not counted), `stops` (successful stops
-only); scenario `camera` steps also assert `active`/`borrowed`/`min_frames`/
-`min_session_frames`/`starts`/`stops`; run the P4 preview lifecycle scenario with
-`SIM_PRODUCT=p4_reference python3 tools/agent/mt.py sim --scenario camera_preview`),
+only). Scenario `camera` steps also assert `active`/`borrowed`/`min_frames`/
+`min_session_frames`/`starts`/`stops`. Run
+`python3 tools/agent/mt.py sim --product p4_reference --scenario camera_preview`
+for the P4 lifecycle or
+`python3 tools/agent/mt.py sim --product mosaico_reference --scenario camera_module`
+for the square viewfinder, recovery, mirroring, flash and Album handoff.
+The Mosaico fake brightens one generated frame to simulate flash),
 `sim.set_imu {pitch,roll}`
 (degrees), `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 (loads the sim_http script table, emits `Retry-After` when the bounded seconds

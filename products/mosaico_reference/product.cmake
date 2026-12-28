@@ -10,7 +10,7 @@ set(MT_PRODUCT_DESIGN_TARGET "panel_480x480_touch_30hz")
 set(MT_PRODUCT_SERVICE_CAPABILITIES radio)
 set(MT_PRODUCT_RADIO_ENABLED ON)
 set(MT_PRODUCT_RADIO_OPTIONAL OFF)
-set(MT_PRODUCT_FIRMWARE_REQUIRES "")
+set(MT_PRODUCT_FIRMWARE_REQUIRES camera_service)
 set(MT_PRODUCT_APPS
     common
     home
@@ -23,6 +23,7 @@ set(MT_PRODUCT_APPS
     calculator
     recorder
     files
+    camera
     album
     level
     flybirds

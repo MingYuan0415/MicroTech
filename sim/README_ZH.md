@@ -338,8 +338,9 @@ AI 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
 `borrowed`、累计 `frames`、本次会话借出帧数 `session_frames`（start/stop 清零，切模式不清零）、
 `starts`（失败的 start 尝试也计入，同一活跃 session 幂等 start 不计）、`stops`（仅成功停止计入）；
 场景的 `camera` 步骤还可断言 `active`/`borrowed`/`min_session_frames`/`starts`/`stops`/
-`min_frames`；P4 预览生命周期场景用
-`SIM_PRODUCT=p4_reference python3 tools/agent/mt.py sim --scenario camera_preview` 运行）、
+`min_frames`。用 `python3 tools/agent/mt.py sim --product p4_reference --scenario camera_preview`
+检查 P4 预览生命周期。用 `python3 tools/agent/mt.py sim --product mosaico_reference --scenario camera_module`
+检查方屏取景、中断恢复、镜像、补光和相册跳转。Mosaico 模拟器会调亮一帧来模拟拍摄补光）、
 `sim.set_imu {pitch,roll}`（度）、
 `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 （灌 sim_http 脚本表；`retry_after_seconds` 非零时按上限内的值发出 `Retry-After`；
