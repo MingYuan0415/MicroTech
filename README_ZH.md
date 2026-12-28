@@ -2,7 +2,7 @@
 
 # MicroTech
 
-MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）的 ESP32-S3 和 ESP32-P4 开发板。从表盘可以查看天气预报、设置倒计时或打开常用应用。开发板和[桌面模拟器](sim/README_ZH.md)运行同一套 LVGL 页面，[产品清单](products/README_ZH.md)决定每个版本使用的板卡、屏幕布局和应用。
+MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）的 ESP32-S3 和 ESP32-P4 开发板。你可以在表盘上喂鱼、查看天气预报，也可以用 SD 卡里的照片做壁纸。开发板和[桌面模拟器](sim/README_ZH.md)运行同一套 LVGL 页面，[产品清单](products/README_ZH.md)决定每个版本使用的板卡、屏幕布局和应用。
 
 [支持的开发板](#支持的开发板) · [构建固件](#构建固件) · [桌面模拟器](#桌面模拟器) · [首次启动](#首次启动) · [源码导览](#源码导览)
 
@@ -10,29 +10,32 @@ MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）�
 
 界面使用简体中文。以下截图由模拟器载入示例数据后生成，点击可查看原图。
 
-**S3** · 表盘、天气与音乐
+**S3** · 像素鱼缸、今日概览与照片时钟
 
 <p align="center">
-  <a href="assets/readme/s3-home.png"><img src="assets/readme/s3-home.png" width="32%" alt="表盘显示秒环、电量和多云天气"></a>
-  <a href="assets/readme/s3-weather.png"><img src="assets/readme/s3-weather.png" width="32%" alt="多云天空下显示当前气温、逐小时预报和七天预报"></a>
-  <a href="assets/readme/s3-music.png"><img src="assets/readme/s3-music.png" width="32%" alt="播放器显示同步歌词，暂停键两侧是上一首和下一首"></a>
+  <a href="assets/readme/s3-aquarium.png"><img src="assets/readme/s3-aquarium.png" width="32%" alt="像素鱼缸里，四条小鱼在时钟下方游动"></a>
+  <a href="assets/readme/s3-home.png"><img src="assets/readme/s3-home.png" width="32%" alt="今日概览显示秒环、电量和晴天实况"></a>
+  <a href="assets/readme/s3-photo-clock.png"><img src="assets/readme/s3-photo-clock.png" width="32%" alt="照片时钟使用内置灯塔壁纸"></a>
 </p>
 
-**表盘快捷操作。** 点时间打开时钟，点日期打开日历，左滑查看最多四个常用应用。点天气摘要查看实况，点「逐小时」查看[气温曲线和每小时降水概率](assets/readme/s3-hourly.png)。天气页的天空背景随当地天气和昼夜变化，使用缓存或数据过期时会显示提示。
+**切换表盘。** 两款开发板首次使用时都默认显示「像素鱼缸」，轻点水面即可喂鱼。长按表盘任意位置打开「主页风格」，左右滑动预览，点「使用」即可切换。重启后会保留所选风格。在任一表盘上左滑都能查看最多四个常用应用。
 
-**返回与切换应用。** 从屏幕左侧或右侧边缘向内滑动即可返回。默认情况下，单击 HOME 键可从表盘打开应用网格，或从应用回到表盘。双击 HOME 键可查看最近任务。在「系统设置」→「按键设置」中，可以分别设置主页键和电源键的单击、双击和长按动作。
+- 在**「今日概览」**上，点时间打开时钟，点日期打开日历，点天气摘要查看实况，点「逐小时」查看[气温曲线和每小时降水概率](assets/readme/s3-hourly.png)。天气页支持下拉刷新，天空背景随当地天气和昼夜变化，使用缓存或数据过期时会显示提示。
+- **「照片时钟」**默认显示灯塔插画。在预览页点「选图」，可选择直接放在 SD 卡根目录下 `DCIM/` 文件夹中的 PNG 或基线 JPEG。图片尺寸须与屏幕一致，S3 为 368×448，P4 为 320×480。拔卡后显示灯塔，重新挂载且图片可用时自动恢复原壁纸。
 
-**P4** · 录音、控制中心与音量调节
+**手势与按键。** 从屏幕左侧或右侧边缘向内滑动即可返回。默认情况下，单击 HOME 键可从表盘打开应用网格，或从应用回到表盘。双击 HOME 键可查看最近任务。长按 POWER 键，选择「关机」或「重启」并确认即可执行。在「系统设置」→「按键设置」中，可以分别设置主页键和电源键的单击、双击和长按动作。
+
+**P4** · 天气、音乐与控制中心
 
 <p align="center">
-  <a href="assets/readme/p4-recorder.png"><img src="assets/readme/p4-recorder.png" width="32%" alt="录音进行到第 4 秒，停止和暂停按钮并排显示"></a>
-  <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="控制中心显示录音已进行 7 秒，下方是亮度和音量"></a>
-  <a href="assets/readme/p4-volume.png"><img src="assets/readme/p4-volume.png" width="32%" alt="音量为 60%，读数下方是大面积左右滑动区"></a>
+  <a href="assets/readme/p4-weather.png"><img src="assets/readme/p4-weather.png" width="32%" alt="晴天下的当前气温、逐小时预报和七天预报入口"></a>
+  <a href="assets/readme/p4-music.png"><img src="assets/readme/p4-music.png" width="32%" alt="音乐播放器显示同步歌词和播放控件"></a>
+  <a href="assets/readme/p4-recorder-card.png"><img src="assets/readme/p4-recorder-card.png" width="32%" alt="控制中心显示录音已进行 6 秒，蓝牙已连接手机"></a>
 </p>
 
-**后台录音。** 挂载 SD 卡并开始录音后，可以切到其他应用。从屏幕顶部中央下拉打开控制中心，「语音备忘录」卡片会显示已录时长。点卡片回到录音页。点右侧按钮暂停或继续录音，点左侧方块停止录音并保存为 WAV 文件。
+**后台录音。** 挂载 SD 卡并开始录音后，可以切到其他应用。从屏幕顶部中央下拉打开控制中心，「语音备忘录」卡片会显示已录时长。点卡片回到[录音页](assets/readme/p4-recorder.png)。点右侧按钮暂停或继续录音，点左侧方块停止录音并保存为 WAV 文件。
 
-**调节亮度或音量。** 在控制中心点对应的读数，进入独立调节页。左右短拖可以微调，拖得更远可以快速调节。在滑动区内松手保留改动，移出后松手取消。静音时调节音量不会解除静音。
+**调节亮度或音量。** 在控制中心点对应的读数，进入独立调节页。左右短拖可以[微调](assets/readme/p4-volume.png)，拖得更远可以快速调节。在滑动区内松手保留改动，移出后松手取消。静音时调节音量不会解除静音。
 
 两款默认固件还提供秒表、倒计时、专注计时、支持九键拼音的备忘录与待办清单、计算器、SD 卡文件浏览器和「飞鸟」小游戏。设置倒计时或输入算式时遇到熄屏，唤醒后可以接着操作。
 
@@ -47,12 +50,14 @@ MicroTech 是一套基于 ESP-IDF 的触屏固件，适配微雪（Waveshare）�
 | Wi-Fi / BLE | 原生支持 | 通过 SDIO 连接 ESP32-C6 |
 | 音频 | ES8311 | ES8311 |
 | SD 卡 | SPI | SDMMC |
-| 电源 | 熄屏、CPU 待机 | 仅熄屏 |
+| 空闲节电方式 | 熄屏、CPU 待机 | 仅熄屏 |
 | IMU / RTC | 均支持 | 均不支持 |
 
-S3 的[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。P4 固件不包含该应用及其资源。
+S3 的[气泡水平仪](assets/readme/s3-level.png)使用板载 IMU。P4 可选配 OV5647 摄像头，挂载 SD 卡后点快门即可将预览画面保存为 PNG 图片，存放在 `DCIM/` 目录。两款开发板都能在「相册」中浏览该目录的图片。
 
-**为 P4 构建前请核对芯片版本。** 使用 ESP-IDF 6.1 时，[P4 默认配置](sdkconfig.defaults.esp32p4)生成的固件适用于 **ESP32-P4 1.x**。Wi-Fi 和 BLE 依赖板载 ESP32-C6，其[配套固件](firmware/c6-cp/README_ZH.md)需要单独构建和烧录。若启动时无法建立 ESP-Hosted 链路，P4 仍能离线运行本地应用。
+**S3 待机。** 蓝牙开启且已绑定手机时，S3 仍可熄屏，但会暂缓 CPU 待机，以便手机重新连接。BLE 控制器可在两次无线事件之间休眠。关闭蓝牙后，绑定记录会保留，也不再阻止 CPU 待机。手机保持连接时也能关机或重启。
+
+**为 P4 构建前请核对芯片版本。** [P4 默认配置](sdkconfig.defaults.esp32p4)生成的固件适用于 **ESP32-P4 1.x**。Wi-Fi 和 BLE 依赖板载 ESP32-C6，其[配套固件](firmware/c6-cp/README_ZH.md)需要单独构建和烧录。若启动时无法建立 ESP-Hosted 链路，P4 仍能离线运行本地应用。
 
 ## 构建固件
 
@@ -75,14 +80,20 @@ idf.py build
 
 首次构建会准备模拟器所需的托管组件并生成 `build/config/sdkconfig.h`。这一步无需连接开发板。
 
+**并行构建两款默认产品。** 如需用仓库默认配置同时检查两款开发板，可使用[构建工具](doc/agent-workflow.md)。各产品的构建目录位于 `.cache/agent/firmware/<product>/` 下，根目录的 `sdkconfig` 和 `build/` 保持不变。下文的烧录命令使用根目录的构建产物。
+
+```sh
+python3 tools/agent/mt.py build idf --products s3_reference,p4_reference --jobs 2
+```
+
 ## 桌面模拟器
 
 完成首次构建后，按[模拟器指南](sim/README_ZH.md#前置条件wsl2--debian--ubuntu)安装宿主机依赖。模拟器使用所选产品的屏幕尺寸。
 
-**生成表盘示例图。** 下面的命令载入 [`current_weather` 示例数据](sim/ci/review/spec.json)，并在终端输出截图目录。无需图形桌面或天气服务账号。
+**生成表盘示例图。** 下面的命令截取默认的「像素鱼缸」，并在终端输出截图目录。将 `aquarium` 换成 `current_weather` 可查看带示例天气的「今日概览」，换成 `photo_clock` 可查看灯塔壁纸。这些[示例状态](sim/ci/review/spec.json)都无需图形桌面或天气服务账号。
 
 ```sh
-python3 tools/agent/mt.py ui --pages home/root --state current_weather
+python3 tools/agent/mt.py ui --pages home/root --state aquarium
 ```
 
 **操作模拟器。** 在图形桌面的终端中运行以下命令，使用模拟音乐服务。
@@ -101,12 +112,20 @@ SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 idf.py flash monitor
 ```
 
-在「欢迎使用 MicroTech」页面，选择「在设备上配网」直接输入 Wi-Fi 信息，或选择「手机配网」，用支持 [Device Link](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README_ZH.md) 的手机客户端通过 BLE 配网。连接成功后点「进入主页」。也可以选择「稍后设置」先离线使用，之后从「系统设置」→「连接向导」重新配网。
+在「欢迎使用 MicroTech」页面，选择「在设备上配网」直接输入 Wi-Fi 信息，或选择「手机配网」通过 BLE 配网。连上 Wi-Fi 后点「进入主页」。也可以选择「稍后设置」先离线使用，之后从「系统设置」→「连接向导」重新配网。
+
+### 连接手机
+
+使用支持 [Device Link](https://github.com/MingYuan0415/mt-device-link-contract/blob/main/README_ZH.md) 的手机客户端。在向导中选择「手机配网」，或打开「系统设置」→「蓝牙」→「配对手机」。核对两端显示的[六位数字](assets/readme/p4-pairing.png)，一致后再确认配对。通过向导配网时，等屏幕提示「用手机为设备连接 Wi-Fi」，再从手机发送 Wi-Fi 配置并发起连接。
+
+已绑定的手机重新连接时，蓝牙设置页和控制中心会在认证期间显示「正在验证」，自动恢复期间显示「正在恢复」，认证通过后显示「已连接」。支持文件传输的客户端可以上传和下载 SD 卡文件。若客户端支持壁纸设置，还可以从手机更换「照片时钟」的壁纸或恢复默认的灯塔插画。
 
 ### 可选的在线服务
 
+天气和音乐优先使用 Wi-Fi。Wi-Fi 断开或连续传输失败时，若已绑定的手机开启并授权了网络共享，新请求可以通过手机联网。可在「系统设置」→「设备状态」→「联网方式」查看[当前连接方式](assets/readme/p4-phone-route.png)。
+
 - **实时天气。** 运行 `idf.py menuconfig`，进入 `MicroTech product integration`。将 `Weather server base URL` 设为 `mt-server` 实例的 HTTPS 地址，不含路径、查询参数或片段。将 `Weather device token` 设为该服务签发的设备令牌，不含 `Bearer` 前缀。重新构建并烧录后生效。缺少任一项时，天气页显示「服务未配置」。令牌以明文保存在 `sdkconfig` 中，也会编入固件。
-- **QQ 音乐。** 连接 Wi-Fi 后打开「音乐」，选择登录方式并扫码，即可浏览歌单、编辑播放队列和查看同步歌词。
+- **QQ 音乐。** 联网后打开「音乐」，选择登录方式并扫码，即可浏览歌单、编辑播放队列和查看同步歌词。
 
 ## 源码导览
 
@@ -119,6 +138,7 @@ idf.py flash monitor
 | 启动流程与服务初始化 | [固件入口](main/app_main.c)和[运行时](main/app_runtime.c) |
 | 应用选择与资源打包 | [产品清单](products/README_ZH.md)和[内置应用](https://github.com/MingYuan0415/apps/blob/main/README_ZH.md) |
 | 页面导航、亮屏恢复和控制中心 | [应用管理器](https://github.com/MingYuan0415/app_manager/blob/main/README_ZH.md)和[服务适配](main/app_runtime_control.c) |
+| P4 显示配置 | [应用管理器默认配置](https://github.com/MingYuan0415/app_manager/blob/main/app_core/Kconfig)中的 48 行绘图缓冲区与 PPA 混合加速，以及 [SPI 队列容量测试](tests/configuration/test_product_catalog.py) |
 | 音频、网络、存储和传感器 | [中间件](https://github.com/MingYuan0415/middleware/blob/main/README_ZH.md)和[板级支持](https://github.com/MingYuan0415/bsp/blob/main/README_ZH.md) |
 | 复现页面与交互 | [模拟器指南](sim/README_ZH.md)、[页面状态](sim/ci/review/spec.json)和[场景用例](sim/ci/scenarios/) |
 
