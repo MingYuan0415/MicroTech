@@ -372,9 +372,11 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
          * timed-out suspend (which may still apply later) is undone by the
          * wake or rollback path. A timeout is not a confirmed suspension:
          * standby preparation must fail, with the resume obligation kept
-         * armed; only a definite pre-enqueue failure clears it. */
+         * armed. A rejected command leaves no suspension to undo. */
         sleep->device_link_resume_required = true;
-        result = device_link_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
+        const uint32_t remaining = _app_runtime_pm_timeout(timeout_ms, deadline_us);
+        result = deadline_us == 0 ? device_link_service_suspend(remaining) :
+                 device_link_service_prepare_shutdown(remaining);
         if (result == ESP_ERR_TIMEOUT)
         {
             goto rollback;

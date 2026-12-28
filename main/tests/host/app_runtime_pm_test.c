@@ -42,6 +42,7 @@ typedef enum
     TEST_CALL_WIFI_SUSPEND,
     TEST_CALL_WIFI_RESUME,
     TEST_CALL_DEVICE_LINK_SUSPEND,
+    TEST_CALL_DEVICE_LINK_PREPARE_SHUTDOWN,
     TEST_CALL_DEVICE_LINK_RESUME,
     TEST_CALL_AUDIO_SUSPEND,
     TEST_CALL_AUDIO_RESUME,
@@ -405,6 +406,12 @@ esp_err_t device_link_service_suspend(uint32_t timeout_ms)
 {
     assert(timeout_ms == TEST_SLEEP_TIMEOUT_MS);
     return _test_scripted_call(TEST_CALL_DEVICE_LINK_SUSPEND);
+}
+
+esp_err_t device_link_service_prepare_shutdown(uint32_t timeout_ms)
+{
+    assert(timeout_ms == TEST_SLEEP_TIMEOUT_MS);
+    return _test_scripted_call(TEST_CALL_DEVICE_LINK_PREPARE_SHUTDOWN);
 }
 
 esp_err_t device_link_service_resume(uint32_t timeout_ms)
@@ -1174,6 +1181,12 @@ static void _test_device_link_standby_participant(void)
     };
     _test_expect_trace(prepare, TEST_ARRAY_SIZE(prepare));
 
+    /* A radio transition after admission must still cancel the commit.
+     * The normal completion path then rolls back every suspended service. */
+    s_test.device_link_active = true;
+    assert(!config.commit_guard(59U, config.commit_context));
+    assert(s_test.commit_generation == 58U);
+    s_test.device_link_active = false;
     _test_clear_trace();
     assert(_test_complete(&config) == ESP_OK);
     const test_call_t complete[] =
@@ -1219,14 +1232,18 @@ static void _test_device_link_standby_participant(void)
 int main(void)
 {
     /* A P4 shutdown drains the same services without requiring a sleep
-     * descriptor, pausing physical keys or entering light sleep. */
+     * descriptor, pausing physical keys or entering light sleep. An active
+     * link can veto standby but still allows explicit shutdown. */
     _test_reset();
+    app_runtime_pm_set_device_link_participant(true);
+    s_test.device_link_active = true;
     assert(app_runtime_pm_prepare_shutdown(1000000) == ESP_OK);
     assert(app_runtime_pm_restore_shutdown() == ESP_OK);
     const test_call_t shutdown[] =
     {
-        TEST_CALL_CHORE_SUSPEND, TEST_CALL_POWER_SUSPEND,
-        TEST_CALL_POWER_RESUME, TEST_CALL_CHORE_RESUME,
+        TEST_CALL_CHORE_SUSPEND, TEST_CALL_DEVICE_LINK_PREPARE_SHUTDOWN,
+        TEST_CALL_POWER_SUSPEND, TEST_CALL_POWER_RESUME,
+        TEST_CALL_DEVICE_LINK_RESUME, TEST_CALL_CHORE_RESUME,
     };
     _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
     _test_config_and_bridges();
