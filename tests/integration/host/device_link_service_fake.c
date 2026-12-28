@@ -25,6 +25,16 @@ static host_device_link_context_t s_device_link =
     .lock = PTHREAD_MUTEX_INITIALIZER,
 };
 
+static void _host_device_link_clear_connection_locked(void)
+{
+    s_device_link.status.client_connected = false;
+    s_device_link.status.authenticated = false;
+    s_device_link.status.control_ready = false;
+    s_device_link.status.recovery_pending = false;
+    s_device_link.status.fast_reconnect = false;
+    s_device_link.status.activity_flags = 0U;
+}
+
 static void _host_device_link_next_generation_locked(void)
 {
     ++s_device_link.status.generation;
@@ -159,6 +169,7 @@ esp_err_t device_link_service_open_window(void)
         return ESP_ERR_INVALID_STATE;
     }
     ++s_device_link.open_count;
+    s_device_link.status.fast_reconnect = false;
     s_device_link.status.state = DEVICE_LINK_SERVICE_STATE_WINDOW;
     s_device_link.status.last_error = ESP_OK;
     s_device_link.status.window_remaining_ms = 120000U;
@@ -184,6 +195,7 @@ esp_err_t device_link_service_set_enabled(bool enabled, uint32_t timeout_ms)
         if (s_device_link.status.revoke_pending)
         {
             s_device_link.status.bound = false;
+            _host_device_link_clear_connection_locked();
             s_device_link.status.revoke_pending = false;
             s_device_link.status.revoke_error = ESP_OK;
         }
@@ -196,7 +208,7 @@ esp_err_t device_link_service_set_enabled(bool enabled, uint32_t timeout_ms)
         s_device_link.status.state = DEVICE_LINK_SERVICE_STATE_DISABLED;
         s_device_link.status.active = false;
         s_device_link.status.window_remaining_ms = 0U;
-        s_device_link.status.client_connected = false;
+        _host_device_link_clear_connection_locked();
     }
     else
     {
@@ -226,7 +238,7 @@ esp_err_t device_link_service_close_window(void)
     s_device_link.status.last_error = ESP_OK;
     s_device_link.status.window_remaining_ms = 0U;
     s_device_link.status.active = false;
-    s_device_link.status.client_connected = false;
+    _host_device_link_clear_connection_locked();
     _host_device_link_next_generation_locked();
     status = s_device_link.status;
     (void)pthread_mutex_unlock(&s_device_link.lock);
@@ -246,6 +258,7 @@ esp_err_t device_link_service_revoke_binding(void)
     if (!s_device_link.status.revoke_pending)
     {
         s_device_link.status.bound = false;
+        _host_device_link_clear_connection_locked();
     }
     s_device_link.status.last_error = ESP_OK;
     _host_device_link_next_generation_locked();

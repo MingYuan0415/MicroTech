@@ -353,10 +353,16 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
 `attempt_index`/`attempt_total` 上报的回退游标）、`sim.switcher {get?|action?}`（任务切换器可见性/显示/清空）、
  `sim.control_center {get?|action: show|hide}`（控制中心可见性/打开/关闭；顶部下拉手势
  也可用 `sim.touch` 的 `down`/`move`/`up` 或 CLI 的 `--swipe` 复现）、
-`sim.set_bluetooth {available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?}`、
+`sim.set_bluetooth {available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?,
+authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}`、
 `sim.offer_pairing {token?,passkey?}`、`sim.exit`。客户端：
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。
+
+已绑定时将 `client_connected` 设为 true，默认将 `authenticated` 和 `control_ready`
+都设为 true。将其中一项显式设为 false 可模拟验证中或等待 App 就绪。`recovery_pending`
+会清除这两个状态。`fast_reconnect` 仅在配对窗口外且未连接时生效。活动位 1、2、4、8
+分别表示文件、网络、播放和诊断。
 
 天气服务初始化后，`sim.ping` 会包含 `weather_generation` 和 `weather_result`。
 `sim.ping` 还返回 `network_ready`、`weather_state`、`weather_failure`、`active_app`、

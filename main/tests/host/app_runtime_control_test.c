@@ -182,6 +182,13 @@ static void _test_bluetooth(void)
 
     s_device_link.client_connected = true;
     assert(ops.get_bluetooth(&state) == ESP_OK);
+    assert(state == APP_MANAGER_RADIO_VERIFYING);
+    s_device_link.recovery_pending = true;
+    assert(ops.get_bluetooth(&state) == ESP_OK);
+    assert(state == APP_MANAGER_RADIO_RECOVERING);
+    s_device_link.recovery_pending = false;
+    s_device_link.authenticated = true;
+    assert(ops.get_bluetooth(&state) == ESP_OK);
     assert(state == APP_MANAGER_RADIO_CONNECTED);
 
     assert(ops.get_bluetooth(NULL) == ESP_ERR_INVALID_ARG);

@@ -138,6 +138,12 @@ static const app_product_config_t s_product_config =
         .runtime_port = NULL,
         .task_priority = APP_PRODUCT_DEVICE_LINK_TASK_PRIORITY,
         .window_ms = DEVICE_LINK_SERVICE_WINDOW_MS,
+        .recovery = {
+            .authentication_timeout_ms = 30000U,
+            .authentication_grace_ms = 5000U,
+            .recovery_cooldown_ms = 120000U,
+            .reconnect_cooldown_ms = 300000U,
+        },
         .firmware_major = 0U,
         .firmware_minor = 1U,
         .firmware_patch = 0U,

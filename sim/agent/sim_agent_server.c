@@ -1523,6 +1523,16 @@ static cJSON *_handle(cJSON *request, bool *ok)
                                      params, "client_connected");
         const cJSON *remaining = cJSON_GetObjectItemCaseSensitive(
                                      params, "window_remaining_ms");
+        const cJSON *authenticated = cJSON_GetObjectItemCaseSensitive(
+                                         params, "authenticated");
+        const cJSON *control_ready = cJSON_GetObjectItemCaseSensitive(
+                                         params, "control_ready");
+        const cJSON *recovery_pending = cJSON_GetObjectItemCaseSensitive(
+                                            params, "recovery_pending");
+        const cJSON *fast_reconnect = cJSON_GetObjectItemCaseSensitive(
+                                          params, "fast_reconnect");
+        const cJSON *activity_flags = cJSON_GetObjectItemCaseSensitive(
+                                          params, "activity_flags");
         status.available = !cJSON_IsFalse(available);
         status.transitioning = false;
         status.policy_error = ESP_OK;
@@ -1559,9 +1569,32 @@ static cJSON *_handle(cJSON *request, bool *ok)
         {
             status.window_remaining_ms = (uint32_t)remaining->valuedouble;
         }
-        status.state = status.active ? DEVICE_LINK_SERVICE_STATE_WINDOW :
-                       (status.enabled ? DEVICE_LINK_SERVICE_STATE_ADVERTISING :
-                        DEVICE_LINK_SERVICE_STATE_DISABLED);
+        status.enabled = status.available && status.enabled;
+        status.client_connected = status.enabled && status.client_connected;
+        status.active = status.enabled && status.active;
+        const bool bound_link = status.client_connected && status.bound &&
+                                !status.binding_unknown && !status.revoke_pending;
+        /* Legacy scenarios inject a fully usable bound ACL in one step. */
+        status.recovery_pending = bound_link && !status.active &&
+                                  (cJSON_IsBool(recovery_pending) ? cJSON_IsTrue(recovery_pending) :
+                                   status.recovery_pending && !cJSON_IsTrue(connected) && !cJSON_IsTrue(authenticated));
+        status.authenticated = bound_link && !status.recovery_pending &&
+                               (cJSON_IsBool(authenticated) ? cJSON_IsTrue(authenticated) :
+                                cJSON_IsTrue(connected) || status.authenticated);
+        status.control_ready = status.authenticated &&
+                               (cJSON_IsBool(control_ready) ? cJSON_IsTrue(control_ready) :
+                                cJSON_IsTrue(connected) || status.control_ready);
+        status.activity_flags = !status.authenticated ? 0U :
+                                (cJSON_IsNumber(activity_flags) ? (activity_flags->valueint & 0x0F) :
+                                 status.activity_flags);
+        status.fast_reconnect = status.enabled && status.bound && !status.client_connected &&
+                                !status.active && !status.revoke_pending && !status.binding_unknown &&
+                                (cJSON_IsBool(fast_reconnect) ? cJSON_IsTrue(fast_reconnect) :
+                                 status.fast_reconnect && !cJSON_IsBool(connected));
+        status.state = status.client_connected ? DEVICE_LINK_SERVICE_STATE_CONNECTED :
+                       status.active ? DEVICE_LINK_SERVICE_STATE_WINDOW :
+                       status.enabled ? DEVICE_LINK_SERVICE_STATE_ADVERTISING :
+                       DEVICE_LINK_SERVICE_STATE_DISABLED;
         status.pending_confirmation = false;
         status.confirmation_token = 0U;
         status.generation = status.generation + 1U;

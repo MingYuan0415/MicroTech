@@ -471,10 +471,18 @@ visibility/display/clear), `sim.control_center {get?|action: show|hide}`
 (control center visibility/open/close; the top pull-down gesture can also be
 reproduced with `sim.touch` `down`/`move`/`up` or the `--swipe` CLI option),
 `sim.set_bluetooth
-{available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?}`,
+{available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?,
+authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}`,
 `sim.offer_pairing {token?,passkey?}`, `sim.exit`. Client:
 `python3 sim/tools/simctl.py <command>`; the query client also accepts
 `simctl find`, `simctl inspect`, `simctl hit-test`, and `simctl query-geometry`.
+
+For a bound phone, setting `client_connected` to true defaults both
+`authenticated` and `control_ready` to true. Set either explicitly to false
+to exercise verification or the wait for app readiness. `recovery_pending`
+clears both facts. `fast_reconnect` applies while disconnected outside the
+pairing window. Activity bits 1, 2, 4 and 8 represent file, network,
+playback and diagnostics.
 
 `sim.ping` returns `network_ready`, `weather_state`, `weather_failure`,
 `weather_generation` and `weather_result` when initialized, `active_app`, `ci`,

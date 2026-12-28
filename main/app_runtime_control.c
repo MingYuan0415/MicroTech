@@ -85,9 +85,17 @@ static esp_err_t _control_get_bluetooth(app_manager_radio_state_t *state)
     {
         *state = APP_MANAGER_RADIO_OFF;
     }
-    else if (status.client_connected)
+    else if (status.recovery_pending)
+    {
+        *state = APP_MANAGER_RADIO_RECOVERING;
+    }
+    else if (status.authenticated)
     {
         *state = APP_MANAGER_RADIO_CONNECTED;
+    }
+    else if (status.client_connected)
+    {
+        *state = APP_MANAGER_RADIO_VERIFYING;
     }
     else
     {

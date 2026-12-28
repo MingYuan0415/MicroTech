@@ -5,6 +5,22 @@
       "page": "root",
       "states": [
         {
+          "name": "bluetooth_verifying",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "authenticated": false}],
+          "seed": [],
+          "expect_rows": [["蓝牙", "正在验证"]],
+          "single_line": ["正在验证"]
+        },
+        {
+          "name": "bluetooth_recovering",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "recovery_pending": true}],
+          "seed": [],
+          "expect_rows": [["蓝牙", "正在恢复"]],
+          "single_line": ["正在恢复"]
+        },
+        {
           "name": "bluetooth_revoke",
           "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "revoke_pending": true, "active": false}],
           "seed": [],
@@ -1953,6 +1969,30 @@
           "allow_disabled": []
         },
         {
+          "name": "verifying",
+          "fresh": true,
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true, "authenticated": false}],
+          "expect_visible": ["正在验证", "等待手机验证", "解除绑定"],
+          "expect_absent": ["手机已连接", "配对手机"],
+          "single_line": ["正在验证", "等待手机验证"]
+        },
+        {
+          "name": "recovering",
+          "fresh": true,
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true, "recovery_pending": true}],
+          "expect_visible": ["正在恢复", "等待手机重连", "解除绑定"],
+          "expect_absent": ["手机已连接", "正在验证", "配对手机"],
+          "single_line": ["正在恢复", "等待手机重连"]
+        },
+        {
+          "name": "authenticated",
+          "fresh": true,
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "active": false, "client_connected": true, "authenticated": true, "control_ready": false}],
+          "expect_visible": ["已连接", "手机已连接", "解除绑定"],
+          "expect_absent": ["正在验证", "正在恢复", "配对手机"],
+          "single_line": ["已连接", "手机已连接"]
+        },
+        {
           "name": "off_bound",
           "seed": [{"cmd": "set_bluetooth", "enabled": false, "bound": true, "active": false}],
           "expect_visible": ["已关闭", "已绑定，已暂停连接", "解除绑定"],
@@ -2605,6 +2645,28 @@
           "single_line": ["23:59", "12月31日 周四", "Wi-Fi", "蓝牙", "亮度", "音量", "100%", "静音", "熄屏"],
           "allow_disabled": [],
           "expect_image": ["0x578A", "0x5785"]
+        },
+        {
+          "name": "control_center_verifying",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "authenticated": false},
+            {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["蓝牙", "正在验证"],
+          "single_line": ["正在验证"]
+        },
+        {
+          "name": "control_center_recovering",
+          "fresh": true,
+          "seed": [
+            {"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "recovery_pending": true},
+            {"cmd": "call", "method": "sim.control_center", "params": {"action": "show"}},
+            {"cmd": "step", "ms": 330}
+          ],
+          "expect_visible": ["蓝牙", "正在恢复"],
+          "single_line": ["正在恢复"]
         },
         {
           "name": "control_center_muted",
@@ -5219,6 +5281,33 @@
       "app": "setup",
       "page": "provisioning",
       "states": [
+        {
+          "name": "verifying",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "authenticated": false}],
+          "seed": [],
+          "expect_visible": ["已绑定", "等待手机验证", "改用本机配网"],
+          "expect_absent": ["用手机为设备连接 Wi-Fi", "重新配对"],
+          "single_line": ["等待手机验证"]
+        },
+        {
+          "name": "recovering",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "recovery_pending": true}],
+          "seed": [],
+          "expect_visible": ["已绑定", "等待手机重连", "改用本机配网"],
+          "expect_absent": ["用手机为设备连接 Wi-Fi", "重新配对"],
+          "single_line": ["等待手机重连"]
+        },
+        {
+          "name": "waiting_for_control",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": true, "client_connected": true, "authenticated": true, "control_ready": false}],
+          "seed": [],
+          "expect_visible": ["已绑定", "等待 App 就绪", "改用本机配网"],
+          "expect_absent": ["用手机为设备连接 Wi-Fi", "重新配对"],
+          "single_line": ["等待 App 就绪"]
+        },
         {
           "name": "revoke_pending",
           "fresh": true,

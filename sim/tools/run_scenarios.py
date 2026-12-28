@@ -1079,6 +1079,8 @@ class Runner:
                       {k: step[k] for k in
                        ('available', 'enabled', 'desired_enabled', 'transitioning',
                         'policy_error', 'bound', 'active', 'client_connected',
+                        'authenticated', 'control_ready', 'recovery_pending',
+                        'fast_reconnect', 'activity_flags',
                         'binding_unknown', 'revoke_pending', 'revoke_error',
                         'window_remaining_ms') if k in step})
         elif cmd == 'offer_pairing':
