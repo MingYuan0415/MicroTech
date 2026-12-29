@@ -55,6 +55,20 @@ def _serial_module(serial_cls):
     return module
 
 
+def _list_ports_modules(comports, serial_cls=None):
+    serial = _serial_module(serial_cls or mock.Mock(side_effect=AssertionError))
+    tools = types.ModuleType("serial.tools")
+    list_ports = types.ModuleType("serial.tools.list_ports")
+    list_ports.comports = comports
+    tools.list_ports = list_ports
+    serial.tools = tools
+    return {
+        "serial": serial,
+        "serial.tools": tools,
+        "serial.tools.list_ports": list_ports,
+    }
+
+
 class IdentityTest(unittest.TestCase):
     def test_rom_and_application_identity(self):
         for serial in ("AA:BB:CC:DD:EE:FF", "aabbccddeeff", "AAbbCCddeeFF"):
@@ -203,6 +217,45 @@ class WaitForTest(unittest.TestCase):
         access.assert_called_with("/dev/ttyACM0", os.R_OK | os.W_OK)
         self.assertTrue(clock.sleeps)
 
+    def test_wait_for_recovers_from_transient_comports_errors(self):
+        clock = FakeClock()
+        target = _descriptor(device="/dev/ttyACM2")
+        wrong_mac = _descriptor(serial="11:22:33:44:55:66",
+                                device="/dev/ttyACM3")
+        wrong_mode = _descriptor(pid=0x4001, product="MicroTech ESP-Mosaico",
+                                 device="/dev/ttyACM4")
+        comports = mock.Mock(side_effect=[
+            TypeError("detach"), ValueError("detach"),
+            [wrong_mac, wrong_mode], [target],
+        ])
+        with _fake_time(clock), \
+                mock.patch.dict(sys.modules, _list_ports_modules(comports)), \
+                mock.patch.object(mosaico.os, "access", return_value=True):
+            port = mosaico.wait_for("aa:bb:cc:dd:ee:ff", mosaico.ROM, 2.0)
+        self.assertEqual(port, "/dev/ttyACM2")
+        self.assertEqual(comports.call_count, 4)
+
+    def test_wait_for_times_out_on_sustained_malformed_scans(self):
+        for error in (TypeError("bad scan"), ValueError("bad scan")):
+            with self.subTest(error=type(error)):
+                clock = FakeClock()
+                comports = mock.Mock(side_effect=error)
+                with _fake_time(clock), \
+                        mock.patch.dict(sys.modules,
+                                        _list_ports_modules(comports)):
+                    with self.assertRaises(TimeoutError):
+                        mosaico.wait_for("aa:bb:cc:dd:ee:ff", mosaico.ROM, 0.5)
+                self.assertGreaterEqual(clock.now, 0.5)
+                self.assertTrue(clock.sleeps)
+
+    def test_devices_reports_incomplete_descriptor_scans(self):
+        for error in (FileNotFoundError(), TypeError("bad scan"), ValueError("bad scan")):
+            with self.subTest(error=type(error)):
+                comports = mock.Mock(side_effect=error)
+                with mock.patch.dict(sys.modules, _list_ports_modules(comports)):
+                    with self.assertRaises(mosaico.PortScanError):
+                        mosaico._devices()
+
 
 class ConsoleTest(unittest.TestCase):
     MAC = "aa:bb:cc:dd:ee:ff"
@@ -253,6 +306,26 @@ class ConsoleTest(unittest.TestCase):
                 mosaico.console("/dev/ttyACM0", reset=True)
         self.assertEqual(events[-2:], [("write", b"\x1bMT-RESTART\n"), "exit"])
         wait_for.assert_not_called()
+
+    def test_console_reset_failed_scan_is_not_a_detach(self):
+        clock, events = FakeClock(), []
+        app_desc = _descriptor(pid=0x4001, product="MicroTech ESP-Mosaico",
+                               serial=self.MAC.upper())
+        comports = mock.Mock(side_effect=[
+            TypeError("mid-detach"), [app_desc], [],
+        ])
+        modules = _list_ports_modules(
+            comports, lambda *a, **k: _CaptureSerial(events, None, *a, **k))
+        with _fake_time(clock), \
+                mock.patch.dict(sys.modules, modules), \
+                mock.patch.object(mosaico, "probe", return_value=self.APP), \
+                mock.patch.object(mosaico, "wait_for",
+                                  return_value="/dev/ttyACM9") as wait_for:
+            port = mosaico.console("/dev/ttyACM0", reset=True)
+        self.assertEqual(port, "/dev/ttyACM9")
+        self.assertEqual(comports.call_count, 3)
+        self.assertEqual(events.count(("write", b"\x1bMT-RESTART\n")), 1)
+        self.assertEqual(wait_for.call_count, 1)
 
 
 class _DownloadSerial:

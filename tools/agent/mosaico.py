@@ -39,9 +39,22 @@ def identity(port) -> dict[str, str] | None:
     return {"device": port.device, "mode": mode, "mac": mac, "chip": "ESP32-S31"}
 
 
-def _devices() -> list[dict[str, str]]:
+class PortScanError(OSError):
+    """A USB descriptor vanished before pyserial finished enumeration."""
+
+
+def serial_ports() -> list:
     from serial.tools import list_ports
-    return [info for port in list_ports.comports() if (info := identity(port))]
+    try:
+        return list_ports.comports()
+    except (FileNotFoundError, TypeError, ValueError) as exc:
+        # Linux SysFS reads idVendor/idProduct separately from listing the
+        # devices. A detach can leave int(value, 16) with None or empty text.
+        raise PortScanError("USB descriptors changed during enumeration") from exc
+
+
+def _devices() -> list[dict[str, str]]:
+    return [info for port in serial_ports() if (info := identity(port))]
 
 
 def probe(port: str) -> dict[str, str]:
@@ -56,7 +69,11 @@ def wait_for(mac: str, mode: str | None, timeout: float) -> str:
     deadline = time.monotonic() + timeout
     denied = None
     while time.monotonic() < deadline:
-        found = [d["device"] for d in _devices() if d["mac"] == mac and (mode is None or d["mode"] == mode)]
+        try:
+            devices = _devices()
+        except PortScanError:
+            devices = []
+        found = [d["device"] for d in devices if d["mac"] == mac and (mode is None or d["mode"] == mode)]
         if len(found) > 1:
             raise OSError(f"ambiguous USB {mode or 'Mosaico'} ports for {mac}")
         if found:
@@ -147,8 +164,12 @@ def console(port: str, *, reset: bool) -> str:
         # recording. Require its disappearance before accepting a new boot.
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            if not any(d["mode"] == APP and d["mac"] == info["mac"] for d in _devices()):
-                break
+            try:
+                if not any(d["mode"] == APP and d["mac"] == info["mac"] for d in _devices()):
+                    break
+            except PortScanError:
+                # An incomplete scan cannot confirm that the old CDC is gone.
+                pass
             time.sleep(0.05)
         else:
             raise TimeoutError("application did not disconnect after the CDC restart request")

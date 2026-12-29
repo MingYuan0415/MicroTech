@@ -1626,7 +1626,9 @@ def _device_build_meta() -> dict[str, object]:
 
 def _device_serial_ports() -> list[dict[str, str]]:
     try:
-        from serial.tools import list_ports  # type: ignore
+        ports = mosaico.serial_ports()
+    except mosaico.PortScanError:
+        return []
     except ImportError:
         dev = Path("/dev")
         return [{"device": str(path), "description": "serial"}
@@ -1634,7 +1636,7 @@ def _device_serial_ports() -> list[dict[str, str]]:
                 for path in sorted(dev.glob(pattern))]
     return [
         {"device": port.device, "description": port.description or ""}
-        for port in list_ports.comports()
+        for port in ports
     ]
 
 
