@@ -41,6 +41,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
@@ -51,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from sim.tools import build_context
 from tools import format_sources
-from tools.agent import mosaico, products, verify
+from tools.agent import device_watch, mosaico, products, verify, watch_images, watch_store, watch_wsl
 
 BUILD_ROOT = Path(os.environ.get("MT_BUILD_ROOT", ROOT / "build" / "agent"))
 LOG_ROOT = Path(os.environ.get("MT_LOG_ROOT", ROOT / ".cache" / "agent" / "logs"))
@@ -2016,7 +2017,7 @@ def _device_monitor_lines(rc: int, log: Path, expect: str | None,
     return lines
 
 
-_NORMAL_BOOT_REASONS = {"POWERON", "USB", "SW", "EXT", "JTAG", "DEEPSLEEP"}
+_NORMAL_BOOT_REASONS = watch_store.NORMAL_REASONS
 _MONITOR_TIMESTAMP_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\s+"
 )
@@ -2086,19 +2087,34 @@ def _boot_banner_check(log: Path, meta: dict[str, object]) -> tuple[list[str], b
 
 
 def _mosaico_read(port: str, log: Path, reset: bool, seconds: float | None,
-                  *, follow: bool = False, expect: str | None = None) -> int:
+                  *, follow: bool = False, expect: str | None = None,
+                  watch: device_watch.Client | None = None, since: float | None = None) -> int:
     """CDC needs asserted DTR for log delivery. Monitor reset pulses are unsafe here."""
     def matches(line: str) -> bool:
         raw = _strip_monitor_timestamp(_strip_ansi(line))
         return any(re.search(expect, text) for text in (raw, _strip_monitor_message_prefix(raw)))
 
     try:
-        port = mosaico.console(port, reset=reset)
-        ok = mosaico.capture(port, log, seconds, boot=False, follow=follow,
-                             match=matches if expect is not None else None)
+        match = matches if expect is not None else None
+        if watch:
+            cursor = watch.request("reset" if reset else "status")
+
+            def chunks():
+                if since is not None:
+                    session = watch.device / "sessions" / cursor["session"]
+                    yield from watch_store.history(watch.device, since,
+                                                   (session, cursor["index"], cursor["offset"]))
+                    if not follow:
+                        return
+                yield from watch.chunks(cursor, seconds)
+
+            ok = mosaico.consume(chunks(), log, boot=False, follow=follow, match=match)
+        else:
+            port = mosaico.console(port, reset=reset)
+            ok = mosaico.capture(port, log, seconds, boot=False, follow=follow, match=match)
         return 0 if ok else 124
     except OSError as error:
-        with log.open("a", encoding="utf-8") as stream:
+        with _open_log(log, append=True) as stream:
             stream.write(f"\nCDC capture failed: {error}\n")
         return 1
 
@@ -2120,6 +2136,26 @@ def _mosaico_boot_check(log: Path, meta: dict[str, object], *,
     return lines, ok
 
 
+def _watch_log_summary(log: Path, rc: int, pattern: re.Pattern | None) -> tuple[int, list[str]]:
+    """Bound memory for a full history replay or a long --follow capture."""
+    tail = deque(maxlen=12)
+    matches = []
+    seen = False
+    with log.open(encoding="utf-8", errors="replace") as stream:
+        while line := stream.readline(65536):
+            line = _strip_ansi(line.rstrip("\r\n"))
+            seen |= bool(line.strip())
+            if pattern is None:
+                tail.append(_cap_line(line))
+            elif len(matches) <= SUMMARY_MAX_LINES and pattern.search(line):
+                matches.append(_cap_line(line))
+    if rc == 0 and not seen:
+        return 1, ["[FAIL] device logs: no serial output captured"]
+    headline = {0: "[PASS] device logs", 124: "[TIMEOUT] device monitor",
+                130: "[INTERRUPTED] device monitor stopped by user"}.get(rc, f"[FAIL] device logs rc={rc}")
+    return rc, [headline, *(f"  {line}" for line in (tail if pattern is None else matches))]
+
+
 def _cmd_device_logs(args: argparse.Namespace) -> int:
     if args.timeout is not None and args.timeout <= 0:
         raise UsageError("--timeout must be greater than zero")
@@ -2131,18 +2167,32 @@ def _cmd_device_logs(args: argparse.Namespace) -> int:
             pattern = re.compile(args.grep)
         except re.error as error:
             raise UsageError(f"invalid --grep: {error}") from error
-    port = _device_port(args.port, required=True)
-    meta = _device_build_meta()
+    watch = getattr(args, "watch", None)
+    since = None
+    if getattr(args, "since", None) is not None:
+        duration = re.fullmatch(r"([1-9][0-9]{0,7})([smh]?)", args.since)
+        if not duration or args.reset:
+            raise UsageError("--since needs a duration such as 30s, 5m or 1h without --reset")
+        since = time.time() - int(duration[1]) * {"": 1, "s": 1, "m": 60, "h": 3600}[duration[2]]
+        if not watch and args.follow:
+            raise UsageError("--since --follow requires an active watch")
+    port = args.port if watch or since is not None else _device_port(args.port, required=True)
+    meta = {} if watch or since is not None else _device_build_meta()
     elf = Path(str(meta.get("app_elf") or ROOT / "build/microtech.elf"))
-    if not elf.is_file():
+    if not watch and since is None and not elf.is_file():
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     log = _new_log("device-logs")
     started = time.monotonic()
     try:
-        if meta.get("target") == mosaico.TARGET:
+        if since is not None and not watch:
+            device = _history_device(args.port)
+            mosaico.consume(watch_store.history(device, since), log, boot=False)
+            rc = 0
+        elif watch or meta.get("target") == mosaico.TARGET:
             seconds = args.timeout if args.follow else min(args.seconds, args.timeout or args.seconds)
-            rc = _mosaico_read(port, log, args.reset, seconds, follow=args.follow)
-            if rc == 0 and args.timeout and (args.follow or args.timeout < args.seconds):
+            rc = _mosaico_read(port, log, args.reset, seconds, follow=args.follow,
+                               watch=watch, since=since)
+            if rc == 0 and args.timeout and (args.follow or (since is None and args.timeout < args.seconds)):
                 rc = 124
         elif args.follow:
             command = _device_monitor_command(port, args.reset, elf)
@@ -2158,6 +2208,9 @@ def _cmd_device_logs(args: argparse.Namespace) -> int:
             )
     except KeyboardInterrupt:
         rc = 130
+    if watch or since is not None:
+        rc, lines = _watch_log_summary(log, rc, pattern)
+        return _finish(lines, log, "device logs", "follow" if args.follow else "snapshot", rc, started)
     rc = _normalize_monitor_rc(rc, log)
     # A log capture with no device output is not evidence, even when the
     # monitor process itself exits cleanly (for example on a disconnected
@@ -2191,10 +2244,11 @@ def _monitor_command_expect(expect: str) -> str:
 def _cmd_device_monitor(args: argparse.Namespace) -> int:
     if args.timeout <= 0:
         raise UsageError("--timeout must be greater than zero")
-    port = _device_port(args.port, required=True)
-    meta = _device_build_meta()
+    watch = getattr(args, "watch", None)
+    port = _device_port(args.port, required=not watch)
+    meta = {} if watch else _device_build_meta()
     elf = Path(str(meta.get("app_elf") or ROOT / "build/microtech.elf"))
-    if not elf.is_file():
+    if not watch and not elf.is_file():
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     try:
         re.compile(args.expect)
@@ -2202,8 +2256,8 @@ def _cmd_device_monitor(args: argparse.Namespace) -> int:
         raise UsageError(f"invalid --expect expression: {error}") from error
     log = _new_log("device-monitor")
     started = time.monotonic()
-    if meta.get("target") == mosaico.TARGET:
-        rc = _mosaico_read(port, log, args.reset, args.timeout, expect=args.expect)
+    if watch or meta.get("target") == mosaico.TARGET:
+        rc = _mosaico_read(port, log, args.reset, args.timeout, expect=args.expect, watch=watch)
     else:
         # Match the raw line so anchored expressions such as ^boot id= work.
         command = _device_monitor_command(port, args.reset, elf, timestamps=False)
@@ -2219,40 +2273,78 @@ def _cmd_device_monitor(args: argparse.Namespace) -> int:
     return _finish(lines, log, "device monitor", args.expect, rc, started)
 
 
+def _decode_mosaico(raw: Path, elf: Path, log: Path, timeout: int, core: Path | None,
+                    *, append: bool = False) -> int:
+    command = [sys.executable, "-m", "esp_coredump", "--chip", mosaico.TARGET,
+               "info_corefile", "--core", str(raw), "--core-format", "raw"]
+    # IDE terminals can predate the installation of the S31 toolchain.
+    name = "riscv32-esp-elf-gdb"
+    if not shutil.which(name) and os.getenv("IDF_PATH"):
+        manifest = watch_store.read_json(Path(os.environ["IDF_PATH"]) / "tools/tools.json")
+        tools = Path(os.environ.get("IDF_TOOLS_PATH", Path.home() / ".espressif"))
+        for tool in manifest.get("tools", []):
+            if tool.get("name") == name:
+                for version in tool["versions"]:
+                    gdb = tools / "tools" / name / version["name"] / name / "bin" / name
+                    if version["status"] == "recommended" and os.access(gdb, os.X_OK):
+                        command += ["--gdb", str(gdb)]
+                        break
+    if core:
+        command += ["--save-core", str(core)]
+    return _run(command + [str(elf)], log, timeout, append=append)[0]
+
+
 def _mosaico_crash(port: str, build: Path, elf: Path, log: Path,
-                   timeout: int, save_core: str | None) -> tuple[int, list[str]]:
+                   timeout: int, save_core: str | None, *,
+                   watch: device_watch.Client | None = None,
+                   partition: dict | None = None) -> tuple[int, list[str]]:
     """Read the dump in one ROM session. The IDF decoder sees only local files."""
     details = []
     try:
-        offset, size = mosaico.coredump_region(_device_partition_info(build))
+        offset, size = mosaico.coredump_region(partition or _device_partition_info(build))
         probe = mosaico.probe(port)
         with tempfile.TemporaryDirectory(prefix="mt-coredump-") as tmp:
             raw = Path(tmp) / "flash.raw"
-            rom, tool = mosaico.rom_command(port, probe)
-            rc, _, _ = _run(tool + ["read-flash", hex(offset), str(size), str(raw)],
-                            log, timeout)
-            if rc:
-                return rc, [f"  ROM read failed on {rom}"]
-            try:
-                console = mosaico.wait_for(probe["mac"], mosaico.APP, 60)
-                details.append(f"  ROM: {rom}  CDC: {console}")
-            except OSError as error:
-                # A crashing application may never expose its CDC interface.
-                details.append(f"[WARN] dump read, application unavailable: {error}")
-            mosaico.trim_coredump(raw, size)
-            command = [sys.executable, "-m", "esp_coredump", "--chip", mosaico.TARGET,
-                       "info_corefile", "--core", str(raw), "--core-format", "raw"]
+            with watch.claim("crash") if watch else contextlib.nullcontext() as cursor:
+                if watch and (probe.get("mac") != cursor["mac"] or port != cursor["port"] or
+                              probe.get("mode") != cursor["mode"]):
+                    raise OSError("device changed before coredump read")
+                rom, tool = mosaico.rom_command(port, probe)
+                rc, _, _ = _run(tool + ["read-flash", hex(offset), str(size), str(raw)],
+                                log, timeout)
+                if rc:
+                    if watch:
+                        raise OSError(f"ROM read failed on {rom} (rc={rc})")
+                    return rc, [f"  ROM read failed on {rom}"]
+                # The next application may fail to enumerate. Preserve the
+                # completed read before waiting for it or launching a decoder.
+                invalid = None
+                try:
+                    mosaico.trim_coredump(raw, size)
+                except ValueError as error:
+                    invalid = error
+                if watch and not invalid:
+                    saved = watch_store.save_dump(watch.device, cursor, raw)
+                    details.append(f"  raw coredump: {_rel(saved)}")
+                    if saved.parent.name == cursor["session"]:
+                        details.append("  dump saved without attributing it to a new incident")
+                try:
+                    console = mosaico.wait_for(probe["mac"], mosaico.APP, 60)
+                    details.append(f"  ROM: {rom}  CDC: {console}")
+                except OSError as error:
+                    # A crashing application may never expose its CDC interface.
+                    details.append(f"[WARN] dump read, application unavailable: {error}")
+            if invalid:
+                raise invalid
             core = Path(tmp) / "decoded.core"
-            if save_core:
-                command += ["--save-core", str(core)]
-            rc, _, _ = _run(command + [str(elf)], log, timeout, append=True)
-            if rc:
+            rc = _decode_mosaico(raw, elf, log, timeout, core if save_core else None, append=True)
+            if rc and not watch:
                 # Keep evidence when the selected ELF does not match this boot.
                 saved = log.with_suffix(".raw")
                 raw.chmod(0o600)
                 shutil.move(raw, saved)
                 details.append(f"  raw coredump: {_rel(saved)}")
-            elif save_core:
+            elif not rc and save_core:
                 core.chmod(0o600)
                 shutil.move(core, save_core)
                 details.append(f"  saved core: {save_core}")
@@ -2264,28 +2356,77 @@ def _mosaico_crash(port: str, build: Path, elf: Path, log: Path,
 
 
 def _cmd_device_crash(args: argparse.Namespace) -> int:
+    if args.timeout <= 0:
+        raise UsageError("--timeout must be greater than zero")
+    if args.save_core is not None:
+        output = Path(args.save_core)
+        if not output.parent.is_dir() or not os.access(output.parent, os.W_OK) or output.is_dir():
+            raise UsageError("--save-core needs a file in a writable directory")
+    if getattr(args, "incident", None) is not None:
+        device = _history_device(args.port, incident=args.incident)
+        folder = device / "incidents" / str(args.incident)
+        raw = folder / "dump.raw"
+        event = watch_store.read_json(folder / "incident.json")
+        if not raw.is_file() or not event.get("stored_dump"):
+            raise UsageError("incident has no associated raw dump")
+        image = watch_images.resolve(device, event["stored_dump"]["elf"])
+        if not image:
+            raise UsageError("matching archived ELF unavailable")
+        if args.save_core and output.resolve() in (raw.resolve(), (image / "microtech.elf").resolve()):
+            raise UsageError("--save-core would replace the archived input")
+        log = _new_log("device-crash")
+        started = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="mt-offline-") as tmp:
+            core = Path(tmp) / "decoded.core" if args.save_core else None
+            rc = _decode_mosaico(raw, image / "microtech.elf", log, args.timeout, core)
+            if not rc and core:
+                core.chmod(0o600)
+                shutil.move(core, args.save_core)
+        return _crash_result(rc, log, started, f"incident {args.incident}",
+                             [f"  offline ELF: {image.name[:16]}"])
     meta = _device_build_meta()
     build = Path(str(meta.get("build_dir") or ROOT / "build"))
-    if not _device_coredump_enabled(build):
+    watch = getattr(args, "watch", None)
+    elf = Path(str(meta.get("app_elf") or ROOT / "build/microtech.elf"))
+    partition = None
+    if watch:
+        status = watch.request()
+        running = status["boot"].get("elf")
+        stored = status["dump"].get("elf")
+        image = watch_images.resolve(watch.device, running) if running else None
+        if image:
+            partition = watch_store.read_json(image / "build-context.json").get("coredump")
+            elf = image / "microtech.elf"
+        elif meta.get("target") != mosaico.TARGET:
+            raise UsageError("Mosaico build or matching archived partition layout required")
+        if stored and stored != running:
+            dump_image = watch_images.resolve(watch.device, stored)
+            if dump_image:
+                elf = dump_image / "microtech.elf"
+    if not (partition.get("enabled") if partition else _device_coredump_enabled(build)):
         print("[ENV] flash coredump is disabled; build with "
               "`mt.py build idf --coredump` or enable "
               "CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH in local sdkconfig")
         return 2
     port = _device_port(args.port, required=True)
-    elf = Path(str(meta.get("app_elf") or ROOT / "build/microtech.elf"))
     if not elf.is_file():
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     log = _new_log("device-crash")
     started = time.monotonic()
     timeout = max(args.timeout, 60)
     details = []
-    if meta.get("target") == mosaico.TARGET:
-        rc, details = _mosaico_crash(port, build, elf, log, timeout, args.save_core)
+    if watch or meta.get("target") == mosaico.TARGET:
+        rc, details = _mosaico_crash(port, build, elf, log, timeout, args.save_core,
+                                     watch=watch, partition=partition)
     else:
         command = ["idf.py", "-B", str(build), "coredump-info", "-p", port]
         if args.save_core:
             command.extend(["--save-core", args.save_core])
         rc, _, _ = _run(command, log, timeout)
+    return _crash_result(rc, log, started, port, details)
+
+
+def _crash_result(rc: int, log: Path, started: float, port: str, details: list[str]) -> int:
     if rc == 0:
         lines = ["[PASS] coredump decoded"]
     else:
@@ -2296,7 +2437,7 @@ def _cmd_device_crash(args: argparse.Namespace) -> int:
         # The tail lists unrelated tasks and memory segments.
         header, _, stack = body.partition("CURRENT THREAD STACK")
         lines.extend(f"  {line}" for line in header.splitlines()
-                     if line.startswith(("Crashed task", "Panic reason:")))
+                     if line.startswith(("Crashed task", "Panic reason:", "Crash happened in")))
         for line in stack.splitlines()[1:]:
             if line.startswith("="):
                 break
@@ -2307,6 +2448,16 @@ def _cmd_device_crash(args: argparse.Namespace) -> int:
     return _finish(lines, log, "device crash", port, rc, started)
 
 
+def _archive_image(device: Path, meta: dict) -> Path:
+    build = Path(meta["build_dir"])
+    context = watch_store.read_json(build / "build-context.json")
+    context.update(target=meta["target"], product=meta["product"],
+                   version=meta["app_version"], elf_sha256=meta["elf_sha256"],
+                   coredump={"enabled": _device_coredump_enabled(build),
+                             **_device_partition_info(build)})
+    return watch_images.archive(device, Path(meta["app_elf"]), meta["elf_sha256"], context)
+
+
 def _flash_mosaico(args: argparse.Namespace, before: dict[str, object],
                    log: Path, started: float) -> int:
     """Use one ROM session. An independent esptool probe may exit S31 download mode."""
@@ -2315,6 +2466,7 @@ def _flash_mosaico(args: argparse.Namespace, before: dict[str, object],
     mac = probe["mac"]
     build = Path(str(before["build_dir"]))
     written = False
+    watch = getattr(args, "watch", None)
     details: list[str] = []
     try:
         if before["product"] != mosaico.PRODUCT or not (build / "flash_args").is_file():
@@ -2335,26 +2487,39 @@ def _flash_mosaico(args: argparse.Namespace, before: dict[str, object],
                 if rc or Path(merged).stat().st_size != 16 * 1024 * 1024:
                     raise ValueError("could not prepare a 16 MiB NOR image")
                 image = ["--flash-size", "16MB", "0x0", merged]
-            rom, session = mosaico.rom_command(port, probe)
-            cmd = session + ["write-flash", "--compress", *image]
-            rc, _, _ = _run(cmd, log, args.timeout, cwd=build)
-            if rc:
-                return _finish([f"[FAIL] device flash rc={rc}", *_tail(_read_body(log), 18)],
-                               log, "device flash", port, rc, time.monotonic() - started)
-            written = True
-        console = mosaico.wait_for(mac, mosaico.APP, 60)
+            if watch:
+                archive = _archive_image(watch.device, _device_build_meta())
+                details.append(f"  image archive: {_rel(archive)}")
+            with watch.claim("flash") if watch else contextlib.nullcontext() as cursor:
+                if watch and (cursor["mac"] != mac or cursor["port"] != port or
+                              cursor["mode"] != probe["mode"]):
+                    raise OSError("selected device changed during flash preparation")
+                rom, session = mosaico.rom_command(port, probe)
+                cmd = session + ["write-flash", "--compress", *image]
+                rc, _, _ = _run(cmd, log, args.timeout, cwd=build)
+                if rc:
+                    if watch:
+                        raise OSError(f"device flash rc={rc}")
+                    return _finish([f"[FAIL] device flash rc={rc}", *_tail(_read_body(log), 18)],
+                                   log, "device flash", port, rc, time.monotonic() - started)
+                written = True
+                console = mosaico.wait_for(mac, mosaico.APP, 60)
         details.append(f"  mac: {mac}  ROM: {rom}  CDC: {console}")
         if args.monitor:
             monitor_log = log.with_name(log.stem + "-monitor.log")
             details.append(f"  monitor: {_rel(monitor_log)}")
-            mosaico.capture(console, monitor_log, args.monitor_timeout)
+            if watch:
+                mosaico.consume(watch.chunks(cursor, args.monitor_timeout), monitor_log)
+            else:
+                mosaico.capture(console, monitor_log, args.monitor_timeout)
             banner_lines, ok = _mosaico_boot_check(monitor_log, _device_build_meta())
             details.extend(banner_lines)
             if not ok:
                 raise ValueError(f"check the log, then verify a fresh boot with device smoke --port {console}")
     except (OSError, ValueError) as error:
         if not log.exists():
-            log.write_text(str(error) + "\n", encoding="utf-8")
+            with _open_log(log) as out:
+                out.write(str(error) + "\n")
         state = "verify (image written)" if written else "preparation"
         return _finish([f"[FAIL] device flash {state}", *details, str(error)],
                        log, "device flash", port, 1, time.monotonic() - started)
@@ -2469,13 +2634,19 @@ def _cmd_device_smoke(args: argparse.Namespace) -> int:
     started = time.monotonic()
     if meta.get("target") == mosaico.TARGET:
         try:
-            console = mosaico.console(port, reset=True)
-            mosaico.capture(console, log, args.seconds)
+            watch = getattr(args, "watch", None)
+            if watch:
+                cursor = watch.request("reset")
+                mosaico.consume(watch.chunks(cursor, args.seconds), log)
+            else:
+                console = mosaico.console(port, reset=True)
+                mosaico.capture(console, log, args.seconds)
             details, ok = _mosaico_boot_check(log, meta, software_reset=True)
         except OSError as error:
             details, ok = [str(error)], False
             if not log.exists():
-                log.write_text(str(error) + "\n", encoding="utf-8")
+                with _open_log(log) as out:
+                    out.write(str(error) + "\n")
         lines = ["[PASS] device smoke" if ok else "[FAIL] device smoke", *details]
         return _finish(lines, log, "device smoke", port, 0 if ok else 1, started)
     rc, seconds, _ = _run_with_input(
@@ -2706,8 +2877,130 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _history_device(port: str | None, *, incident: int | None = None) -> Path:
+    if port and incident is None:
+        info = mosaico.probe(port)
+        if info.get("mac"):
+            return watch_store.base() / info["mac"].replace(":", "")
+    devices = []
+    for path in watch_store.base().glob("*/state.json"):
+        if not watch_store.DEVICE_KEY.fullmatch(path.parent.name):
+            continue
+        state = watch_store.read_json(path)
+        # Archived incidents survive the owning session. Their offline
+        # selector uses only recorded ports, even when the board is present.
+        if incident is not None:
+            if not (path.parent / "incidents" / str(incident) / "incident.json").is_file():
+                continue
+        elif state.get("owner") != watch_store.owner():
+            continue
+        if port is None or port in (state.get("port"), state.get("initial")):
+            devices.append(path.parent)
+    if len(devices) != 1:
+        raise UsageError("select one recorded device with --port")
+    return devices[0]
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    who = watch_store.owner()
+    if args.action in ("start", "rules"):
+        port = _device_port(args.port, required=True)
+        if args.action == "rules":
+            info = mosaico.probe(port)
+            if not info.get("mac"):
+                raise UsageError(info["error"])
+            rules = watch_wsl.udev_rules(info["mac"], os.getuid())
+            print(json.dumps({"rules": rules}) if args.json else rules.rstrip())
+            return 0
+        state = device_watch.start(port, who)
+        device = watch_store.base() / state["mac"].replace(":", "")
+        # Capturing does not depend on the checkout having a local build.
+        meta = _device_build_meta()
+        if meta["target"] == mosaico.TARGET and meta["elf_sha256"]:
+            try:
+                _archive_image(device, meta)
+            except (OSError, ValueError) as exc:
+                state["archive_warning"] = str(exc)
+    else:
+        client = device_watch.find(args.port)
+        if args.action == "stop":
+            if client:
+                result = client.request("stop")
+                if result["operation"] in ("flash", "crash"):
+                    print(json.dumps(result) if args.json else "[PASS] watch stopping after " + result["operation"])
+                    return 0
+                deadline = time.monotonic() + 3
+                while watch_store.read_json(client.device / "state.json").get("running"):
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("watch is still stopping")
+                    time.sleep(0.05)
+            print(json.dumps({"running": False}) if args.json else "[PASS] watch stopped")
+            return 0
+        state = client.request() if client else {"running": False}
+    state.pop("owner", None)
+    state["pending"] = len(watch_store.pending(who, state.get("mac", "").replace(":", "") or None))
+    if args.json:
+        print(json.dumps(state))
+    elif state["running"]:
+        print(f"[PASS] device watch {state['operation'] or state['mode']} on {state['port']}")
+        print(f"  session: {state['session']}  pending: {state['pending']}")
+        if state["boot"]:
+            print(f"  boot: {state['boot']['id']} reason={state['boot']['reason']} elf={state['boot']['elf']}")
+        if state.get("dump"):
+            print(f"  stored dump: elf={state['dump']['elf']} {state.get('dump_status', '')}")
+        for key in ("error", "usb", "archive_warning"):
+            if state.get(key):
+                print(f"[WARN] {state[key]}")
+    else:
+        print(f"watch stopped, pending: {state['pending']}")
+    return 0
+
+
+def _cmd_events(args: argparse.Namespace) -> int:
+    who = watch_store.owner()
+    device = _history_device(args.port).name if args.port else None
+    if args.wait is not None and args.wait <= 0:
+        raise UsageError("--wait must be greater than zero")
+    deadline = time.monotonic() + (args.wait or 0)
+    while True:
+        events = watch_store.pending(who, device)
+        if events or time.monotonic() >= deadline:
+            break
+        time.sleep(0.2)
+    if args.ack is not None:
+        matches = [e for e in events if e["id"] == args.ack]
+        if len(matches) != 1:
+            raise UsageError("select one pending event by id and, if needed, --port")
+        watch_store.acknowledge(who, matches[0])
+        print(json.dumps({"ack": args.ack}) if args.json else f"[PASS] acknowledged #{args.ack}")
+        return 0
+    if args.json:
+        print(json.dumps(events))
+    elif events:
+        for event in events[-10:]:
+            print(device_watch.alert(event))
+    else:
+        print("no pending device alerts")
+    return 124 if args.wait and not events else 0
+
+
 def _cmd_device(args: argparse.Namespace) -> int:
-    return int(args.device_func(args))
+    try:
+        if (args.device_command in ("watch", "events") or getattr(args, "incident", None) is not None
+                or (args.device_command == "status" and not args.probe)
+                or (args.device_command == "flash" and not args.yes)):
+            return int(args.device_func(args))
+        args.watch = device_watch.find(args.port)
+        if args.watch:
+            args.port = args.watch.request()["port"]
+            if args.device_command in ("flash", "smoke") or getattr(args, "probe", False):
+                with _exclusive_lock(_idf_lock(), shared=True):
+                    if _device_build_meta()["target"] != mosaico.TARGET:
+                        raise UsageError("watched board requires the Mosaico build for this command")
+                    return int(args.device_func(args))
+        return int(args.device_func(args))
+    except (OSError, EOFError, ValueError, ImportError) as exc:
+        raise UsageError(f"device {args.device_command}: {exc}") from exc
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
@@ -3321,6 +3614,19 @@ def build_parser() -> argparse.ArgumentParser:
     device = sub.add_parser("device", help="inspect and debug a connected board")
     device_sub = device.add_subparsers(dest="device_command", required=True)
 
+    watch = device_sub.add_parser("watch", help="manage a persistent Mosaico console")
+    watch.add_argument("action", choices=("start", "status", "stop", "rules"))
+    watch.add_argument("--port")
+    watch.add_argument("--json", action="store_true")
+    watch.set_defaults(device_func=_cmd_watch)
+    events = device_sub.add_parser("events", help="list, wait for or acknowledge watch incidents")
+    events.add_argument("--port")
+    events.add_argument("--json", action="store_true")
+    event_mode = events.add_mutually_exclusive_group()
+    event_mode.add_argument("--wait", type=int, metavar="SECONDS")
+    event_mode.add_argument("--ack", type=int, metavar="ID")
+    events.set_defaults(device_func=_cmd_events)
+
     device_status = device_sub.add_parser("status", help="show build and board identity")
     device_status.add_argument("--port", default=None)
     device_status.add_argument("--probe", action="store_true",
@@ -3330,6 +3636,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     device_logs = device_sub.add_parser("logs", help="capture device logs")
     device_logs.add_argument("--port", default=None)
+    device_logs.add_argument("--since", help="read watch history, e.g. 30s, 5m or 1h")
     log_mode = device_logs.add_mutually_exclusive_group()
     log_mode.add_argument("--snapshot", action="store_true",
                           help="capture and exit (default)")
@@ -3356,6 +3663,7 @@ def build_parser() -> argparse.ArgumentParser:
     device_crash = device_sub.add_parser("crash", help="decode the flash coredump")
     device_crash.add_argument("--port", default=None)
     device_crash.add_argument("--save-core", default=None)
+    device_crash.add_argument("--incident", type=int, help="decode a saved incident offline")
     device_crash.add_argument("--timeout", type=int, default=300)
     device_crash.set_defaults(device_func=_cmd_device_crash)
 
@@ -3397,14 +3705,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    who = watch_store.owner()
     try:
-        return int(args.func(args))
+        with device_watch.command_lease(who):
+            return int(args.func(args))
     except UsageError as error:
         print(f"[ENV] {error}")
         return 2
     except KeyboardInterrupt:
         print("[ENV] interrupted")
         return 130
+    finally:
+        # Also surface pending incidents without a trusted project hook.
+        if not getattr(args, "json", False) and getattr(args, "device_command", "") != "events":
+            with contextlib.suppress(OSError):
+                alerts = watch_store.pending(who)
+                if alerts:
+                    print(device_watch.alert(alerts[-1]), file=sys.stderr)
+                    print(f"  {len(alerts)} pending. Run mt.py device events.", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 PRODUCT = "mosaico_reference"
@@ -51,14 +51,14 @@ def probe(port: str) -> dict[str, str]:
     return selected[0]
 
 
-def wait_for(mac: str, mode: str, timeout: float) -> str:
+def wait_for(mac: str, mode: str | None, timeout: float) -> str:
     """Allow a new OS port number while insisting on the selected eFuse MAC."""
     deadline = time.monotonic() + timeout
     denied = None
     while time.monotonic() < deadline:
-        found = [d["device"] for d in _devices() if d["mode"] == mode and d["mac"] == mac]
+        found = [d["device"] for d in _devices() if d["mac"] == mac and (mode is None or d["mode"] == mode)]
         if len(found) > 1:
-            raise OSError(f"ambiguous USB {mode} ports for {mac}")
+            raise OSError(f"ambiguous USB {mode or 'Mosaico'} ports for {mac}")
         if found:
             if os.access(found[0], os.R_OK | os.W_OK):
                 return found[0]
@@ -66,7 +66,7 @@ def wait_for(mac: str, mode: str, timeout: float) -> str:
         time.sleep(0.15)
     if denied:
         raise PermissionError(f"serial port {denied} needs read and write permission")
-    raise TimeoutError(f"waiting for {mode} USB port {mac}, check USB forwarding or BOOT mode")
+    raise TimeoutError(f"waiting for {mode or 'Mosaico'} USB port {mac}, check USB forwarding or BOOT mode")
 
 
 def download(port: str) -> None:
@@ -127,6 +127,12 @@ def trim_coredump(path: Path, size: int) -> None:
         stream.truncate(length)
 
 
+def request_restart(link) -> None:
+    command = b"\x1bMT-RESTART\n"
+    if link.write(command) != len(command):
+        raise OSError("incomplete CDC restart request")
+
+
 def console(port: str, *, reset: bool) -> str:
     """Restart through the runtime if requested and follow this board only."""
     info = probe(port)
@@ -135,10 +141,8 @@ def console(port: str, *, reset: bool) -> str:
     if not reset:
         return port
     import serial
-    command = b"\x1bMT-RESTART\n"
     with serial.Serial(port, baudrate=115200, write_timeout=1, exclusive=True) as link:
-        if link.write(command) != len(command):
-            raise OSError("incomplete CDC restart request")
+        request_restart(link)
         # The old port can still be present while the power worker saves a
         # recording. Require its disappearance before accepting a new boot.
         deadline = time.monotonic() + 10
@@ -156,13 +160,21 @@ def capture(port: str, output: Path, timeout: float | None, *, boot: bool = True
     """Read CDC directly, keeping DTR asserted and preserving the raw log."""
     import serial
     deadline = time.monotonic() + timeout if timeout is not None else None
+    with serial.Serial(port, baudrate=115200, timeout=0.15, exclusive=True) as link:
+        def chunks():
+            while deadline is None or time.monotonic() < deadline:
+                yield link.read(2048)
+        return consume(chunks(), output, boot=boot, follow=follow, match=match)
+
+
+def consume(chunks: Iterable[bytes], output: Path, *, boot: bool = True,
+            follow: bool = False, match: Callable[[str], bool] | None = None) -> bool:
+    """Use the same stream, boot and regex semantics for a live port or a watch."""
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    with output.open("wb") as stream, serial.Serial(
-            port, baudrate=115200, timeout=0.15, exclusive=True) as link:
+    with open(output, "wb", opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
         data = bytearray()
         ready_at = None
-        while deadline is None or time.monotonic() < deadline:
-            chunk = link.read(2048)
+        for chunk in chunks:
             if chunk:
                 stream.write(chunk)
                 stream.flush()

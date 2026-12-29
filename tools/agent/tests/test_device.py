@@ -961,6 +961,82 @@ class MosaicoDeviceTest(unittest.TestCase):
         self.assertEqual(raw.stat().st_mode & 0o077, 0)
         self.assertIn(raw.name, self.output.getvalue())
 
+    def _watched(self):
+        self.info["app_bin"] = str(self.build / "microtech.bin")
+        Path(self.info["app_bin"]).touch()
+        watch = mock.MagicMock()
+        watch.device = self.build / "device"
+        watch.request.return_value = {"port": self.PORT}
+        cursor = {"port": self.PORT, "mode": mt.mosaico.APP, "mac": self.MAC}
+        watch.claim.return_value.__enter__.return_value = cursor
+        watch.chunks.return_value = [self.text.encode()]
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(mt, "_exclusive_lock",
+                                             return_value=mock.MagicMock()))
+        stack.enter_context(mock.patch.object(mt.device_watch, "find", return_value=watch))
+        archive = stack.enter_context(mock.patch.object(
+            mt, "_archive_image", return_value=watch.device / "images" / "test"))
+        return watch, archive
+
+    def _watch_command(self, *argv):
+        args = self.parser.parse_args(["device", *argv, "--port", self.PORT])
+        return args.func(args)
+
+    def test_watched_flash_archives_claims_and_monitors_stream(self):
+        watch, archive = self._watched()
+        order = mock.MagicMock()
+        order.attach_mock(archive, "archive")
+        order.attach_mock(watch.claim, "claim")
+        self.assertEqual(self._watch_command("flash", "--yes", "--app-only", "--monitor"), 0)
+        names = [call[0] for call in order.mock_calls]
+        self.assertLess(names.index("archive"), names.index("claim"))
+        watch.claim.assert_called_once_with("flash")
+        watch.chunks.assert_called_once()
+        self.assertEqual(archive.call_args.args, (self.build / "device", self.info))
+        command = self.run.call_args.args[0]
+        self.assertEqual(command[-1], "@flash_app_args")
+        self.assertNotIn("@flash_args", command)
+        self.capture.assert_not_called()
+        self.console.assert_not_called()
+
+    def test_watched_archive_failure_or_mac_change_blocks_flash(self):
+        watch, archive = self._watched()
+        archive.side_effect = ValueError("unbound ELF")
+        self.assertNotEqual(self._watch_command("flash", "--yes", "--app-only"), 0)
+        archive.assert_called_once()
+        watch.claim.assert_not_called()
+        self.download.assert_not_called()
+        self.run.assert_not_called()
+        archive.side_effect = None
+        watch.claim.return_value.__enter__.return_value["mac"] = "aa:bb:cc:dd:ee:ff"
+        self.assertNotEqual(self._watch_command("flash", "--yes", "--app-only"), 0)
+        watch.claim.assert_called_once_with("flash")
+        self.download.assert_not_called()
+        self.run.assert_not_called()
+
+    def test_watched_flash_refuses_missing_yes_or_bad_monitor_timeout(self):
+        watch, _ = self._watched()
+        self.assertNotEqual(self._watch_command("flash", "--app-only"), 0)
+        with self.assertRaisesRegex(mt.UsageError, "monitor-timeout"):
+            self._watch_command("flash", "--yes", "--app-only", "--monitor", "--monitor-timeout", "0")
+        watch.claim.assert_not_called()
+        self.run.assert_not_called()
+
+    def test_watched_smoke_resets_and_reads_stream(self):
+        watch, _ = self._watched()
+        self.assertEqual(self._watch_command("smoke"), 0)
+        self.assertIn("reset", [call.args[0] for call in watch.request.call_args_list if call.args])
+        self.capture.assert_not_called()
+        self.console.assert_not_called()
+
+    def test_watched_monitor_expect_uses_stream_without_reset(self):
+        watch, _ = self._watched()
+        self.assertEqual(self._watch_command("monitor", "--expect", "^boot id="), 0)
+        self.assertNotIn("reset", [call.args[0] for call in watch.request.call_args_list if call.args])
+        self.capture.assert_not_called()
+        self.console.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

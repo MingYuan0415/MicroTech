@@ -325,8 +325,8 @@ and the new ELF hash before flashing the regular image.
 
 `device logs --snapshot` captures a bounded monitor session and fails on empty
 output. Use `--follow` to stream until interrupted. `device monitor --expect REGEX`
-uses the monitor's non-interactive stdin command stream and returns `124` on
-timeout. `device crash` decodes the flash coredump. Build the firmware with
+waits for a matching line and returns `124` on timeout.
+`device crash` decodes the flash coredump. Build the firmware with
 `build idf --coredump` first to enable `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`.
 
 For each flash covered by the [current task](../AGENTS.md#default-working-mode),
@@ -334,6 +334,73 @@ pass `--yes` directly to `device flash`. This flag uses the authorization
 already given when the user requested a flash or assigned the board for
 development or debugging. Select the board with `--port` and add `--monitor`
 to verify the boot identity after writing.
+
+### ESP-Mosaico serial watch
+
+On Linux and WSL, select a port from the read-only status report. Start the
+watch before debugging. It opens CDC without resetting the running image.
+Keep it across commands and stop it when the task ends.
+
+```sh
+python3 tools/agent/mt.py device status --json
+python3 tools/agent/mt.py device watch start --port /dev/ttyACM0
+python3 tools/agent/mt.py device watch status --json
+python3 tools/agent/mt.py device logs --since 2m
+python3 tools/agent/mt.py device events --wait 30 --json
+python3 tools/agent/mt.py device watch stop
+```
+
+`device logs --since 2m` replays recent history even after stop. Add
+`--follow` during a watch to continue live. One reader owns CDC and tracks
+the board by MAC across port changes. The usual `device logs`, `monitor`,
+`smoke`, `flash` and `crash` commands share the watch. ROM access interrupts
+CDC reception. One-shot commands remain available without a watch. S3 and
+P4 keep their current flows.
+
+The watch alerts on fault lines, abnormal or unexpected boots and disconnects
+lasting at least 10 seconds. It never resets the board or reads coredumps
+automatically. Boot identity remains empty until a banner arrives. A crash
+can stop TinyUSB before it transmits the panic text. Check the next banner,
+trap records and any saved dump even if the last log command succeeded.
+Private `.cache/agent/devices/<mac>/` holds rotating sessions with 16 MiB
+segments under a 256 MiB raw budget per device. Incidents live in
+`incidents/<id>/{incident.json,before.log,after.log}` with up to 120 s before
+and 60 s after as available, plus the next boot diagnostics. The session
+`timeline.jsonl` records timestamps, uptime samples, boot IDs, USB gaps and
+operations. `device events` lists pending alerts for this session. A timed
+wait returns `124` on expiry. After preserving the evidence, `device events
+--ack 1` acknowledges incident 1 and keeps its files. The watch archives a
+verified local ELF and build context at startup when available and before a
+managed flash. `images/` and `incidents/` survive serial log rotation.
+
+Review and trust the project commands in `.codex/hooks.json` with `/hooks`
+in Codex. The asynchronous `PostToolUse` hook delivers a short alert at the
+next safe point. Session start and the next user prompt replay unacknowledged
+alerts. An idle session stays idle. Stop, interrupt and session end hooks
+release the watch. Text commands also report pending alerts on stderr.
+The owning session's hooks and running `mt.py` commands renew the lease.
+An abandoned watch expires after 30 minutes without renewal.
+
+In WSL, follow [Microsoft's USB setup](https://learn.microsoft.com/windows/wsl/connect-usb).
+For each of the CDC and ROM identities, inspect `usbipd list` and share the
+selected device once with `usbipd bind --busid <busid>` in an administrator
+PowerShell. Attach the initial port with `usbipd attach --wsl --busid <busid>`.
+The watch can reattach a previously shared device with the same MAC. If
+WSL lost the port between tasks, repeat `device watch start --port` with its
+last path. A missing path with one recorded board allows the same recovery.
+If Windows cannot read the USB descriptor, restore enumeration using the
+[board recovery procedure](../README.md#esp-mosaico).
+
+If re-enumeration removes write access, generate rules inside WSL as the
+user who runs the watch.
+
+```sh
+python3 tools/agent/mt.py device watch rules --port /dev/ttyACM0
+```
+
+The output grants that UID access to both serial interfaces of the selected
+board. After review, an administrator can install the rules under
+`/etc/udev/rules.d/`, run `udevadm control --reload` and reconnect the device.
 
 ### ESP-Mosaico USB
 
@@ -365,7 +432,9 @@ the triage order.
 Build with `build idf --coredump` before deploying the image under test.
 Keep its `build/microtech.elf` and build context. The active ESP-IDF
 environment needs `riscv32-esp-elf-gdb` on `PATH` for decoding. If it was
-configured only for S3, add the S31 tools and reload the environment.
+configured only for S3, add the S31 tools and reload the environment. With
+`IDF_PATH` set, S31 decoding falls back to the installed recommended SDK
+version of `gdb`.
 
 ```sh
 python3 "$IDF_PATH/tools/idf_tools.py" install --targets=esp32s31
@@ -385,12 +454,20 @@ The reader follows the selected MAC from CDC into ROM or starts at the
 ROM port. It reads the configured coredump partition, requests a hard
 reset and waits for CDC. A missing application port after a complete read
 produces a warning and offline decoding continues. Reading leaves the dump
-in flash. A later panic can overwrite it. The decoder uses the local ELF.
-`--save-core` keeps the decoded ELF core file. An erased partition reports
-`no coredump in flash` and returns a nonzero status.
+in flash. A later panic can overwrite it. For an unwatched read, the decoder
+uses the local ELF. `--save-core` keeps the decoded ELF core file. An erased
+partition reports `no coredump in flash` and returns a nonzero status.
 
-If decoding fails, the command reports the path to the raw image beside
-the log. Set `RAW_DUMP` to that path and `APP_ELF` to the matching
+During a watch, live `device crash` saves the trimmed raw image locally and
+prefers the archived ELF. Check `dump_status` in the incident metadata.
+A matching PANIC summary, length and ELF prefix allow association with
+`incidents/<id>/dump.raw`. A previously seen summary or an uncertain match
+leaves the raw read in the session directory. The decoder checks the image.
+`python3 tools/agent/mt.py device crash --incident 1` re-decodes an associated
+dump offline without opening the board.
+
+If decoding fails after a valid read, the command reports the raw image
+path. Set `RAW_DUMP` to that path and `APP_ELF` to the matching
 application ELF for a second attempt without resetting the board again.
 
 ```sh

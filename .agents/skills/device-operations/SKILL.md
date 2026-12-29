@@ -14,7 +14,21 @@ Use the user's description and `device status --json` to identify the serial
 port and check the local build's target and product. Select the port with
 `--port`. Ask which board to use only if the target remains ambiguous.
 
+## Watch ESP-Mosaico
+
+On Linux and WSL, run `python3 tools/agent/mt.py device watch start --port <port>`
+as soon as the port is identified. Keep the [serial watch](../../../doc/agent-workflow.md#esp-mosaico-serial-watch)
+across commands. Use the usual `mt.py device` commands for logs, monitoring,
+resets, flashing and reads. Check `device watch status --json` after a USB
+change. At task completion check `device events` and run `device watch stop`.
+
 ## Preserve the incident
+
+On a watch alert, inspect `device events --json`, the incident files and
+`device logs --since 2m` before another reset or write. A successful command
+can coincide with a fault. Live `device crash` restarts the board. Use
+`device crash --incident <id>` to decode an associated local dump offline.
+Acknowledge with `device events --ack <id>` after preserving the evidence.
 
 For a suspected crash, preserve available logs and any flash dump before
 a probe, smoke check, reset or reflash. Keep the matching ELF and decoder

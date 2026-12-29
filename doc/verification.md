@@ -143,6 +143,9 @@ When a gate fails, start with the summary. If it is insufficient, inspect the re
 
 Start with the available logs. Use the [device commands](agent-workflow.md#device-commands)
 to check the local build, capture serial output and decode an available dump.
+For ESP-Mosaico on Linux or WSL, start the [serial watch](agent-workflow.md#esp-mosaico-serial-watch)
+after identifying the port. Inspect `device events --json` and `device logs --since 2m`
+before a live `device crash` read, which restarts the board.
 
 ```sh
 python3 tools/agent/mt.py device status

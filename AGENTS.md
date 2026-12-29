@@ -35,6 +35,7 @@ Load only the document that matches the task; do not preload unrelated topic doc
 - A change that affects the firmware build must pass the firmware build gate in [`doc/verification.md`](doc/verification.md) for each affected target/product. A build already passed on the unchanged working tree satisfies the commit gate; do not rebuild it at commit time.
 - **Do not add process gates**: never add CMake `FATAL_ERROR`, mandatory Kconfig switches, CI gates, or new "do not" rules to solve a problem. Keep the LVGL profile gate in the root `CMakeLists.txt` and the `sdkconfig.defaults` baseline as they are — neither weakened nor strengthened. The firmware and simulator build gates in [`doc/verification.md`](doc/verification.md) are the only exceptions because they enforce the required build contracts.
 - When the user requests a flash or assigns a board for development or debugging, capture logs, probe, reboot, flash and verify that board as needed for the current task. This authorization covers reflashing and retries without per-step approval.
+- For ESP-Mosaico debugging on Linux or WSL, [start a serial watch](doc/agent-workflow.md#esp-mosaico-serial-watch) after identifying the port. Keep it running across commands, check `device events` before resets or writes, and stop the watch when the task ends.
 - An explicit request is required to erase flash as a standalone operation or clear user data.
 
 ## Coding Style

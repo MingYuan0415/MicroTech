@@ -1,0 +1,72 @@
+{
+  "description": "Relay Mosaico incidents to the owning debug session and release its watch on exit.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 120,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-superproject-working-tree --show-toplevel | head -n 1)/tools/agent/watch_hook.py\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
