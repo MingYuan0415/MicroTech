@@ -64,6 +64,9 @@ app_manager_input_ops_t app_runtime_pm_get_input_ops(void);
  */
 app_manager_standby_ops_t app_runtime_pm_get_standby_ops(void);
 
+/** @brief Bind display state accounting and the optional gesture source. */
+app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void);
+
 /**
  * @brief Register available BSP power operations with the power service.
  *
@@ -87,6 +90,9 @@ void app_runtime_pm_set_connectivity_participant(bool enabled);
 
 /** @brief Set whether the Device Link BLE service participates in standby. */
 void app_runtime_pm_set_device_link_participant(bool enabled);
+
+/** @brief Set whether the camera worker participates in sleep transactions. */
+void app_runtime_pm_set_camera_participant(bool enabled);
 
 /** @brief Set whether the IMU worker participates in sleep transactions. */
 void app_runtime_pm_set_imu_participant(bool enabled);

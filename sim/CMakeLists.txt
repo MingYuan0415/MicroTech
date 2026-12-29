@@ -96,8 +96,9 @@ endif()
 set(SIM_PANEL "${SIM_BSP_H_RES}x${SIM_BSP_V_RES}" CACHE STRING
     "Derived from the selected product's board panel" FORCE)
 
+set(_standby_profile "${MT_PRODUCT_ID}:${MT_PRODUCT_SYSTEM_PM_SUPPORTED}")
 if(NOT DEFINED SIM_STANDBY_PRODUCT OR
-        NOT SIM_STANDBY_PRODUCT STREQUAL MT_PRODUCT_ID)
+        NOT SIM_STANDBY_PRODUCT STREQUAL _standby_profile)
     if(MT_PRODUCT_SYSTEM_PM_SUPPORTED)
         set(SIM_STANDBY_SUPPORTED ON CACHE BOOL
             "Simulate a product with CPU standby support" FORCE)
@@ -105,7 +106,7 @@ if(NOT DEFINED SIM_STANDBY_PRODUCT OR
         set(SIM_STANDBY_SUPPORTED OFF CACHE BOOL
             "Simulate a product with CPU standby support" FORCE)
     endif()
-    set(SIM_STANDBY_PRODUCT "${MT_PRODUCT_ID}" CACHE INTERNAL
+    set(SIM_STANDBY_PRODUCT "${_standby_profile}" CACHE INTERNAL
         "Product whose standby default produced SIM_STANDBY_SUPPORTED" FORCE)
 endif()
 set(SIM_PRODUCT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/mt_product_profile.h")
@@ -209,6 +210,7 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/timer_service/src/timer_service.c"
     "${MIDDLEWARE}/power_service/src/power_service.c"
     "${MIDDLEWARE}/imu_service/src/imu_service.c"
+    "${MIDDLEWARE}/imu_service/src/imu_motion.c"
     "${MIDDLEWARE}/network_service/src/network_service.c"
     "${MIDDLEWARE}/network_service/src/network_request.c"
     "${MIDDLEWARE}/network_service/tests/host/network_http_fake.c"

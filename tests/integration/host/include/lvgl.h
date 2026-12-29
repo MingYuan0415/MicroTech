@@ -580,6 +580,10 @@ void lv_obj_set_user_data(lv_obj_t *object, void *user_data);
 void *lv_obj_get_user_data(lv_obj_t *object);
 /** @brief Return whether all requested fake object flags are set. */
 bool lv_obj_has_flag(const lv_obj_t *object, lv_obj_flag_t flags);
+typedef int lv_obj_class_t;
+extern const lv_obj_class_t lv_button_class;
+extern const lv_obj_class_t lv_switch_class;
+bool lv_obj_has_class(const lv_obj_t *object, const lv_obj_class_t *type);
 /** @brief Set one of the four user-reserved fake object flags. */
 static inline void lv_obj_set_user_flag(lv_obj_t *object, uint32_t bit,
                                         bool enabled)
@@ -648,6 +652,7 @@ void lv_obj_scroll_to_view(lv_obj_t *object, int anim);
 void lv_obj_scroll_to_view_recursive(lv_obj_t *object, int anim);
 /** @brief Add state flags to a fake object. */
 void lv_obj_add_state(lv_obj_t *object, lv_state_t state);
+void lv_obj_set_state(lv_obj_t *object, lv_state_t state, bool value);
 /** @brief Remove state flags from a fake object. */
 void lv_obj_remove_state(lv_obj_t *object, lv_state_t state);
 /** @brief Return whether all requested fake object states are set. */

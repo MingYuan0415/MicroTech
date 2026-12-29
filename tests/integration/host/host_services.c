@@ -111,6 +111,13 @@ static atomic_uint s_audio_volume = 60U;
 static atomic_bool s_audio_muted;
 /* Persisted-volume record, separate from the live audio level. */
 static atomic_uint s_nv_volume;
+static bool s_has_motion;
+static bool s_raise;
+static bool s_flip;
+static atomic_bool s_has_haptics;
+static atomic_bool s_haptics_enabled;
+static atomic_uchar s_strength;
+static atomic_uint s_feedback_count;
 static atomic_bool s_nv_volume_present;
 static atomic_uint s_nv_volume_set_count;
 static atomic_bool s_audio_pa_enabled;
@@ -159,6 +166,8 @@ void host_runtime_reset(void)
     s_brightness_revision = 0U;
     s_brightness_pending = false;
     _host_key_bindings_reset();
+    host_haptics_set_supported(false);
+    host_motion_set_supported(false);
     s_screen_timeout_ms = 30000;
     s_standby_timeout_ms = 5000;
     s_standby_supported = true;
@@ -797,6 +806,15 @@ esp_err_t power_service_test_output(bool led)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+esp_err_t power_service_get_stats(power_service_stats_t *stats)
+{
+    *stats = (power_service_stats_t)
+    {
+        0
+    };
+    return ESP_OK;
+}
+
 esp_err_t power_service_get_snapshot(power_service_snapshot_t *snapshot)
 {
     if (snapshot == NULL)
@@ -964,6 +982,15 @@ esp_err_t time_service_alarm_get_status(time_service_alarm_status_t *status)
         .interrupt_active = false,
     };
     return ESP_OK;
+}
+
+esp_err_t imu_service_get_motion(imu_service_motion_t *motion)
+{
+    *motion = (imu_service_motion_t)
+    {
+        0
+    };
+    return s_has_motion ? ESP_OK : ESP_ERR_NOT_SUPPORTED;
 }
 
 esp_err_t imu_service_get_snapshot(imu_service_snapshot_t *snapshot)
@@ -1484,6 +1511,78 @@ esp_err_t app_manager_pm_request_standby(void)
 bool app_manager_pm_is_standby_supported(void)
 {
     return s_standby_supported;
+}
+
+void host_motion_set_supported(bool supported)
+{
+    s_has_motion = supported;
+    s_raise = true;
+    s_flip = false;
+}
+
+esp_err_t app_manager_motion_get(bool *raise, bool *flip)
+{
+    if (raise)
+    {
+        *raise = s_raise;
+    }
+    if (flip)
+    {
+        *flip = s_flip;
+    }
+    return s_has_motion ? ESP_OK : ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t app_manager_motion_set(bool raise, bool flip)
+{
+    assert(s_has_motion);
+    s_raise = raise;
+    s_flip = flip;
+    return ESP_OK;
+}
+
+void host_haptics_set_supported(bool supported)
+{
+    atomic_store(&s_has_haptics, supported);
+    atomic_store(&s_haptics_enabled, true);
+    atomic_store(&s_strength, 2U);
+    atomic_store(&s_feedback_count, 0U);
+}
+
+unsigned host_haptics_count(void)
+{
+    return atomic_load(&s_feedback_count);
+}
+
+esp_err_t app_manager_haptics_get(bool *enabled, uint8_t *strength)
+{
+    if (enabled)
+    {
+        *enabled = atomic_load(&s_haptics_enabled);
+    }
+    if (strength)
+    {
+        *strength = atomic_load(&s_strength);
+    }
+    return atomic_load(&s_has_haptics) ? ESP_OK : ESP_ERR_NOT_SUPPORTED;
+}
+
+void app_manager_haptics_play(app_manager_haptic_t effect)
+{
+    if (atomic_load(&s_has_haptics) && atomic_load(&s_haptics_enabled) &&
+            effect != APP_MANAGER_HAPTIC_STOP)
+    {
+        atomic_fetch_add(&s_feedback_count, 1U);
+    }
+}
+
+esp_err_t app_manager_haptics_set(bool enabled, uint8_t strength)
+{
+    assert(atomic_load(&s_has_haptics) && strength >= 1U && strength <= 3U);
+    atomic_store(&s_haptics_enabled, enabled);
+    atomic_store(&s_strength, strength);
+    app_manager_haptics_play(APP_MANAGER_HAPTIC_CONFIRM);
+    return ESP_OK;
 }
 
 void host_pm_set_standby_supported(bool supported)

@@ -7626,6 +7626,30 @@
   "product_overrides": {
     "mosaico_reference": {
       "states": {
+        "settings/root/hub": {
+          "replace": {
+            "expect_visible": ["系统设置", "显示与电源", "声音与触感", "Wi-Fi", "蓝牙", "连接向导", "按键设置", "设备状态", "关于与维护"]
+          }
+        },
+        "settings/sound/volume": {
+          "replace": {
+            "expect_visible": ["声音与触感", "音量", "扬声器静音", "60%", "触感反馈", "触感强度", "轻", "中", "强"],
+            "single_line": ["声音与触感", "触感反馈", "触感强度"]
+          }
+        },
+        "settings/sound/muted": {
+          "replace": {
+            "seed": [
+              {"cmd": "tap_text", "text": "强"},
+              {"cmd": "tap_text", "text": "触感反馈"},
+              {"cmd": "tap_text", "text": "扬声器静音"},
+              {"cmd": "tap_text", "text": "开启静音"},
+              {"cmd": "step", "ms": 330}
+            ],
+            "expect_visible": ["扬声器静音", "已静音", "取消静音后恢复当前音量", "触感反馈", "触感强度", "轻", "中", "强"],
+            "allow_disabled": ["轻", "中", "强"]
+          }
+        },
         "menu/root/index": {
           "replace": {"expect_image": ["0x57F0"]}
         },
@@ -7645,8 +7669,15 @@
           }
         },
         "settings/display/standby_available": {
-          "expect_visible_remove": ["熄屏后待机"],
-          "replace": {"expect_absent": ["熄屏后待机"], "single_line": ["自动熄屏"]}
+          "replace": {
+            "expect_visible": ["自动熄屏", "熄屏后待机", "30 秒", "抬腕亮屏", "翻转熄屏"],
+            "single_line": ["抬腕亮屏", "翻转熄屏"]
+          }
+        },
+        "settings/device/info": {
+          "replace": {
+            "expect_visible": ["设备状态", "电量", "供电来源", "联网方式", "电芯电压", "电芯电流", "电芯功率", "已挂载", "立即熄屏", "时间设置", "存储管理"]
+          }
         },
         "settings/keys/home": {
           "replace": {
@@ -7837,7 +7868,17 @@
               "NAND",
               "磁力计 1",
               "磁力计 2",
-              "振动自检"
+              "振动自检",
+              "最近动作",
+              "动作次数",
+              "电芯",
+              "本次开机 · 时长与平均电流",
+              "亮屏",
+              "暗屏",
+              "熄屏",
+              "待机",
+              "待机唤醒",
+              "待机失败"
             ]
           }
         },

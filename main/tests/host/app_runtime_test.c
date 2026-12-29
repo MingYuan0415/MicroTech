@@ -137,6 +137,7 @@ typedef struct test_runtime
     bool device_link_participant;
     bool file_handler_registered;
     bool imu_participant;
+    bool camera_participant;
     bool audio_participant;
     bool time_participant;
     bool weather_participant;
@@ -973,6 +974,14 @@ static bool _test_standby_allowed(void)
     return true;
 }
 
+app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void)
+{
+    return (app_manager_pm_callbacks_t)
+    {
+        0
+    };
+}
+
 app_manager_standby_ops_t app_runtime_pm_get_standby_ops(void)
 {
     return (app_manager_standby_ops_t)
@@ -1034,6 +1043,11 @@ void app_runtime_pm_clear_power(void)
 void app_runtime_pm_set_connectivity_participant(bool enabled)
 {
     s_test.connectivity_participant = enabled;
+}
+
+void app_runtime_pm_set_camera_participant(bool enabled)
+{
+    s_test.camera_participant = enabled;
 }
 
 void app_runtime_pm_set_imu_participant(bool enabled)
@@ -1109,7 +1123,7 @@ esp_err_t app_manager_init(const struct app_manager_config *config)
     assert(app_config->device_info.internal_storage == (MT_PRODUCT_INTERNAL_STORAGE != 0));
     if (MT_PRODUCT_INTERNAL_STORAGE)
     {
-        assert(!app_config->standby_supported);
+        assert(app_config->standby_supported);
         assert(app_config->device_info.ai_key);
     }
     assert(app_config->standby_supported == (MT_PRODUCT_SYSTEM_PM_SUPPORTED != 0));
@@ -1203,6 +1217,22 @@ esp_err_t app_manager_display_commit_initial(void)
 esp_err_t app_manager_startup_commit(void)
 {
     return _test_result(TEST_EVENT_STARTUP_COMMIT);
+}
+
+void app_manager_haptics_play(app_manager_haptic_t effect)
+{
+    assert(effect == APP_MANAGER_HAPTIC_ALERT);
+}
+
+bool power_service_haptic_busy(void)
+{
+    return false;
+}
+
+esp_err_t power_service_haptic_request(power_haptic_t effect, uint8_t strength)
+{
+    assert(effect <= POWER_HAPTIC_ALERT && strength <= 3U);
+    return ESP_OK;
 }
 
 esp_err_t power_service_init(const power_service_config_t *config)
@@ -2427,11 +2457,13 @@ static void _test_camera_lifecycle(void)
     assert(app_runtime_start() == ESP_OK);
     assert(app_runtime_is_running());
     assert(_test_event_seen(TEST_EVENT_CAMERA_INIT));
+    assert(s_test.camera_participant);
     assert(_test_event_index(TEST_EVENT_POWER_INIT) <
            _test_event_index(TEST_EVENT_CAMERA_INIT));
     _test_clear_events();
     assert(app_runtime_stop() == ESP_OK);
     assert(_test_event_seen(TEST_EVENT_CAMERA_DEINIT));
+    assert(!s_test.camera_participant);
     assert(_test_event_index(TEST_EVENT_CAMERA_DEINIT) <
            _test_event_index(TEST_EVENT_BSP_DEINIT));
 
@@ -2454,6 +2486,7 @@ static void _test_camera_lifecycle(void)
     s_test.failure_event = TEST_EVENT_CAMERA_INIT;
     assert(app_runtime_start() == ESP_OK);
     assert(app_runtime_is_running());
+    assert(!s_test.camera_participant);
     _test_clear_events();
     s_test.failure_event = TEST_EVENT_NONE;
     assert(app_runtime_stop() == ESP_OK);

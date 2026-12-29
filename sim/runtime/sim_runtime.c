@@ -13,6 +13,7 @@
 #include "app_manager.h"
 #include "app_manager_config.h"
 #include "app_product_config.h"
+#include "app_runtime_feedback.h"
 #include "audio_service.h"
 #include "connectivity_manager.h"
 #include "network_runtime.h"
@@ -70,6 +71,29 @@ static const app_manager_standby_ops_t s_standby_ops =
 };
 #else
 static const app_manager_standby_ops_t s_standby_ops = {0};
+#endif
+
+#if SIM_MOSAICO
+static void _sim_display_changed(app_manager_pm_state_t state, bool wrist_wake)
+{
+    if (state == APP_MANAGER_PM_SCREEN_OFF)
+    {
+        power_service_set_display_mode(POWER_MODE_SCREEN_OFF);
+        if (imu_service_suspend(1000) == ESP_OK)
+        {
+            (void)imu_service_set_wrist_wake(wrist_wake);
+        }
+    }
+    else if (state == APP_MANAGER_PM_ACTIVE)
+    {
+        (void)imu_service_resume(1000);
+        power_service_set_display_mode(POWER_MODE_ACTIVE);
+    }
+    else if (state == APP_MANAGER_PM_DIM)
+    {
+        power_service_set_display_mode(POWER_MODE_DIM);
+    }
+}
 #endif
 
 static char s_cc_time[8];
@@ -243,6 +267,15 @@ static esp_err_t _input_unregister(void)
 }
 
 #if SIM_MOSAICO
+static esp_err_t _sim_motor_pulse(uint8_t duty, uint16_t duration_ms)
+{
+    if (duration_ms)
+    {
+        fprintf(stderr, "sim: haptic duty=%u duration_ms=%u\n", duty, duration_ms);
+    }
+    return ESP_OK;
+}
+
 static void _sim_diagnostics(bool active, bool motor, bool led,
                              float field_ut[2][3], bool valid[2])
 {
@@ -439,6 +472,9 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
     const timer_service_config_t timer_config =
     {
         .monotonic_time_us = esp_timer_get_time,
+#if SIM_MOSAICO
+        .completion_cb = app_runtime_timer_completed,
+#endif
     };
     result = timer_service_init(&timer_config);
     if (result != ESP_OK)
@@ -510,6 +546,7 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
     const char *revision = getenv("SIM_MOSAICO_REVISION");
     power_ops.has_status_led = revision && strcmp(revision, "1.0") == 0;
     power_ops.diagnostics = _sim_diagnostics;
+    power_ops.motor_pulse = _sim_motor_pulse;
 #endif
     result = power_service_register_power_ops(&power_ops);
     if (result == ESP_OK)
@@ -538,6 +575,13 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
     const app_manager_config_t app_config =
     {
         .disp_port = sim_bsp_display_port(),
+#if SIM_MOSAICO
+        .haptic_output = app_runtime_haptic_output,
+        .pm_callbacks = {
+            .state_changed = _sim_display_changed,
+            .take_motion = imu_service_take_motion,
+        },
+#endif
         .font_sizes = s_font_sizes,
         .font_count = sizeof(s_font_sizes) / sizeof(s_font_sizes[0]),
         .res_fs_letter = 'F',

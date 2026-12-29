@@ -10,6 +10,7 @@
 #include "device_link_service.h"
 #include "system_pm.h"
 #include "time_service.h"
+#include "timer_service.h"
 #include "weather_service.h"
 
 #include "freertos/FreeRTOS.h"
@@ -544,6 +545,76 @@ void app_manager_pm_standby_commit_callback(uint32_t generation, void *context)
     _test_record(TEST_CALL_COMMIT_CALLBACK);
     s_test.commit_generation = generation;
     s_test.commit_context = context;
+}
+
+static bool s_wrist_armed;
+static bool s_wrist_confirmed;
+static bool s_haptics;
+static bool s_vibrating;
+static unsigned s_background;
+static unsigned s_refresh;
+static power_wake_reason_t s_reason;
+static power_mode_t s_display;
+
+void power_service_set_display_mode(power_mode_t mode)
+{
+    s_display = mode;
+}
+
+bool power_service_haptic_busy(void)
+{
+    return s_vibrating;
+}
+
+void power_service_record_wake(power_wake_reason_t reason, int64_t sleep_us)
+{
+    assert(sleep_us == 123456);
+    s_reason = reason;
+}
+
+esp_err_t app_manager_haptics_get(bool *enabled, uint8_t *strength)
+{
+    (void)strength;
+    *enabled = s_haptics;
+    return ESP_OK;
+}
+
+int64_t timer_service_next_deadline_us(void)
+{
+    return 2345678;
+}
+
+void timer_service_notify_wake(void)
+{
+    ++s_refresh;
+}
+
+imu_service_state_t imu_service_get_state(void)
+{
+    return s_display == POWER_MODE_SCREEN_OFF ? IMU_SERVICE_STATE_PAUSED : IMU_SERVICE_STATE_RUNNING;
+}
+
+esp_err_t imu_service_set_wrist_wake(bool enabled)
+{
+    s_wrist_armed = enabled;
+    return ESP_OK;
+}
+
+esp_err_t imu_service_get_motion(imu_service_motion_t *motion)
+{
+    motion->wrist_armed = s_wrist_armed;
+    return ESP_OK;
+}
+
+bool imu_service_take_motion(bool screen_off)
+{
+    return screen_off && s_wrist_armed && s_wrist_confirmed;
+}
+
+esp_err_t app_manager_pm_notify_background_wake(void)
+{
+    ++s_background;
+    return ESP_OK;
 }
 
 esp_err_t app_manager_pm_notify_system_wake(void)
@@ -1247,12 +1318,98 @@ static void _test_device_link_standby_participant(void)
     _test_expect_trace(NULL, 0U);
 }
 
+static bool s_console_open;
+static bool s_console_asleep;
+
+static bool _console_active(void)
+{
+    return s_console_open;
+}
+
+static void _set_console_sleep(bool sleep)
+{
+    assert(sleep != s_console_asleep);
+    s_console_asleep = sleep;
+}
+
+static void _test_wrist_and_timer_wake(void)
+{
+    _test_reset();
+    const uint64_t key = UINT64_C(1) << 7;
+    const uint64_t sensor = UINT64_C(1) << 2;
+    s_test.wake_descriptor = (bsp_wakeup_descriptor_t)
+    {
+        .gpio_mask = key | sensor,
+        .active_low_mask = key | sensor,
+        .wrist_mask = sensor,
+    };
+    system_pm_config_t config = _test_build_config(false, true, true, false);
+    s_test.power_ops.console_active = _console_active;
+    s_test.power_ops.set_console_sleep = _set_console_sleep;
+    assert(app_runtime_pm_prepare_power(BSP_CAPABILITY_POWER | BSP_CAPABILITY_MOTOR) == ESP_OK);
+    app_runtime_pm_set_imu_participant(true);
+    app_manager_pm_callbacks_t callbacks = app_runtime_pm_get_callbacks();
+    callbacks.state_changed(APP_MANAGER_PM_SCREEN_OFF, false);
+    assert(s_display == POWER_MODE_SCREEN_OFF && !s_wrist_armed);
+    system_pm_wake_plan_t plan = {.gpio_mask = key | sensor};
+    config.plan_wake(&plan, config.sleep_hook_context);
+    assert(plan.gpio_mask == key && plan.deadline_us == 0);
+
+    s_haptics = true;
+    callbacks.state_changed(APP_MANAGER_PM_SCREEN_OFF, true);
+    plan.gpio_mask = key | sensor;
+    config.plan_wake(&plan, config.sleep_hook_context);
+    assert(plan.gpio_mask == (key | sensor) && plan.deadline_us == 2345678);
+    const app_manager_standby_ops_t standby = app_runtime_pm_get_standby_ops();
+    s_vibrating = true;
+    assert(!standby.is_standby_allowed());
+    s_vibrating = false;
+    s_console_open = true;
+    assert(!standby.is_standby_allowed() && !config.commit_guard(12, NULL));
+    s_console_open = false;
+    assert(standby.is_standby_allowed());
+    assert(_test_complete(&config) == ESP_OK && !s_console_asleep);
+    config.commit_callback(12, NULL);
+    assert(s_console_asleep);
+    assert(_test_complete(&config) == ESP_OK && !s_console_asleep);
+    assert(_test_complete(&config) == ESP_OK && !s_console_asleep);
+
+    _test_clear_trace();
+    system_pm_wake_event_t event = {.reason = SYSTEM_PM_WAKE_REASON_TIMER, .sleep_us = 123456};
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_TIMER && s_background == 1 && s_refresh == 1);
+    event.reason = SYSTEM_PM_WAKE_REASON_GPIO;
+    event.gpio_wakeup_mask = sensor;
+    assert(config.wake_sources[0].gpio_num == 2 && config.wake_sources[0].confirm);
+    assert(!config.wake_sources[0].confirm());
+    event.gpio_num = SYSTEM_PM_WAKE_SOURCE_NONE;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_OTHER && s_background == 2);
+    s_wrist_confirmed = true;
+    assert(config.wake_sources[0].confirm());
+    event.gpio_num = 2;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_WRIST);
+    event.gpio_wakeup_mask = key;
+    event.gpio_num = 7;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_KEY && s_background == 2 && s_refresh == 4);
+    event.reason = SYSTEM_PM_WAKE_REASON_SLEEP_ERROR;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 3);
+    const test_call_t wakes[] = {TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE};
+    _test_expect_trace(wakes, TEST_ARRAY_SIZE(wakes));
+    callbacks.state_changed(APP_MANAGER_PM_ACTIVE, true);
+    assert(s_display == POWER_MODE_ACTIVE);
+}
+
 int main(void)
 {
     /* A P4 shutdown drains the same services without requiring a sleep
      * descriptor, pausing physical keys or entering light sleep. An active
      * link can veto standby but still allows explicit shutdown. */
     _test_reset();
+    app_runtime_pm_set_camera_participant(true);
     app_runtime_pm_set_device_link_participant(true);
     s_test.device_link_active = true;
     assert(app_runtime_pm_prepare_shutdown(1000000) == ESP_OK);
@@ -1268,6 +1425,7 @@ int main(void)
     _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
 
     _test_reset();
+    app_runtime_pm_set_camera_participant(true);
     app_runtime_pm_set_device_link_participant(true);
     s_test.device_link_active = true;
     _test_fail_once(TEST_CALL_CAMERA_SUSPEND, ESP_ERR_TIMEOUT);
@@ -1297,6 +1455,7 @@ int main(void)
     _test_sleep_recovery_matrix();
     _test_pending_recovery_before_prepare();
     _test_device_link_standby_participant();
+    _test_wrist_and_timer_wake();
     app_runtime_pm_close_admission();
     app_runtime_pm_reset();
     return 0;

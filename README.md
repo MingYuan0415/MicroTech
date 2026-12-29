@@ -85,7 +85,7 @@ when the screen turns off.
 | Wi-Fi / BLE | Built in | Built in | ESP32-C6 over SDIO |
 | Audio | ES8311 | ES8311 | ES8311 |
 | Files | 128 MB SPI NAND | SPI SD | SDMMC |
-| Idle power modes | Screen off | Screen off and CPU standby | Screen off |
+| Idle power modes | Screen off and CPU standby | Screen off and CPU standby | Screen off |
 | Camera | Optional OV3640 or SC101IOT on left H2 | — | Optional OV5647 |
 | IMU / external RTC | Yes / No | Yes / Yes | No / No |
 | Compass | Two BMM150 magnetometers | — | — |
@@ -96,11 +96,15 @@ Camera saves a PNG in the mounted volume's `DCIM/` folder, 480×480 on
 Mosaico NAND and 320×480 on P4 SD. All three products can browse this
 folder in “相册”.
 
-**S3 standby.** With Bluetooth on and a phone paired, the screen can turn
-off, but the S3 stays out of CPU standby so the phone can reconnect. The BLE
-controller can sleep between radio events. Turning Bluetooth off keeps the
-pairing and removes this restriction on CPU standby. You can
+**Mosaico and S3 standby.** With Bluetooth on and a phone paired, the screen
+can turn off while the CPU stays awake for reconnection. Turning Bluetooth
+off preserves the pairing and allows standby once services are idle. You can
 shut down or restart with the phone connected.
+
+On Mosaico, press AI or raise your wrist to wake the display. “显示与电源”
+controls wrist wake and face-down screen-off. “声音与触感” controls vibration
+and its intensity. Countdown and focus alerts can vibrate with the screen
+off. An open USB serial console with DTR asserted keeps the CPU awake.
 
 **Check the P4 chip revision before building.** The
 [P4 defaults](sdkconfig.defaults.esp32p4) target ESP32-P4 revision **1.x**.

@@ -75,7 +75,7 @@
     {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "default"}},
     {"cmd": "navigate", "app": "diagnostics"},
     {"cmd": "wait_text", "text": "磁力计 1"},
-    {"cmd": "drag", "x0": 203, "y0": 420, "x1": 203, "y1": 114, "steps": 10},
+    {"cmd": "drag", "x0": 203, "y0": 420, "x1": 203, "y1": 300, "steps": 10, "hold_steps": 1},
     {"cmd": "wait_text", "text": "X +18 Y -6 Z +35 µT"},
     {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "normal", "heading": 315}},
     {"cmd": "navigate", "app": "compass"},

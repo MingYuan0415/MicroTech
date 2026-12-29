@@ -41,6 +41,10 @@ static esp_err_t _power_get_info(power_info_t *info)
     info->is_charging = atomic_load(&s_power_charging);
     info->is_vbus_connected = atomic_load(&s_power_vbus);
     info->is_discharging = !info->is_charging && !info->is_vbus_connected;
+#if SIM_MOSAICO
+    info->battery_current_valid = true;
+    info->battery_current_ma = info->is_charging ? 125 : info->is_discharging ? -86 : 0;
+#endif
     return ESP_OK;
 }
 
@@ -162,6 +166,11 @@ const imu_service_imu_ops_t sim_imu_ops =
     .read = _imu_read,
     .set_enabled = _imu_set_enabled,
     .poll_interrupt = _imu_poll_interrupt,
+#if SIM_MOSAICO
+    .set_wrist_wake = _imu_set_enabled,
+    .take_wrist_wake = _imu_poll_interrupt,
+    .vibrating = power_service_haptic_busy,
+#endif
 };
 
 void sim_backends_set_imu(int pitch_cdeg, int roll_cdeg)

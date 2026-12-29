@@ -17,6 +17,7 @@
 #include "file_service.h"
 #include "recorder_service.h"
 #include "time_service.h"
+#include "timer_service.h"
 #include "weather_service.h"
 #include "music_service.h"
 
@@ -32,6 +33,10 @@
 typedef struct app_runtime_sleep_context
 {
     const bsp_input_ops_t *input;
+    uint64_t wrist_mask;
+    uint64_t key_mask;
+    bool timer_wake;
+    bool camera_participant;
     bool connectivity_participant;
     bool device_link_participant;
     bool imu_participant;
@@ -49,6 +54,7 @@ typedef struct app_runtime_sleep_context
     bool weather_resume_required;
     bool power_resume_required;
     bool input_resume_required;
+    bool console_resume_required;
     bool file_resume_required;
 } app_runtime_sleep_context_t;
 
@@ -61,9 +67,15 @@ static const bsp_input_ops_t *s_bsp_input;
 static app_manager_input_cb_t s_app_input_callback;
 static void *s_app_input_context;
 
+static bool _board_busy(void)
+{
+    return (s_bsp_power && s_bsp_power->console_active && s_bsp_power->console_active()) ||
+           power_service_haptic_busy();
+}
+
 static bool _app_runtime_pm_is_standby_allowed(void)
 {
-    if (!s_system_pm_available)
+    if (!s_system_pm_available || _board_busy())
     {
         return false;
     }
@@ -109,7 +121,7 @@ static bool _app_runtime_pm_commit_guard(uint32_t generation, void *context)
      * playback admitted in that window would otherwise be put to sleep under
      * an in-flight SD transfer: light sleep stops the SPI clock, the read
      * times out (0x107) and the medium is reported dead. */
-    return !recorder_service_is_busy() &&
+    return !_board_busy() && !recorder_service_is_busy() &&
            !music_service_is_playing() &&
            (!s_sleep_context.device_link_participant ||
             !device_link_service_is_busy()) &&
@@ -120,6 +132,11 @@ static void _app_runtime_pm_commit_callback(uint32_t generation, void *context)
 {
     (void)context;
     app_manager_pm_standby_commit_callback(generation, NULL);
+    if (s_bsp_power && s_bsp_power->set_console_sleep)
+    {
+        s_bsp_power->set_console_sleep(true);
+        s_sleep_context.console_resume_required = true;
+    }
 }
 
 static bool _app_runtime_pm_standby_request_begin(void)
@@ -319,7 +336,7 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
             sleep->audio_resume_required || sleep->time_resume_required ||
             sleep->weather_resume_required ||
             sleep->power_resume_required || sleep->input_resume_required ||
-            sleep->file_resume_required)
+            sleep->console_resume_required || sleep->file_resume_required)
     {
         result = _app_runtime_pm_complete_sleep(timeout_ms, sleep);
         if (result != ESP_OK)
@@ -348,9 +365,8 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
     }
 
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
-    /* A restart can originate on USB while the UI holds a preview. Stop the
-     * sensor on its own worker before entering ROM or syncing the volume. */
-    if (deadline_us != 0)
+    /* Stop preview on the camera worker before sleep or a USB restart. */
+    if (sleep->camera_participant)
     {
         sleep->camera_resume_required = true;
         result = camera_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
@@ -429,7 +445,9 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
         }
     }
 
-    if (sleep->imu_participant)
+    /* A screen-off pause owns its own resume, including timer-only wakes. */
+    if (sleep->imu_participant &&
+            (!sleep->wrist_mask || imu_service_get_state() != IMU_SERVICE_STATE_PAUSED))
     {
         sleep->imu_resume_required = true;
         result = imu_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
@@ -449,6 +467,12 @@ static esp_err_t _app_runtime_pm_prepare_services(uint32_t timeout_ms,
         }
     }
 
+    /* Let a timer that expired during preparation finish its alert. */
+    if (!deadline_us && _board_busy())
+    {
+        result = ESP_ERR_INVALID_STATE;
+        goto rollback;
+    }
     sleep->power_resume_required = true;
     result = power_service_suspend(_app_runtime_pm_timeout(timeout_ms, deadline_us));
     if (result != ESP_OK)
@@ -505,6 +529,11 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
     app_runtime_sleep_context_t *sleep = context;
     esp_err_t first_error = ESP_OK;
 
+    if (sleep->console_resume_required)
+    {
+        s_bsp_power->set_console_sleep(false);
+        sleep->console_resume_required = false;
+    }
     if (sleep->input_resume_required)
     {
         const esp_err_t result = sleep->input->complete_sleep(timeout_ms);
@@ -605,12 +634,112 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
     return first_error;
 }
 
+static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool wrist_wake)
+{
+    if (state == APP_MANAGER_PM_DIM)
+    {
+        power_service_set_display_mode(POWER_MODE_DIM);
+        return;
+    }
+    if (state != APP_MANAGER_PM_SCREEN_OFF && state != APP_MANAGER_PM_ACTIVE)
+    {
+        return;
+    }
+    const bool off = state == APP_MANAGER_PM_SCREEN_OFF;
+    power_service_set_display_mode(off ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE);
+    if (!s_sleep_context.wrist_mask || !s_sleep_context.imu_participant)
+    {
+        return;
+    }
+
+    esp_err_t result;
+    if (off)
+    {
+        result = imu_service_suspend(APP_RUNTIME_SLEEP_TIMEOUT_MS);
+        if (result == ESP_OK)
+        {
+            result = imu_service_set_wrist_wake(wrist_wake);
+        }
+    }
+    else
+    {
+        result = imu_service_resume(APP_RUNTIME_SLEEP_TIMEOUT_MS);
+    }
+    if (result != ESP_OK)
+    {
+        LOG_W("IMU display transition failed: %d", (int)result);
+    }
+}
+
+app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void)
+{
+    return (app_manager_pm_callbacks_t)
+    {
+        .state_changed = _app_runtime_pm_display_changed,
+        .take_motion = s_sleep_context.wrist_mask ? imu_service_take_motion : NULL,
+    };
+}
+
+static void _app_runtime_pm_plan_wake(system_pm_wake_plan_t *plan, void *context)
+{
+    const app_runtime_sleep_context_t *sleep = context;
+    imu_service_motion_t motion;
+    if (sleep->wrist_mask && (imu_service_get_motion(&motion) != ESP_OK || !motion.wrist_armed))
+    {
+        plan->gpio_mask &= ~sleep->wrist_mask;
+    }
+    bool feedback;
+    if (sleep->timer_wake && app_manager_haptics_get(&feedback, NULL) == ESP_OK && feedback)
+    {
+        plan->deadline_us = timer_service_next_deadline_us();
+    }
+}
+
+static bool _confirm_wrist_wake(void)
+{
+    return imu_service_take_motion(true);
+}
+
 static void _app_runtime_pm_system_wake_callback(
     const system_pm_wake_event_t *event, void *context)
 {
-    (void)event;
     (void)context;
-    (void)app_manager_pm_notify_system_wake();
+    /* Products with a dedicated key as their only source wake the display
+     * on every completion. Shared lines and timers require classification. */
+    if (!s_sleep_context.wrist_mask && !s_sleep_context.timer_wake)
+    {
+        (void)app_manager_pm_notify_system_wake();
+        return;
+    }
+
+    power_wake_reason_t reason = POWER_WAKE_OTHER;
+    if (event->reason == SYSTEM_PM_WAKE_REASON_SLEEP_ERROR)
+    {
+        reason = POWER_WAKE_FAILED;
+    }
+    else if (event->gpio_wakeup_mask & s_sleep_context.key_mask)
+    {
+        reason = POWER_WAKE_KEY;
+    }
+    else if ((event->gpio_wakeup_mask & s_sleep_context.wrist_mask) &&
+             event->gpio_num != SYSTEM_PM_WAKE_SOURCE_NONE)
+    {
+        reason = POWER_WAKE_WRIST;
+    }
+    else if (event->reason == SYSTEM_PM_WAKE_REASON_TIMER)
+    {
+        reason = POWER_WAKE_TIMER;
+    }
+    power_service_record_wake(reason, event->sleep_us);
+    timer_service_notify_wake();
+    if (reason == POWER_WAKE_KEY || reason == POWER_WAKE_WRIST)
+    {
+        (void)app_manager_pm_notify_system_wake();
+    }
+    else
+    {
+        (void)app_manager_pm_notify_background_wake();
+    }
 }
 
 void app_runtime_pm_reset(void)
@@ -676,6 +805,10 @@ esp_err_t app_runtime_pm_build_system_config(system_pm_config_t *config,
         system_pm_wake_source_t *source =
             &config->wake_sources[config->wake_source_count++];
         source->gpio_num = gpio;
+        if (descriptor.wrist_mask & bit)
+        {
+            source->confirm = _confirm_wrist_wake;
+        }
         source->active_level = (descriptor.active_low_mask & bit) != 0 ?
                                SYSTEM_PM_WAKE_LEVEL_LOW :
                                SYSTEM_PM_WAKE_LEVEL_HIGH;
@@ -691,6 +824,9 @@ esp_err_t app_runtime_pm_build_system_config(system_pm_config_t *config,
     }
 
     s_sleep_context.input = s_bsp_input;
+    s_sleep_context.wrist_mask = descriptor.wrist_mask;
+    s_sleep_context.key_mask = descriptor.gpio_mask & ~descriptor.wrist_mask;
+    config->plan_wake = _app_runtime_pm_plan_wake;
     config->prepare_sleep = _app_runtime_pm_prepare_sleep;
     config->complete_sleep = _app_runtime_pm_complete_sleep;
     config->sleep_hook_context = &s_sleep_context;
@@ -725,6 +861,7 @@ app_manager_standby_ops_t app_runtime_pm_get_standby_ops(void)
 esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
 {
     esp_err_t result = ESP_OK;
+    s_sleep_context.timer_wake = (capabilities & BSP_CAPABILITY_MOTOR) != 0;
     if ((capabilities & BSP_CAPABILITY_POWER) != 0)
     {
         s_bsp_power = bsp_hal_get_power();
@@ -739,6 +876,7 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
             .get_info = _app_runtime_pm_power_get_info,
             .poll_irq = s_bsp_power->poll_irq,
             .diagnostics = s_bsp_power->diagnostics,
+            .motor_pulse = s_bsp_power->motor_pulse,
             .has_status_led = s_bsp_power->has_status_led,
         };
         result = power_service_register_power_ops(&power_ops);
@@ -763,6 +901,11 @@ void app_runtime_pm_set_connectivity_participant(bool enabled)
 void app_runtime_pm_set_device_link_participant(bool enabled)
 {
     s_sleep_context.device_link_participant = enabled;
+}
+
+void app_runtime_pm_set_camera_participant(bool enabled)
+{
+    s_sleep_context.camera_participant = enabled;
 }
 
 void app_runtime_pm_set_imu_participant(bool enabled)

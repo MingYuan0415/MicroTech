@@ -39,6 +39,9 @@ void host_runtime_reset(void);
 void host_lv_set_object_identity(lv_obj_t *object, const char *identity);
 /** @brief Select whether the fake product supports CPU standby. */
 void host_pm_set_standby_supported(bool supported);
+void host_motion_set_supported(bool supported);
+void host_haptics_set_supported(bool supported);
+unsigned host_haptics_count(void);
 
 uint32_t host_pm_display_hold_ms(void);
 

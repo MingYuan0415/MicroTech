@@ -4,6 +4,7 @@
 #include "app_runtime.h"
 #include "app_runtime_pm.h"
 #include "app_runtime_power.h"
+#include "app_runtime_feedback.h"
 #include "app_runtime_control.h"
 #include "app_product_config.h"
 
@@ -529,6 +530,7 @@ static esp_err_t _app_runtime_stop_active_services(void)
             return result;
         }
         s_ownership.camera_attempted = false;
+        app_runtime_pm_set_camera_participant(false);
     }
 #endif
     if (s_ownership.system_pm_cancelable)
@@ -1135,6 +1137,8 @@ static esp_err_t _app_runtime_start_platform(
     const timer_service_config_t timer_config =
     {
         .monotonic_time_us = esp_timer_get_time,
+        .completion_cb = context->capabilities & BSP_CAPABILITY_MOTOR ?
+        app_runtime_timer_completed : NULL,
     };
     result = timer_service_init(&timer_config);
     if (result != ESP_OK)
@@ -1223,9 +1227,12 @@ static esp_err_t _app_runtime_start_app_manager(
         },
         .input_ops = app_runtime_pm_get_input_ops(),
         .standby_ops = standby_ops,
+        .pm_callbacks = app_runtime_pm_get_callbacks(),
         .standby_supported = context->product->system_pm_supported,
         .control_center_ops = app_runtime_control_get_ops(),
         .key_action_ops = app_runtime_control_get_key_action_ops(),
+        .haptic_output = context->capabilities & BSP_CAPABILITY_MOTOR ?
+        app_runtime_haptic_output : NULL,
         .power_ops = app_runtime_power_get_ops(),
         .max_resident_apps = context->product->app_max_resident_apps,
         .resident_policy = context->product->app_resident_policy,
@@ -1315,6 +1322,7 @@ static esp_err_t _app_runtime_start_app_services(
             else
             {
                 s_ownership.camera_attempted = true;
+                app_runtime_pm_set_camera_participant(true);
             }
         }
     }
@@ -1333,6 +1341,9 @@ static esp_err_t _app_runtime_start_app_services(
             .read = _app_runtime_imu_read,
             .set_enabled = _app_runtime_imu_set_enabled,
             .poll_interrupt = _app_runtime_imu_poll_interrupt,
+            .set_wrist_wake = s_runtime_imu->set_wrist_wake,
+            .take_wrist_wake = s_runtime_imu->take_wrist_wake,
+            .vibrating = power_service_haptic_busy,
         };
         result = imu_service_register_imu_ops(&imu_ops);
         if (result != ESP_OK)

@@ -7035,15 +7035,24 @@ static void _test_standby_capability_ui(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "display"));
     assert(_ui_has_text("自动熄屏"));
     assert(!_ui_has_text("熄屏后待机"));
+    assert(!_ui_has_text("抬腕亮屏") && !_ui_has_text("翻转熄屏"));
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
 
     /* A standby-capable product still exposes the full section. */
     host_pm_set_standby_supported(true);
+    host_motion_set_supported(true);
     _click_action("显示与电源");
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "display"));
     assert(_ui_has_text("熄屏后待机"));
+    assert(_ui_has_text("抬腕亮屏") && _ui_has_text("翻转熄屏"));
+    bool raise, flip;
+    _click_action("翻转熄屏");
+    assert(app_manager_motion_get(&raise, &flip) == ESP_OK && raise && flip);
+    _click_action("抬腕亮屏");
+    assert(app_manager_motion_get(&raise, &flip) == ESP_OK && !raise && flip);
     _click_back();
+    host_motion_set_supported(false);
     assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) ==
            ESP_OK);
@@ -7073,6 +7082,32 @@ static void _test_standby_capability_ui(void)
     assert(app_manager_ui_call(_control_center_deinit_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_control_center_set_enabled(false) == ESP_OK);
+}
+
+static void _test_settings_haptics(void)
+{
+    host_haptics_set_supported(true);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_SETTINGS));
+    _click_action("声音与触感");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "sound"));
+    assert(_ui_has_text("触感反馈") && _ui_has_text("触感强度"));
+    bool enabled;
+    uint8_t strength;
+    assert(app_manager_haptics_get(&enabled, &strength) == ESP_OK && enabled && strength == 2U);
+    const unsigned count = host_haptics_count();
+    _click_action("强");
+    assert(host_haptics_count() == count + 1U);
+    _click_action("触感反馈");
+    assert(app_manager_haptics_get(&enabled, &strength) == ESP_OK && !enabled && strength == 3U);
+    app_manager_haptics_play(APP_MANAGER_HAPTIC_ALERT);
+    assert(host_haptics_count() == count + 1U);
+    _click_action("触感反馈");
+    assert(app_manager_haptics_get(&enabled, &strength) == ESP_OK && enabled && strength == 3U);
+    assert(host_haptics_count() == count + 2U);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    host_haptics_set_supported(false);
 }
 
 /* Standalone settings detail returns to its source without opening the overview. */
@@ -7841,6 +7876,7 @@ int main(void)
     _test_control_center_app_card();
 #endif
     _test_standby_capability_ui();
+    _test_settings_haptics();
     _test_settings_sound_page_volume();
     _test_wifi_snapshot_recovery();
     _test_wifi_forget_identity();

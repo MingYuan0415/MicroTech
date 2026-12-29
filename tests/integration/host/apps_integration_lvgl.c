@@ -1914,6 +1914,14 @@ void lv_obj_remove_flag(lv_obj_t *object, lv_obj_flag_t flags)
     }
 }
 
+const lv_obj_class_t lv_button_class = HOST_LV_OBJECT_BUTTON;
+const lv_obj_class_t lv_switch_class = HOST_LV_OBJECT_SWITCH;
+
+bool lv_obj_has_class(const lv_obj_t *object, const lv_obj_class_t *type)
+{
+    return object && (int)object->kind == *type;
+}
+
 bool lv_obj_has_flag(const lv_obj_t *object, lv_obj_flag_t flags)
 {
     return object != NULL && object->live &&
@@ -1954,6 +1962,18 @@ void lv_obj_remove_state(lv_obj_t *object, lv_state_t state)
     if (object != NULL && object->live)
     {
         object->state &= ~state;
+    }
+}
+
+void lv_obj_set_state(lv_obj_t *object, lv_state_t state, bool value)
+{
+    if (value)
+    {
+        lv_obj_add_state(object, state);
+    }
+    else
+    {
+        lv_obj_remove_state(object, state);
     }
 }
 
