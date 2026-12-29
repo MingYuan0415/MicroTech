@@ -521,6 +521,26 @@ static esp_err_t _app_runtime_unregister_ui_dispatch(void)
 static esp_err_t _app_runtime_stop_active_services(void)
 {
     esp_err_t result = ESP_OK;
+    /* A completed request can still be dispatching its wake callback. Join
+     * the PM worker before releasing the timer, power or sensor services. */
+    if (s_ownership.system_pm_cancelable)
+    {
+        result = system_pm_cancel_standby();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.system_pm_cancelable = false;
+    }
+    if (s_ownership.system_pm_attempted)
+    {
+        result = system_pm_deinit();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.system_pm_attempted = false;
+    }
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     if (s_ownership.camera_attempted)
     {
@@ -533,15 +553,6 @@ static esp_err_t _app_runtime_stop_active_services(void)
         app_runtime_pm_set_camera_participant(false);
     }
 #endif
-    if (s_ownership.system_pm_cancelable)
-    {
-        result = system_pm_cancel_standby();
-        if (result != ESP_OK)
-        {
-            return result;
-        }
-        s_ownership.system_pm_cancelable = false;
-    }
     app_network_quiesce();
     if (s_ownership.time_subscription != EVENT_BUS_SUB_HANDLE_INVALID)
     {
@@ -764,16 +775,6 @@ static esp_err_t _app_runtime_stop_app_services(void)
 static esp_err_t _app_runtime_stop_platform_services(void)
 {
     esp_err_t result = ESP_OK;
-    if (s_ownership.system_pm_attempted)
-    {
-        s_ownership.system_pm_cancelable = false;
-        result = system_pm_deinit();
-        if (result != ESP_OK)
-        {
-            return result;
-        }
-        s_ownership.system_pm_attempted = false;
-    }
     if (s_ownership.chore_attempted)
     {
         result = chore_service_deinit(CHORE_SERVICE_WAIT_FOREVER);

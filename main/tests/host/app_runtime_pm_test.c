@@ -1397,10 +1397,32 @@ static void _test_wrist_and_timer_wake(void)
     event.reason = SYSTEM_PM_WAKE_REASON_SLEEP_ERROR;
     config.wake_callback(&event, NULL);
     assert(s_reason == POWER_WAKE_FAILED && s_background == 3);
-    const test_call_t wakes[] = {TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE};
+    event.complete_result = ESP_ERR_INVALID_STATE;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 3);
+    event.gpio_wakeup_mask = sensor;
+    event.gpio_num = SYSTEM_PM_WAKE_SOURCE_NONE;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 4);
+    event.gpio_num = 2;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 4 && s_refresh == 8);
+    event.gpio_wakeup_mask = 0;
+    event.gpio_num = SYSTEM_PM_WAKE_SOURCE_NONE;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 5 && s_refresh == 9);
+    const test_call_t wakes[] =
+    {
+        TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE,
+        TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE
+    };
     _test_expect_trace(wakes, TEST_ARRAY_SIZE(wakes));
+    _test_clear_trace();
+    _test_fail_once(TEST_CALL_IMU_RESUME, ESP_FAIL);
     callbacks.state_changed(APP_MANAGER_PM_ACTIVE, true);
     assert(s_display == POWER_MODE_ACTIVE);
+    const test_call_t resume[] = {TEST_CALL_IMU_RESUME, TEST_CALL_IMU_RESUME};
+    _test_expect_trace(resume, TEST_ARRAY_SIZE(resume));
 }
 
 int main(void)

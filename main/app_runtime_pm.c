@@ -664,6 +664,12 @@ static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool w
     else
     {
         result = imu_service_resume(APP_RUNTIME_SLEEP_TIMEOUT_MS);
+        /* A failed wake-mode transfer leaves sampling paused. Retry it once
+         * here because the display reports its ACTIVE transition only once. */
+        if (result == ESP_FAIL)
+        {
+            result = imu_service_resume(APP_RUNTIME_SLEEP_TIMEOUT_MS);
+        }
     }
     if (result != ESP_OK)
     {
@@ -732,7 +738,11 @@ static void _app_runtime_pm_system_wake_callback(
     }
     power_service_record_wake(reason, event->sleep_us);
     timer_service_notify_wake();
-    if (reason == POWER_WAKE_KEY || reason == POWER_WAKE_WRIST)
+    /* A failed peripheral restore replaces the wake reason with SLEEP_ERROR.
+     * Keep a confirmed key or wrist request through the worker's retry. */
+    const bool retry_input = event->complete_result != ESP_OK &&
+                             event->gpio_num != SYSTEM_PM_WAKE_SOURCE_NONE;
+    if (reason == POWER_WAKE_KEY || reason == POWER_WAKE_WRIST || retry_input)
     {
         (void)app_manager_pm_notify_system_wake();
     }

@@ -1833,6 +1833,7 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_ABANDON_PENDING_UI,
         TEST_EVENT_UNREGISTER_UI_DISPATCH,
         TEST_EVENT_SYSTEM_PM_CANCEL,
+        TEST_EVENT_SYSTEM_PM_DEINIT,
         TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_CONNECTIVITY_DEINIT,
         TEST_EVENT_TIME_NETWORK_READY,
@@ -1841,7 +1842,6 @@ static void _test_successful_lifecycle(void)
         TEST_EVENT_AUDIO_DEINIT,
         TEST_EVENT_IMU_DEINIT,
         TEST_EVENT_POWER_DEINIT,
-        TEST_EVENT_SYSTEM_PM_DEINIT,
         TEST_EVENT_CHORE_DEINIT,
         TEST_EVENT_TIME_DEINIT,
         TEST_EVENT_BSP_DEINIT,
@@ -2151,6 +2151,7 @@ static void _test_cleanup_retry_before_restart(void)
         TEST_EVENT_ABANDON_PENDING_UI,
         TEST_EVENT_UNREGISTER_UI_DISPATCH,
         TEST_EVENT_SYSTEM_PM_CANCEL,
+        TEST_EVENT_SYSTEM_PM_DEINIT,
         TEST_EVENT_BLE_DEINIT,
         TEST_EVENT_CONNECTIVITY_DEINIT,
     };
@@ -2178,6 +2179,7 @@ static void _test_every_cleanup_failure_is_retryable(void)
     static const test_event_t cleanup_events[] =
     {
         TEST_EVENT_SYSTEM_PM_CANCEL,
+        TEST_EVENT_SYSTEM_PM_DEINIT,
         TEST_EVENT_CONNECTIVITY_DEINIT,
         TEST_EVENT_TIME_NETWORK_READY,
         TEST_EVENT_CONNECTIVITY_UNSUBSCRIBE,
@@ -2185,7 +2187,6 @@ static void _test_every_cleanup_failure_is_retryable(void)
         TEST_EVENT_AUDIO_DEINIT,
         TEST_EVENT_IMU_DEINIT,
         TEST_EVENT_POWER_DEINIT,
-        TEST_EVENT_SYSTEM_PM_DEINIT,
         TEST_EVENT_CHORE_DEINIT,
         TEST_EVENT_TIME_DEINIT,
         TEST_EVENT_BSP_DEINIT,
