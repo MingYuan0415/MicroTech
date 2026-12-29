@@ -32,10 +32,6 @@
 
 #include "esp_lcd_panel_ops.h"
 
-#include <ft2build.h>
-#include FT_FREETYPE_H
-#include FT_CACHE_H
-
 static pthread_mutex_t s_lv_lock;
 static pthread_once_t s_lock_once = PTHREAD_ONCE_INIT;
 static TaskHandle_t s_worker_task;
@@ -347,12 +343,7 @@ bool esp_lv_adapter_touch_notify_interrupt(lv_indev_t *touch)
     return true;
 }
 
-/* ------------------------------------------------------------------- fonts */
-
-typedef struct sim_font_handle
-{
-    lv_font_t *font;
-} sim_font_handle_t;
+/* ------------------------------------------------------------- resource FS */
 
 esp_err_t esp_lv_adapter_fs_mount(const fs_cfg_t *config,
                                   esp_lv_fs_handle_t *ret_handle)
@@ -364,54 +355,6 @@ esp_err_t esp_lv_adapter_fs_mount(const fs_cfg_t *config,
         *ret_handle = (esp_lv_fs_handle_t)(intptr_t)config->fs_letter;
     }
     return result;
-}
-
-esp_err_t esp_lv_adapter_ft_font_init(
-    const esp_lv_adapter_ft_font_config_t *config,
-    esp_lv_adapter_ft_font_handle_t *handle)
-{
-    if ((config == NULL) || (handle == NULL) || (config->name == NULL))
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-    sim_font_handle_t *created = calloc(1, sizeof(*created));
-    if (created == NULL)
-    {
-        return ESP_ERR_NO_MEM;
-    }
-    created->font = lv_freetype_font_create(config->name,
-                                            LV_FREETYPE_FONT_RENDER_MODE_BITMAP,
-                                            config->size,
-                                            LV_FREETYPE_FONT_STYLE_NORMAL);
-    if (created->font == NULL)
-    {
-        fprintf(stderr, "sim_adapter: font create failed: %s size %u\n",
-                config->name, (unsigned)config->size);
-        free(created);
-        return ESP_FAIL;
-    }
-    *handle = created;
-    return ESP_OK;
-}
-
-const lv_font_t *esp_lv_adapter_ft_font_get(
-    esp_lv_adapter_ft_font_handle_t handle)
-{
-    const sim_font_handle_t *font = handle;
-    return (font != NULL) ? font->font : NULL;
-}
-
-esp_err_t esp_lv_adapter_ft_font_deinit(
-    esp_lv_adapter_ft_font_handle_t handle)
-{
-    sim_font_handle_t *font = handle;
-    if (font == NULL)
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-    lv_freetype_font_delete(font->font);
-    free(font);
-    return ESP_OK;
 }
 
 /* ----------------------------------------------------------------- worker */

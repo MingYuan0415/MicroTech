@@ -1,8 +1,7 @@
 /** @file LVGL filesystem driver for the 'F:' resource volume.
  *
- * Mirrors the firmware model: the resource FS is served from mmap asset
- * memory (never host POSIX), so FreeType with LV_FREETYPE_USE_LVGL_PORT=1
- * reads "F:font.ttf" through the same buffers the adapter images use.
+ * The simulator serves files from the same mapped resource memory used
+ * for direct image and font access.
  */
 #include <stdio.h>
 #include <stdlib.h>

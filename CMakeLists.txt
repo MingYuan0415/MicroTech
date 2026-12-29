@@ -39,7 +39,17 @@ set(EXTRA_COMPONENT_DIRS
     layers/middleware/components
     layers/app_manager
     layers/apps
+    libs/mtfont
 )
+# Keep board and product defaults in order. Both the direct IDF build and
+# the agent builds use the same mapped-font profile.
+if(NOT SDKCONFIG_DEFAULTS)
+    set(SDKCONFIG_DEFAULTS "$ENV{SDKCONFIG_DEFAULTS}")
+    if(NOT SDKCONFIG_DEFAULTS)
+        set(SDKCONFIG_DEFAULTS "sdkconfig.defaults")
+    endif()
+endif()
+list(APPEND SDKCONFIG_DEFAULTS "sdkconfig.mtfont.defaults")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(DEPENDENCIES_LOCK "${DEPENDENCIES_LOCK}")
 project(microtech)

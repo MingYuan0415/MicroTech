@@ -5,7 +5,7 @@
  * a `CONFIG_LV_*` entry of the generated `build/sim/gen_inc/sdkconfig.h`.
  * `sim/ci/check_lv_conf.py` enforces lv_conf.h <-> sdkconfig.h
  * <-> sdkconfig.defaults agreement, including LV_USE_CANVAS, LV_USE_SNAPSHOT,
- * LV_USE_IMAGE, LV_FREETYPE_USE_LVGL_PORT=1 and LV_USE_FS_POSIX=0.
+ * LV_USE_IMAGE, the device font backend and LV_USE_FS_POSIX=0.
  */
 #ifndef LV_CONF_H
 #define LV_CONF_H
@@ -144,9 +144,8 @@
 #define LV_USE_GRID                                  1
 #define LV_FS_DEFAULT_DRIVER_LETTER                  0
 #define LV_USE_QRCODE                                1
-#define LV_USE_FREETYPE                              1
-#define LV_FREETYPE_USE_LVGL_PORT                    1
-#define LV_FREETYPE_CACHE_FT_GLYPH_CNT               CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT
+#define LV_USE_FREETYPE                              0
+#define LV_FREETYPE_USE_LVGL_PORT                    0
 #define LV_USE_SNAPSHOT                              1
 #define LV_USE_OBSERVER                              1
 

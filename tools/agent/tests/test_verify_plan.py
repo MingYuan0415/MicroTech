@@ -23,6 +23,14 @@ def plan(*args):
 
 
 class VerifyPlanTest(unittest.TestCase):
+    def test_shared_font_runtime_covers_all_products(self):
+        out = plan("--paths", "libs/mtfont/ports/lvgl/font.c")
+        for name in ("mosaico_reference", "s3_reference", "p4_reference", "minimal"):
+            self.assertIn(f"build idf --product {name}", out)
+        self.assertIn("mt.py build sim", out)
+        self.assertIn("offline_boot", out)
+        self.assertIn("ui --product p4_reference --no-build", out)
+
     def test_camera_app_targets_mosaico_and_p4(self):
         out = plan("--paths", "layers/apps/camera_app")
         for product in ("mosaico_reference", "p4_reference"):

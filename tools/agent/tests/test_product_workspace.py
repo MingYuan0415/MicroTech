@@ -86,6 +86,18 @@ class ProductWorkspaceTest(unittest.TestCase):
         self.sync()
         self.assertFalse((self.project / "layers/apps/demo_app/src/demo.c").exists())
 
+    def test_mapped_font_component_follows_the_product_workspace(self):
+        library = self.root / "libs/mtfont"
+        (library / "ports/lvgl").mkdir(parents=True)
+        git(library, "init", "-q")
+        (library / "ports/lvgl/font.c").write_text("/* LVGL port */\n")
+        git(library, "add", "ports/lvgl/font.c")
+        self.repos.append(library)
+        (self.root / "sdkconfig.mtfont.defaults").write_text("CONFIG_LV_USE_FREETYPE=n\n")
+        self.sync()
+        self.assertTrue((self.project / "libs/mtfont/ports/lvgl/font.c").is_file())
+        self.assertTrue((self.project / "sdkconfig.mtfont.defaults").is_file())
+
     def test_board_defaults_reuses_matching_target_defaults(self):
         project = self.root / "workspace/project"
         project.mkdir(parents=True)
@@ -137,9 +149,12 @@ class ProductWorkspaceTest(unittest.TestCase):
         target_changed = products.config_digest(project, product, selected)
         self.assertNotEqual(target_changed, baseline)
 
+        (project / "sdkconfig.mtfont.defaults").write_text("CONFIG_LV_USE_FREETYPE=n\n")
+        font_changed = products.config_digest(project, product, selected)
+        self.assertNotEqual(font_changed, target_changed)
         kconfig.write_text('config APP\n\tbool "App"\n\tdefault y\n')
         self.assertNotEqual(
-            products.config_digest(project, product, selected), target_changed)
+            products.config_digest(project, product, selected), font_changed)
 
 
 if __name__ == "__main__":

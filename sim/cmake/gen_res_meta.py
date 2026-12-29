@@ -31,7 +31,7 @@ def collect(assets_dir):
         path = os.path.join(assets_dir, name)
         with open(path, 'rb') as handle:
             data = handle.read()
-        # The device tool leaves width/height zero for .bin/.ttf payloads.
+        # The device tool leaves width/height zero for .bin/.mtf payloads.
         entries.append((name, len(merged), len(data), 0, 0))
         merged.extend(b'\x5A' * 2)
         merged.extend(data)

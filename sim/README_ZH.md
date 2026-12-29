@@ -11,18 +11,18 @@
 sudo apt install build-essential cmake ninja-build python3 python3-pip \
     libsdl2-dev libcurl4-openssl-dev libsndfile1
 # 可选的 real 音乐后端通过 dlopen 使用运行库 libsndfile1，不需要开发头文件。
-# 不要 apt install libfreetype-dev 来链接 sim：发行版 2.13.x 与设备 2.14.3 不符。
-# FreeType 2.14.3 使用树内 managed_components/espressif__freetype/freetype 源码。
 # 资源与审查依赖（Pillow/PyMuPDF/pypng/lz4）建议装入 IDF 虚拟环境（系统 python3
 # 可能没有 pip 与这些包）：
 source ~/esp/esp-idf/export.sh
 python -m pip install -r requirements-asset-pipeline.txt
 ```
 
-`managed_components/lvgl__lvgl`、`espressif__cjson`、`espressif__freetype`、
-`espressif__libpng` 必须先存在，且 `build/config/sdkconfig.h` 已由一次
-`idf.py build` 生成（sim 的 CONFIG 镜像来源）。缺失时 CMake `FATAL_ERROR`，
-不回退 FetchContent。
+递归检出子模块并正常构建固件，即可准备 `managed_components` 并生成
+`build/config/sdkconfig.h`。生产固件与模拟器始终使用 `libs/mtfont` 子模块及其
+LVGL 9.6 适配层，并通过资源清单使用共享的 `app_theme/assets/font.mtf` 字体。
+无需本地路径参数，无需 FreeType 代码或 FreeType 开发包。
+
+模拟器使用所选固件的 SDK 镜像以及托管的 LVGL、cJSON 和 libpng。
 
 ## 构建
 
@@ -233,13 +233,7 @@ QQ 二维码 → 已扫码 → 登录成功 → 侧边栏，全程不需要手�
 
 - 桌面 LVGL 构建定义 `LV_KCONFIG_IGNORE`，`lv_conf_kconfig.h` 的
   `CONFIG_LV_USE_CLIB_* → LV_USE_STDLIB_*` 映射被编译出去：`lv_conf.h` 必须
-  直接给 `LV_USE_STDLIB_MALLOC/STRING/SPRINTF = LV_STDLIB_CLIB`，否则 FreeType
-  大块分配落在 35 KB TLSF 池上失败（表现为 `FT_New_Face error(0x40)`）。
-- `LV_FREETYPE_USE_LVGL_PORT=1` 时须像 `espressif__esp_lvgl_adapter`
-  （见其 `CMakeLists.txt`）一样从 freetype 库剔除 `ftsystem.c` 并编入 LVGL 的
-  `lv_ftsystem.c`，否则 `FT_New_Face` 走宿主 `fopen("F:font.ttf")` 失败。
-- [lv_conf.h](lv_conf.h) 启用了 `LV_USE_FREETYPE`，因此 `lv_init()` 内部会调用
-  `lv_freetype_init()`，shim 不得重复初始化 FreeType。
+  直接给 `LV_USE_STDLIB_MALLOC/STRING/SPRINTF = LV_STDLIB_CLIB`。
 - LVGL worker 必须经 sim 的 `xTaskCreatePinnedToCore("lvgl", ...)` 创建：
   mailbox 用 `xTaskGetCurrentTaskHandle()` 捕获 worker 身份。
 
@@ -282,9 +276,9 @@ CMake 从固件的 `CMakeCache.txt` 读取 `SDKCONFIG`，缺少该项时使用�
 python3 sim/ci/check_lv_conf.py   # lv_conf.h ↔ 生成 mirror ↔ defaults ↔ 设备 autoconf
 ```
 
-LVGL 侧仍四方核对并强制 CANVAS/SNAPSHOT/IMAGE/FREETYPE PORT/FS_POSIX=0 等门槛
-（lv_conf.h 是桌面构建手写文件，Kconfig 映射被 LV_KCONFIG_IGNORE 编译掉，需人工
-与真实配置保持一致，门禁负责兜底）。
+模拟器将 LVGL 配置与生成的镜像、默认值和设备配置逐项核对。
+`check_lv_conf.py` 检查 `LV_USE_FREETYPE` 和 `LV_FREETYPE_USE_LVGL_PORT` 均已禁用，
+同时核对画布、快照、图像和文件系统选项。
 
 ## Agent 桥
 
@@ -420,9 +414,9 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}
 
 label 额外提供 `long_mode`（`0 WRAP / 1 DOTS / 2 SCROLL / 3 SCROLL_CIRCULAR /
 4 CLIP`）、`max_lines`、`line_space`、`content_h`、`lines_complete` 和 `lines`。
-`content_h` 是扣除 LVGL 样式间距后的文本可用高度。`lines` 按渲染结果切分，元素为
-`{"text", "w"}`：`text` 是该行原文，`w` 是该行像素宽。`lines_complete` 为 `false`
-表示渲染行证据不完整（例如超过导出上限或分配失败），不表示源文本被截断。
+`content_h` 是扣除 LVGL 样式间距后的文本可用高度。`lines` 按渲染结果切分。
+每一项的 `text` 是该行原文，`w` 是该行像素宽。每个 label 最多导出 128 行。
+超过上限或分配失败时，`lines_complete` 保持为 `false`。行导出不影响源文本。
 `lines_complete: true` 表示行数组完整；空 label 对应 `lines: []` 和 `true`。
 `text` 仍是未自动断行的原文；DOTS 模式下已被 LVGL 原地替换的尾部 `...` 会同时
 出现在 `text` 和 `lines` 中（这是检测截断的依据）。image 提供 `image_semantic_id`。

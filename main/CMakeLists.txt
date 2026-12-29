@@ -126,7 +126,7 @@ add_custom_target(app_resources_stage DEPENDS ${MT_APP_RESOURCE_STAGED_FILES}
     "${MT_APP_RESOURCE_STAMP_FILE}")
 if(CONFIG_ESP_LVGL_ADAPTER_ENABLE_FS)
     spiffs_create_partition_assets(res "${MT_APP_RESOURCE_STAGE_DIR}"
-        FLASH_IN_PROJECT MMAP_FILE_SUPPORT_FORMAT ".ttf,.bin"
+        FLASH_IN_PROJECT MMAP_FILE_SUPPORT_FORMAT ".mtf,.bin"
         DEPENDS ${MT_APP_RESOURCE_STAGED_FILES} "${MT_APP_RESOURCE_STAMP_FILE}")
     add_dependencies(${COMPONENT_LIB} assets_res_bin)
 else()

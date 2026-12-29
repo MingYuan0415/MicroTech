@@ -9,7 +9,7 @@ and, when the device build tree exists, build/config/sdkconfig.h (expanded
 Kconfig). Also enforces the hard gates the root CMakeLists.txt imposes on the
 firmware (RGB565, libc allocator/string/sprintf, style cache) plus the
 profile items the design doc calls out explicitly: LV_USE_CANVAS,
-LV_USE_SNAPSHOT, LV_USE_IMAGE, LV_FREETYPE_USE_LVGL_PORT=1, LV_USE_FS_POSIX=0.
+LV_USE_SNAPSHOT, LV_USE_IMAGE, the selected font backend, LV_USE_FS_POSIX=0.
 
 Run after CMake configure so the generated mirror exists:
   python3 sim/ci/check_lv_conf.py --mirror build/sim/gen_inc/sdkconfig.h
@@ -183,6 +183,12 @@ def main():
             fail(errors, 'sdkconfig mirror %s=%s disagrees with sdkconfig.defaults %s'
                  % (name, mval, dflt))
 
+    # Disabled Kconfig booleans are omitted from the generated headers.
+    for option in ('LV_USE_FREETYPE', 'LV_FREETYPE_USE_LVGL_PORT'):
+        key = 'CONFIG_' + option
+        if device is not None and mirror.get(key, '0') != device.get(key, '0'):
+            fail(errors, 'sdkconfig mirror and device disagree on %s' % key)
+
     # Hard gates from the root CMakeLists.txt / design doc.
     gates = {
         'LV_COLOR_DEPTH': '16',
@@ -197,8 +203,8 @@ def main():
         'LV_USE_GESTURE_RECOGNITION': '1',
         'LV_USE_FLOAT': '1',
         'LV_USE_QRCODE': '1',
-        'LV_USE_FREETYPE': '1',
-        'LV_FREETYPE_USE_LVGL_PORT': '1',
+        'LV_USE_FREETYPE': '0',
+        'LV_FREETYPE_USE_LVGL_PORT': '0',
         'LV_USE_SNAPSHOT': '1',
         'LV_USE_IMAGE': '1',
         'LV_USE_FS_POSIX': '0',

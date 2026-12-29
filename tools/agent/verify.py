@@ -103,7 +103,7 @@ def _firmware_input(path: str) -> bool:
     if (path in ("CMakeLists.txt", "idf_component.yml", "version.txt") or
             path.startswith(("partitions_", "Kconfig"))):
         return True
-    return (path.startswith(("main/", "layers/", "tools/camera_probe/")) and
+    return (path.startswith(("main/", "layers/", "libs/mtfont/", "tools/camera_probe/")) and
             (path.endswith((".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".S", ".cmake", ".lf",
                             "CMakeLists.txt", "idf_component.yml", ".lock", ".h.in")) or
              "/Kconfig" in path or "/assets/" in path))
@@ -225,6 +225,8 @@ def plan(root: Path, repos: list[Path], paths: list[str], catalog: list[Product]
         host.update(direct - {"integration"})
         if "integration" in direct:
             integration.update(targets)
+        if path.startswith("libs/mtfont/"):
+            review_all = run_all = matrix = True
         if path.startswith("products/") or path.endswith(("/board.cmake", "/app_catalog.cmake")):
             compositions.update(targets)
             integration.update(targets)

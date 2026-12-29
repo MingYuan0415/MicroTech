@@ -133,55 +133,11 @@ set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${SIM_COMPONENTS}/lvgl__lvgl" lvgl_build)
 
-# ---- FreeType 2.14.3 from the pinned in-tree component (no downloads) ----
-set(FT_DISABLE_HARFBUZZ ON)
-set(FT_DISABLE_BZIP2 ON)
-set(FT_DISABLE_BROTLI ON)
-set(FT_DISABLE_PNG ON)
-set(FT_DISABLE_ZLIB ON)
-set(SKIP_INSTALL_ALL TRUE)
-set(BUILD_SHARED_LIBS OFF)
-add_subdirectory(
-    "${SIM_COMPONENTS}/espressif__freetype/freetype"
-    freetype_build)
-# Mirrors espressif__esp_lvgl_adapter/CMakeLists.txt:327-335.
-target_compile_options(freetype PRIVATE
-    -Wno-dangling-pointer -Wno-unused-but-set-variable)
-target_compile_definitions(freetype PUBLIC
-    FT_CONFIG_OPTION_ERROR_STRINGS FT_ERR_PREFIX=FT_Err_ FT2_BUILD_LIBRARY)
-target_link_libraries(lvgl PUBLIC freetype)
-
-# Mirror espressif__esp_lvgl_adapter 0.7.2: with LV_FREETYPE_USE_LVGL_PORT the
-# stream opener must be LVGL's lv_ftsystem.c (F: volume), not FreeType's
-# fopen-based ftsystem.c. LVGL 9.6 moved the port to src/font/freetype and that
-# source uses FreeType internal-header aliases FreeType 2.14 no longer exports
-# from ftheader.h.
-set(SIM_LVGL_DIR "${SIM_COMPONENTS}/lvgl__lvgl")
-set(SIM_LV_FTSYSTEM "${SIM_LVGL_DIR}/src/font/freetype/lv_ftsystem.c")
-if(NOT EXISTS "${SIM_LV_FTSYSTEM}")
-    set(SIM_LV_FTSYSTEM "${SIM_LVGL_DIR}/src/libs/freetype/lv_ftsystem.c")
-endif()
-
-get_target_property(SIM_FT_SOURCES freetype SOURCES)
-list(FILTER SIM_FT_SOURCES EXCLUDE REGEX ".*/ftsystem\\.c$")
-set_target_properties(freetype PROPERTIES SOURCES "${SIM_FT_SOURCES}")
-target_sources(freetype PRIVATE "${SIM_LV_FTSYSTEM}")
-target_include_directories(freetype PRIVATE "${SIM_LVGL_DIR}")
-target_compile_definitions(freetype PRIVATE
-    "LV_CONF_PATH=\"${CMAKE_CURRENT_LIST_DIR}/lv_conf.h\"" LV_KCONFIG_IGNORE
-    "FT_INTERNAL_DEBUG_H=<freetype/internal/ftdebug.h>"
-    "FT_INTERNAL_STREAM_H=<freetype/internal/ftstream.h>")
-target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
-
-# LVGL 9.6 also carries the port source in the LVGL target; keep one copy.
-if(EXISTS "${SIM_LVGL_DIR}/src/font/freetype/lv_ftsystem.c")
-    get_target_property(SIM_LVGL_SOURCES lvgl SOURCES)
-    if(SIM_LVGL_SOURCES)
-        list(FILTER SIM_LVGL_SOURCES EXCLUDE
-            REGEX ".*/src/font/freetype/lv_ftsystem\\.c$")
-        set_target_properties(lvgl PROPERTIES SOURCES "${SIM_LVGL_SOURCES}")
-    endif()
-endif()
+# Use the same mapped outline decoder and LVGL port as the firmware.
+set(MTFONT_HOST OFF)
+set(MTFONT_LVGL ON)
+set(BUILD_TESTING OFF)
+add_subdirectory("${MT_ROOT}/libs/mtfont" mtfont_build)
 
 # ---- libpng from the in-tree component (screenshot encoder; host zlib) ----
 set(PNG_SHARED OFF)
@@ -204,7 +160,7 @@ set(SIM_SDKCONFIG_AUTOCONF "${SIM_FIRMWARE_BUILD}/config/sdkconfig.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 set(SIM_SDKCONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sdkconfig.h")
 target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
-target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
+target_include_directories(mtfont_lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 # Compare the mirror with the SDKCONFIG used by this firmware build.
 if(NOT _device_SDKCONFIG)
     set(_device_SDKCONFIG "${_device_CMAKE_HOME_DIRECTORY}/sdkconfig")
@@ -213,7 +169,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SIM_SDKCONFIG_AUTOCONF}"
     "${SIM_FIRMWARE_BUILD}/CMakeCache.txt"
     "${_device_SDKCONFIG}"
-    "${MT_ROOT}/sdkconfig.defaults")
+    "${MT_ROOT}/sdkconfig.defaults"
+    "${MT_ROOT}/sdkconfig.mtfont.defaults")
 execute_process(
     COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/cmake/gen_sdkconfig.py"
@@ -301,6 +258,7 @@ set(SIM_LAYER_SOURCES
     "${APP_CORE}/src/app_manager_control_detail.c"
     "${APP_CORE}/src/app_manager_charging.c"
     "${APP_CORE}/src/app_manager_display_diagnostics.c"
+    "${APP_CORE}/src/app_manager_mtfont.c"
     "${APP_CORE}/src/app_manager_lvgl_adapter.c")
 
 list(APPEND SIM_LAYER_SOURCES
@@ -497,6 +455,7 @@ target_link_options(microtech_sim PRIVATE
 target_link_directories(microtech_sim PRIVATE ${SDL2_LIBRARY_DIRS})
 target_link_libraries(microtech_sim PRIVATE
     lvgl
+    mtfont_lvgl
     png_static
     ${SDL2_LIBRARIES}
     CURL::libcurl

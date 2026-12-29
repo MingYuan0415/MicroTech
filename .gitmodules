@@ -13,3 +13,6 @@
 [submodule "contracts/device_link"]
 	path = contracts/device_link
 	url = https://github.com/MingYuan0415/mt-device-link-contract.git
+[submodule "mtfont"]
+	path = libs/mtfont
+	url = https://github.com/MingYuan0415/mtfont.git

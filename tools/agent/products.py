@@ -51,7 +51,8 @@ def _project_input(path: Path) -> bool:
                 path.name.startswith(("sdkconfig.defaults", "dependencies.lock.", "Kconfig")) or
                 path.match("sdkconfig.*.defaults") or path.suffix == ".csv")
     return (path.parts[0] in {"main", "layers", "cmake", "products", "contracts"} or
-            path.parts[:2] in {("tools", "asset_pipeline"), ("tools", "camera_probe")})
+            path.parts[:2] in {("tools", "asset_pipeline"), ("tools", "camera_probe"),
+                               ("libs", "mtfont")})
 
 
 def checkout_files(root: Path, repos: list[Path]) -> Iterator[Path]:
@@ -118,6 +119,7 @@ def config_digest(project: Path, product: Product, defaults: list[str]) -> str:
     digest.update(f"{product.target}/{product.board}/{product.board_symbol}".encode())
     inputs = [project / name for name in defaults]
     inputs.extend([project / f"sdkconfig.defaults.{product.target}",
+                   project / "sdkconfig.mtfont.defaults",
                    project / f"dependencies.lock.{product.target}"])
     for directory in ("main", "layers"):
         inputs.extend(sorted((project / directory).rglob("Kconfig*")))

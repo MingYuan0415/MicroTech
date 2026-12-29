@@ -1,0 +1,3 @@
+# MTFont supplies the LVGL font callbacks and reads the mapped pack directly.
+CONFIG_ESP_LVGL_ADAPTER_ENABLE_FREETYPE=n
+CONFIG_LV_USE_FREETYPE=n

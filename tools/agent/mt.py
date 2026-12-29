@@ -1716,7 +1716,7 @@ def _device_display_config(build_dir: Path) -> dict[str, int | bool | None]:
     return {
         "diagnostics": number("CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS") == 1,
         "partial_buffer_height": number("CONFIG_APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT"),
-        "glyph_count": number("CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT"),
+        "glyph_count": number("CONFIG_APP_MANAGER_MTFONT_CACHE_SLOTS"),
     }
 
 

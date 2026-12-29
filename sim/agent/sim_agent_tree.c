@@ -17,6 +17,7 @@
 #include "core/lv_obj_class_private.h"
 #include "core/lv_obj_private.h"
 #include "core/lv_refr_private.h"
+#include "misc/lv_text_private.h"
 
 #include "sim_agent_tree.h"
 
@@ -46,35 +47,6 @@ static char *_color_hex(lv_color_t color)
                  (unsigned)color.green, (unsigned)color.blue);
     }
     return text;
-}
-
-/** Record the byte offset of each UTF-8 code point into offsets[0..cap-1].
- *  offsets[count] receives the byte offset where the next code point starts,
- *  i.e. the end of the last recorded one.
- *  @return number of recorded code points (<= cap) */
-static uint32_t _utf8_offsets(const char *text, uint32_t *offsets,
-                              uint32_t cap)
-{
-    uint32_t count = 0;
-    uint32_t i = 0;
-
-    while (text[i] != '\0' && count < cap)
-    {
-        if (((unsigned char)text[i] & 0xC0U) != 0x80U)
-        {
-            offsets[count] = i;
-            count++;
-        }
-        i++;
-    }
-    /* The cap may stop us inside a multi-byte sequence; the tail must start
-     * at the next code point (or at the terminator) to stay valid UTF-8. */
-    while (text[i] != '\0' && ((unsigned char)text[i] & 0xC0U) == 0x80U)
-    {
-        i++;
-    }
-    offsets[count] = i;
-    return count;
 }
 
 static bool _add_line_entry(cJSON *lines, lv_obj_t *obj, const char *text,
@@ -122,69 +94,67 @@ static bool _add_line_entry(cJSON *lines, lv_obj_t *obj, const char *text,
     return true;
 }
 
-/* Ask LVGL where each code point lands and cut the text at every y change.
- * SCROLL / SCROLL_CIRCULAR / CLIP set LV_TEXT_FLAG_EXPAND inside the label,
- * so for those this returns the explicit "\n" lines only. */
+/* Walk LVGL 9.6's own line breaks once. Asking for every letter position
+ * rescans each preceding line and can time out on full-length notes. */
 static void _add_label_lines(cJSON *node, lv_obj_t *obj)
 {
-    enum { MAX_LINES = 64 };
+    /* A 1024-character note wraps to 94 full-width rows on the narrow panel. */
+    enum { MAX_LINES = 128 };
     const char *text = lv_label_get_text(obj);
-    const size_t byte_len = strlen(text);
-    uint32_t *offsets;
-    uint32_t leads;
-    uint32_t line_start = 0;
-    uint32_t emitted = 0;
-    int32_t line_y;
+    const size_t length = strlen(text);
     cJSON *lines = cJSON_AddArrayToObject(node, "lines");
     cJSON *complete = cJSON_AddBoolToObject(node, "lines_complete", false);
-    lv_point_t pos;
+    if (lines == NULL || complete == NULL || length > UINT32_MAX)
+    {
+        return;
+    }
 
-    if (lines == NULL || complete == NULL)
+    const lv_font_t *font = lv_obj_get_style_text_font(obj, LV_PART_MAIN);
+    const lv_label_long_mode_t mode = lv_label_get_long_mode(obj);
+    const int32_t line_height = lv_font_get_line_height(font);
+    lv_area_t content;
+    lv_obj_get_content_coords(obj, &content);
+    lv_text_attributes_t attributes =
     {
-        return;
-    }
-    if (byte_len == 0U)
+        .letter_space = lv_obj_get_style_text_letter_space(obj, LV_PART_MAIN),
+        .line_space = lv_obj_get_style_text_line_space(obj, LV_PART_MAIN),
+        .max_width = lv_area_get_width(&content),
+        .text_flags = lv_label_get_recolor(obj) ? LV_TEXT_FLAG_RECOLOR : LV_TEXT_FLAG_NONE,
+    };
+    if (mode == LV_LABEL_LONG_MODE_SCROLL ||
+            mode == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR ||
+            mode == LV_LABEL_LONG_MODE_CLIP)
     {
-        cJSON_SetBoolValue(complete, true);
-        return;
+        attributes.text_flags |= LV_TEXT_FLAG_EXPAND;
     }
-    /* Code points never outnumber bytes, so this also fits the terminator. */
-    offsets = malloc(sizeof(uint32_t) * (byte_len + 1U));
-    if (offsets == NULL)
+    if (lv_obj_get_style_width(obj, LV_PART_MAIN) == LV_SIZE_CONTENT &&
+            lv_obj_get_style_max_width(obj, LV_PART_MAIN) == LV_COORD_MAX &&
+            !obj->w_layout)
     {
-        return;
+        attributes.text_flags |= LV_TEXT_FLAG_FIT;
     }
-    leads = _utf8_offsets(text, offsets, (uint32_t)byte_len);
 
-    lv_label_get_letter_pos(obj, 0, &pos);
-    line_y = pos.y;
-    for (uint32_t k = 1; k < leads; k++)
+    uint32_t start = 0;
+    int32_t y = 0;
+    for (unsigned row = 0; start < length && row < MAX_LINES; ++row)
     {
-        lv_label_get_letter_pos(obj, k, &pos);
-        if (pos.y == line_y)
+        if (mode == LV_LABEL_LONG_MODE_DOTS &&
+                y + 2 * line_height + attributes.line_space > lv_area_get_height(&content))
         {
-            continue;
+            attributes.text_flags |= LV_TEXT_FLAG_BREAK_ALL;
         }
-        if (emitted == MAX_LINES ||
-                !_add_line_entry(lines, obj, text, line_start, offsets[k]))
+        const uint32_t bytes = lv_text_get_next_line(text + start, LV_TEXT_LEN_MAX,
+            font, NULL, &attributes);
+        if (bytes == 0 || bytes > length - start ||
+                !_add_line_entry(lines, obj, text, start, start + bytes))
         {
-            free(offsets);
             return;
         }
-        line_start = offsets[k];
-        line_y = pos.y;
-        emitted++;
+        start += bytes;
+        y += line_height + attributes.line_space;
     }
-    if (emitted == MAX_LINES ||
-            !_add_line_entry(lines, obj, text, line_start, offsets[leads]))
-    {
-        free(offsets);
-        return;
-    }
-    free(offsets);
-    cJSON_SetBoolValue(complete, true);
+    cJSON_SetBoolValue(complete, start == length);
 }
-
 
 static void _add_style(cJSON *node, lv_obj_t *obj)
 {

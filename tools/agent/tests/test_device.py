@@ -529,6 +529,7 @@ class BuildIdfTest(unittest.TestCase):
             (config / "sdkconfig.h").write_text(
                 "#define CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS 1\n"
                 "#define CONFIG_APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT 88\n"
+                "#define CONFIG_APP_MANAGER_MTFONT_CACHE_SLOTS 128\n"
                 "#define CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT 256\n"
                 '#define CONFIG_PRIVATE_STRING "never-return-this"\n',
                 encoding="utf-8")
@@ -536,7 +537,7 @@ class BuildIdfTest(unittest.TestCase):
         self.assertEqual(result, {
             "diagnostics": True,
             "partial_buffer_height": 88,
-            "glyph_count": 256,
+            "glyph_count": 128,
         })
 
 
