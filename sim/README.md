@@ -451,7 +451,8 @@ for the P4 lifecycle or
 for the square viewfinder, recovery, mirroring, flash and Album handoff.
 The Mosaico fake brightens one generated frame to simulate flash),
 `sim.set_imu {pitch,roll}`
-(degrees), `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
+(degrees), `sim.set_compass {mode,heading?}` (Mosaico only),
+`sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 (loads the sim_http script table, emits `Retry-After` when the bounded seconds
 value is nonzero, then requests a refresh unless `refresh` is false; the CLI
 exposes the same fields as `--status`, `--retry-after`, and `--no-refresh`),
@@ -496,6 +497,20 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}
 `sim.offer_pairing {token?,passkey?}`, `sim.exit`. Client:
 `python3 sim/tools/simctl.py <command>`; the query client also accepts
 `simctl find`, `simctl inspect`, `simctl hit-test`, and `simctl query-geometry`.
+
+`sim.set_compass` simulates the paired Mosaico magnetometers. `heading` is
+clockwise in degrees, defaults to 0 when omitted, and must be in `[0,360)`.
+The CLI command is `python3 sim/tools/simctl.py set-compass <mode> [heading_deg]`.
+`normal` and `single` use the pitch and roll set by `sim.set_imu`. `single`
+disables the second magnetometer. `missing`, `imu_missing`, `strong`, and
+`conflict` exercise sensor outages, interference, and sensor disagreement.
+`motion` simulates rapid rotation and acceleration during handling.
+`default` restores static diagnostic readings. To exercise the real calibration
+and save code, select `normal` before opening “指南针” and tap “开始校准”. While
+calibration is active, run
+`python3 sim/tools/simctl.py set-compass sweep 45`. The sweep rotates through
+all six faces over 48 magnetometer polls (about five seconds), then returns
+to `normal` with a heading of 45°.
 
 For a bound phone, setting `client_connected` to true defaults both
 `authenticated` and `control_ready` to true. Set either explicitly to false

@@ -14,6 +14,9 @@
 #include "app_manager.h"
 #include "imu_service.h"
 #include "power_service.h"
+#if SIM_MOSAICO
+    #include "sim_fakes_compass.h"
+#endif
 
 /* ------------------------------------------------------------ power (PMU) */
 
@@ -117,6 +120,12 @@ static esp_err_t _imu_read(imu_service_sample_t *sample)
     sample->angular_velocity_dps.x = 0.0f;
     sample->angular_velocity_dps.y = 0.0f;
     sample->angular_velocity_dps.z = 0.0f;
+#if SIM_MOSAICO
+    if (!sim_compass_imu(sample))
+    {
+        return ESP_FAIL;
+    }
+#endif
     sample->temperature_c = 31.5f;
     sample->sensor_timestamp = (uint32_t)(now.tv_nsec / 1000U);
     sample->status_int = 0U;

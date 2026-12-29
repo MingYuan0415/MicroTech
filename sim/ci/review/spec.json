@@ -3220,6 +3220,7 @@
             "飞鸟",
             "录音",
             "水平仪",
+            "指南针",
             "相机",
             "相册",
             "系统设置",
@@ -5101,6 +5102,109 @@
           ],
           "single_line": [],
           "allow_disabled": []
+        }
+      ]
+    },
+    {
+      "app": "compass",
+      "page": "root",
+      "states": [
+        {
+          "name": "first_use",
+          "seed": [{"cmd": "wait_text", "text": "首次使用"}],
+          "expect_visible": ["指南针", "首次使用", "开始校准", "远离磁铁和金属物体"],
+          "expect_absent": ["磁北", "°"]
+        },
+        {
+          "name": "calibrating",
+          "fresh": true,
+          "seed": [
+            {"cmd": "wait_text", "text": "开始校准"},
+            {"cmd": "tap_text", "text": "开始校准"},
+            {"cmd": "wait_text", "text": "已采集 1 / 6"}
+          ],
+          "expect_visible": ["取消", "右侧朝上", "已采集 1 / 6", "慢慢翻转，让六个面依次朝上"]
+        },
+        {
+          "name": "too_fast",
+          "fresh": true,
+          "seed": [
+            {"cmd": "wait_text", "text": "开始校准"},
+            {"cmd": "tap_text", "text": "开始校准"},
+            {"cmd": "wait_text", "text": "已采集 1 / 6"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "motion"}},
+            {"cmd": "wait_text", "text": "请放慢动作"}
+          ],
+          "expect_visible": ["取消", "请放慢动作", "已采集 1 / 6"]
+        },
+        {
+          "name": "moving",
+          "fresh": true,
+          "seed": [
+            {"cmd": "calibrate_compass"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "motion"}},
+            {"cmd": "wait_text", "text": "请拿稳设备"}
+          ],
+          "expect_visible": ["请拿稳设备", "静止后自动恢复"],
+          "expect_absent": ["磁北", "°"]
+        },
+        {
+          "name": "bearing",
+          "fresh": true,
+          "seed": [
+            {"cmd": "calibrate_compass", "heading": 328},
+            {"cmd": "wait_text", "text": "328°"}
+          ],
+          "expect_visible": ["指南针", "校准", "328°", "西北", "磁北  ·  50 µT", "N", "S", "E", "W"],
+          "expect_absent": ["开始校准", "取消", "单传感器"]
+        },
+        {
+          "name": "single",
+          "fresh": true,
+          "seed": [
+            {"cmd": "calibrate_compass"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "single", "heading": 270}},
+            {"cmd": "wait_text", "text": "270°"}
+          ],
+          "expect_visible": ["270°", "西", "单传感器  ·  磁北  ·  50 µT"]
+        },
+        {
+          "name": "interference",
+          "fresh": true,
+          "seed": [
+            {"cmd": "calibrate_compass"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "conflict"}},
+            {"cmd": "wait_text", "text": "磁场干扰"}
+          ],
+          "expect_visible": ["磁场干扰", "移开磁性物体后重试", "校准"],
+          "expect_absent": ["磁北", "°"]
+        },
+        {
+          "name": "tilted",
+          "fresh": true,
+          "seed": [
+            {"cmd": "calibrate_compass"},
+            {"cmd": "set_imu", "pitch": 78, "roll": 0},
+            {"cmd": "wait_text", "text": "倾角过大"}
+          ],
+          "expect_visible": ["倾角过大", "请将屏幕朝上放平"],
+          "expect_absent": ["磁北", "°"]
+        },
+        {
+          "name": "missing",
+          "fresh": true,
+          "pre_seed": [{"cmd": "call", "method": "sim.set_compass", "params": {"mode": "missing"}}],
+          "seed": [{"cmd": "wait_text", "text": "磁力计不可用"}],
+          "expect_visible": ["磁力计不可用", "等待传感器恢复"],
+          "expect_absent": ["磁北", "°", "开始校准"]
+        },
+        {
+          "name": "imu_missing",
+          "fresh": true,
+          "pre_seed": [{"cmd": "call", "method": "sim.set_compass", "params": {"mode": "imu_missing"}}],
+          "seed": [{"cmd": "wait_text", "text": "姿态不可用"}],
+          "expect_visible": ["姿态不可用", "等待加速度计恢复"],
+          "expect_absent": ["磁北", "°"]
         }
       ]
     },
@@ -7522,6 +7626,9 @@
   "product_overrides": {
     "mosaico_reference": {
       "states": {
+        "menu/root/index": {
+          "replace": {"expect_image": ["0x57F0"]}
+        },
         "camera/preview/missing": {
           "replace": {
             "expect_visible": ["未检测到摄像头", "关机后将摄像头插入左侧 H2"]

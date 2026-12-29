@@ -43,6 +43,9 @@
 #include "timer_service.h"
 
 #include "sim_backends.h"
+#if SIM_MOSAICO
+    #include "sim_fakes_compass.h"
+#endif
 #include "sim_bsp.h"
 #include "sim_runtime.h"
 
@@ -253,10 +256,7 @@ static void _sim_diagnostics(bool active, bool motor, bool led,
     }
     if (active)
     {
-        const float samples[2][3] = {{18.0f, -6.0f, 35.0f}, {17.0f, -8.0f, 34.0f}};
-        memcpy(field_ut, samples, sizeof(samples));
-        valid[0] = true;
-        valid[1] = true;
+        sim_compass_read(field_ut, valid);
     }
 }
 #endif

@@ -8,10 +8,12 @@
 #include "event_bus.h"
 #include "esp_app_desc.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "host_connectivity_manager.h"
 #include "host_device_link_service.h"
 #include "host_factory_reset_service.h"
+#include "host_power.h"
 #include "imu_service.h"
 #include "nv_storage.h"
 #include "nvs.h"
@@ -45,6 +47,8 @@ static int32_t s_standby_timeout_ms = 5000;
 static bool s_standby_supported = true;
 static atomic_uint s_display_hold_ms;
 static atomic_bool s_power_available;
+static atomic_bool s_magnetometer_active;
+static atomic_uint s_magnetometer_age_ms;
 static power_service_snapshot_t s_power_snapshot;
 static bool s_power_snapshot_valid;
 static bool s_screen_resumed;
@@ -68,6 +72,7 @@ typedef struct host_blob_slot
 
 static uint8_t s_level_calibration_blob[64];
 static uint8_t s_home_style_blob[512];
+static uint8_t s_compass_cal_blob[64];
 
 static host_blob_slot_t s_blobs[] =
 {
@@ -79,6 +84,11 @@ static host_blob_slot_t s_blobs[] =
     {
         .key = "home_style", .data = s_home_style_blob,
         .capacity = sizeof(s_home_style_blob),
+        .missing_error = ESP_ERR_NVS_NOT_FOUND, .small_error = ESP_ERR_NVS_INVALID_LENGTH,
+    },
+    {
+        .key = "compass_cal", .data = s_compass_cal_blob,
+        .capacity = sizeof(s_compass_cal_blob),
         .missing_error = ESP_ERR_NVS_NOT_FOUND, .small_error = ESP_ERR_NVS_INVALID_LENGTH,
     },
 };
@@ -153,6 +163,8 @@ void host_runtime_reset(void)
     s_standby_timeout_ms = 5000;
     s_standby_supported = true;
     atomic_store(&s_power_available, true);
+    atomic_store(&s_magnetometer_active, false);
+    atomic_store(&s_magnetometer_age_ms, 0U);
     s_power_snapshot_valid = false;
     s_screen_resumed = false;
     s_screen_resume_failures = 0U;
@@ -730,10 +742,47 @@ void host_power_set_snapshot(const power_service_snapshot_t *snapshot)
     s_power_snapshot_valid = true;
 }
 
+esp_err_t power_service_magnetometer_enable(bool active)
+{
+    if (active && !atomic_load(&s_power_available))
+    {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    atomic_store(&s_magnetometer_active, active);
+    return ESP_OK;
+}
+
+bool host_magnetometer_active(void)
+{
+    return atomic_load(&s_magnetometer_active);
+}
+
+void host_magnetometer_set_age_ms(uint32_t age_ms)
+{
+    atomic_store(&s_magnetometer_age_ms, age_ms);
+}
+
 esp_err_t power_service_get_diagnostics(power_service_diagnostics_t *snapshot)
 {
-    (void)snapshot;
-    return ESP_ERR_NOT_SUPPORTED;
+    if (snapshot == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!atomic_load(&s_magnetometer_active) ||
+            !atomic_load(&s_power_available))
+    {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    const int64_t age_us =
+        (int64_t)atomic_load(&s_magnetometer_age_ms) * 1000LL;
+    *snapshot = (power_service_diagnostics_t)
+    {
+        .field_ut = {{0.0F, 30.0F, -40.0F}, {0.0F, 30.0F, -40.0F}},
+        .valid = {true, true},
+        .has_status_led = false,
+        .sampled_at_us = esp_timer_get_time() - 10000LL - age_us,
+    };
+    return ESP_OK;
 }
 
 esp_err_t power_service_diagnostics_enable(bool active)
@@ -932,6 +981,7 @@ esp_err_t imu_service_get_snapshot(imu_service_snapshot_t *snapshot)
         return ESP_OK;
     }
     const uint32_t sequence = atomic_fetch_add(&s_imu_sequence, 1U);
+    const int64_t now_us = esp_timer_get_time();
     *snapshot = (imu_service_snapshot_t)
     {
         .sample =
@@ -950,10 +1000,10 @@ esp_err_t imu_service_get_snapshot(imu_service_snapshot_t *snapshot)
             },
             .temperature_c = 26.5F,
             .data_ready = true,
-            .sampled_at_us = (int64_t)sequence * 50000,
+            .sampled_at_us = now_us,
             .sequence = sequence,
         },
-        .sampled_at_us = (int64_t)sequence * 50000,
+        .sampled_at_us = now_us,
         .sequence = sequence,
         .valid = true,
         .available = true,

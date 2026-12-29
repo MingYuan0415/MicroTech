@@ -17,4 +17,10 @@ void host_power_reset_screen(void);
 /** @brief Fail the next @p count screen-resume calls with ESP_ERR_NO_MEM. */
 void host_power_fail_screen_resume(unsigned count);
 
+/** @brief Report whether foreground magnetometer sampling is requested. */
+bool host_magnetometer_active(void);
+
+/** @brief Set the extra age in milliseconds of the cached magnetometer sample. */
+void host_magnetometer_set_age_ms(uint32_t age_ms);
+
 #endif /* __CROSS_LAYER_HOST_POWER_H__ */

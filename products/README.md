@@ -15,7 +15,7 @@ keeps its own service fakes.
 | --- | --- | --- |
 | `s3_reference` | `waveshare_esp32_s3_touch_amoled_1_8` | Full S3 reference feature set, including Level and Album |
 | `p4_reference` | `waveshare_esp32_p4_wifi6_touch_lcd_3_5` | P4 reference feature set with Camera and Album and without the IMU-only Level App |
-| `mosaico_reference` | `espressif_esp_mosaico` | ESP-Mosaico 480×480 AMOLED reference feature set on ESP32-S31, with the S3 Apps plus Camera for optional left-slot modules. V1.0 and V1.2 use the same image |
+| `mosaico_reference` | `espressif_esp_mosaico` | ESP-Mosaico 480×480 AMOLED reference feature set on ESP32-S31, with the S3 Apps plus Compass for the onboard sensors and Camera for optional left-slot modules. V1.0 and V1.2 use the same image |
 | `minimal` | `waveshare_esp32_s3_touch_amoled_1_8` | Composition fixture: Home, Menu and Settings only |
 
 Each `product.cmake` declares `MT_PRODUCT_ID`, `MT_PRODUCT_BOARD`,

@@ -40,6 +40,10 @@
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     #include "sim_fakes_camera.h"
 #endif
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+    #include "compass_app_persistence.h"
+    #include "host_chore.h"
+#endif
 #include <assert.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -95,6 +99,9 @@ static const char *const s_expected_app_ids[] =
 #endif
 #if defined(MT_PRODUCT_HAS_LEVEL_APP)
     APP_MANAGER_ID_LEVEL,
+#endif
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+    APP_MANAGER_ID_COMPASS,
 #endif
 #if defined(MT_PRODUCT_HAS_FLYBIRDS_APP)
     APP_MANAGER_ID_FLYBIRDS,
@@ -1799,6 +1806,7 @@ static void _initialize_stack(void)
             if (strcmp(_app_manager_apps_start[slot].id,
                        s_expected_app_ids[index]) == 0)
             {
+                assert(_app_manager_apps_start[slot].icon_id != APP_MANAGER_CHARGING_IMAGE_ID);
                 found = true;
                 break;
             }
@@ -2540,6 +2548,9 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
         {"计算器", APP_MANAGER_ID_CALCULATOR, "="},
         {"录音", APP_MANAGER_ID_RECORDER, "录音服务不可用"},
         {"水平仪", APP_MANAGER_ID_LEVEL, "校准当前位置"},
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+        {"指南针", APP_MANAGER_ID_COMPASS, "开始校准"},
+#endif
         {"飞鸟", APP_MANAGER_ID_FLYBIRDS, "最高 0"},
     };
     for (size_t index = 0U; index < sizeof(product_apps) /
@@ -3312,6 +3323,9 @@ static void MT_TEST_MAYBE_UNUSED _test_optional_services_unavailable(void)
         {"时钟", APP_MANAGER_ID_CLOCK, "--:--"},
         {"录音", APP_MANAGER_ID_RECORDER, "录音服务不可用"},
         {"水平仪", APP_MANAGER_ID_LEVEL, "传感器不可用"},
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+        {"指南针", APP_MANAGER_ID_COMPASS, "磁力计不可用"},
+#endif
     };
     for (size_t index = 0U; index < sizeof(product_apps) /
             sizeof(product_apps[0]); ++index)
@@ -3411,6 +3425,9 @@ static void MT_TEST_MAYBE_UNUSED _assert_real_page_start_contract(void)
         {APP_MANAGER_ID_CLOCK, "root"},
         {APP_MANAGER_ID_RECORDER, "root"},
         {APP_MANAGER_ID_LEVEL, "root"},
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+        {APP_MANAGER_ID_COMPASS, "root"},
+#endif
         {APP_MANAGER_ID_CALCULATOR, "root"},
         {APP_MANAGER_ID_FLYBIRDS, "root"},
         {APP_MANAGER_ID_DIAGNOSTICS, "root"},
@@ -3771,6 +3788,9 @@ static void MT_TEST_MAYBE_UNUSED _test_other_real_app_screen_lifecycles(void)
         {"计算器", APP_MANAGER_ID_CALCULATOR, "=", 0U},
         {"录音", APP_MANAGER_ID_RECORDER, "播放库", 1U},
         {"水平仪", APP_MANAGER_ID_LEVEL, "校准当前位置", 1U},
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+        {"指南针", APP_MANAGER_ID_COMPASS, "开始校准", 1U},
+#endif
     };
     for (size_t index = 0U; index < sizeof(product_apps) /
             sizeof(product_apps[0]); ++index)
@@ -7540,6 +7560,83 @@ static void _test_album_display_hold(void)
 }
 #endif
 
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+static void _test_compass_lifecycle(void)
+{
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!host_magnetometer_active());
+    assert(compass_app_persistence_reset() == ESP_OK);
+    host_chore_reject_next();
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_COMPASS));
+    assert(_wait_for_text_with_timers("读取失败"));
+    _click_action("重试读取");
+    assert(_wait_for_text_with_timers("首次使用"));
+    assert(host_magnetometer_active());
+    _click_action("开始校准");
+    assert(_wait_for_text_with_timers("已采集 1 / 6"));
+    assert(host_pm_display_hold_ms() == 60000U);
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(!host_magnetometer_active());
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_text_with_timers("首次使用"));
+    assert(host_magnetometer_active());
+    assert(host_pm_display_hold_ms() == 0U);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!host_magnetometer_active());
+
+    const compass_profile_t profile =
+    {
+        .sensor = {{.strength_ut = 50.0F}, {.strength_ut = 50.0F}},
+    };
+    assert(compass_app_persistence_save(&profile) == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_COMPASS));
+    assert(_wait_for_text_with_timers("磁北  ·  50 µT"));
+    assert(_ui_has_text("北"));
+    host_magnetometer_set_age_ms(1000U);
+    assert(_wait_for_text_with_timers("读数已过期"));
+    assert(!_ui_has_text("北"));
+    host_magnetometer_set_age_ms(0U);
+    assert(_wait_for_text_with_timers("磁北  ·  50 µT"));
+    _click_action("校准");
+    assert(host_pm_display_hold_ms() != 0U);
+    _click_action("取消");
+    assert(_wait_for_text_with_timers("磁北  ·  50 µT"));
+    assert(host_pm_display_hold_ms() == 0U);
+    _click_action("校准");
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!host_magnetometer_active());
+    assert(host_pm_display_hold_ms() == 0U);
+    compass_profile_t restored;
+    assert(compass_app_persistence_load(&restored) == ESP_OK);
+    assert(memcmp(&restored, &profile, sizeof(profile)) == 0);
+
+    /* A late worker must release its own copy without touching the reused page. */
+    host_chore_defer_next();
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_COMPASS));
+    assert(_wait_for_text_with_timers("正在读取"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!host_magnetometer_active());
+    assert(compass_app_persistence_reset() == ESP_OK);
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_COMPASS));
+    assert(_wait_for_text_with_timers("首次使用"));
+    assert(compass_app_persistence_save(&profile) == ESP_OK);
+    assert(host_chore_complete_deferred());
+    assert(!host_chore_complete_deferred());
+    assert(_wait_for_text_with_timers("首次使用"));
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_COMPASS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(compass_app_persistence_reset() == ESP_OK);
+}
+#endif
+
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
 static void _step_camera_preview(const char *mode, uint32_t frames, uint32_t period)
 {
@@ -7691,6 +7788,9 @@ int main(void)
 #endif
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     _test_camera_display_hold();
+#endif
+#if defined(MT_PRODUCT_HAS_COMPASS_APP)
+    _test_compass_lifecycle();
 #endif
     _test_control_center_page_gestures();
     _test_bluetooth_service_unavailable();

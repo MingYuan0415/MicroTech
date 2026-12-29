@@ -341,7 +341,7 @@ AI 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
 `min_frames`。用 `python3 tools/agent/mt.py sim --product p4_reference --scenario camera_preview`
 检查 P4 预览生命周期。用 `python3 tools/agent/mt.py sim --product mosaico_reference --scenario camera_module`
 检查方屏取景、中断恢复、镜像、补光和相册跳转。Mosaico 模拟器会调亮一帧来模拟拍摄补光）、
-`sim.set_imu {pitch,roll}`（度）、
+`sim.set_imu {pitch,roll}`（度）、`sim.set_compass {mode,heading?}`（仅 Mosaico）、
 `sim.set_weather {endpoint,status,body,retry_after_seconds?,refresh?}`
 （灌 sim_http 脚本表；`retry_after_seconds` 非零时按上限内的值发出 `Retry-After`；
 `refresh` 默认为 true，设为 false 可只替换夹具而不请求刷新；CLI 对应
@@ -374,6 +374,17 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}
 `sim.offer_pairing {token?,passkey?}`、`sim.exit`。客户端：
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。
+
+`sim.set_compass` 模拟 Mosaico 的两颗磁力计。`heading` 为顺时针角度，省略时为 0 度，
+取值必须在 `[0,360)` 内。CLI 命令为
+`python3 sim/tools/simctl.py set-compass <mode> [heading_deg]`。
+`normal` 和 `single` 使用 `sim.set_imu` 设定的 `pitch` 与 `roll`，`single` 还会停用第二个磁力计。
+`missing`、`imu_missing`、`strong` 和 `conflict` 用于模拟传感器中断、干扰和读数不一致。
+`motion` 模拟手持设备快速旋转并加速移动的状态。
+`default` 恢复静态诊断读数。要测试校准和保存流程，先选择 `normal`，
+再打开「指南针」并点按「开始校准」。校准期间运行
+`python3 sim/tools/simctl.py set-compass sweep 45`。模拟器会在 48 次磁力计轮询
+（约五秒）内依次让六个面朝上，随后自动返回方位角为 45° 的 `normal` 模式。
 
 已绑定时将 `client_connected` 设为 true，默认将 `authenticated` 和 `control_ready`
 都设为 true。将其中一项显式设为 false 可模拟验证中或等待 App 就绪。`recovery_pending`

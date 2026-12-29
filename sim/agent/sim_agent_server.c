@@ -34,6 +34,9 @@
 #include "sim_agent_query.h"
 #include "sim_agent_tree.h"
 #include "sim_backends.h"
+#if SIM_MOSAICO
+    #include "sim_fakes_compass.h"
+#endif
 #include "file_service.h"
 #include "sim_sd_host.h"
 #include "sd_storage_service.h"
@@ -1402,6 +1405,19 @@ static cJSON *_handle(cJSON *request, bool *ok)
                                  (int)(roll->valuedouble * 100.0));
         }
     }
+#if SIM_MOSAICO
+    else if (strcmp(method, "sim.set_compass") == 0)
+    {
+        const cJSON *mode = cJSON_GetObjectItemCaseSensitive(params, "mode");
+        const cJSON *heading = cJSON_GetObjectItemCaseSensitive(params, "heading");
+        if (!cJSON_IsString(mode) || (heading && !cJSON_IsNumber(heading)) ||
+                !sim_compass_set(mode->valuestring, heading ? heading->valuedouble : 0.0))
+        {
+            *ok = false;
+            cJSON_AddStringToObject(result, "error", "invalid compass params");
+        }
+    }
+#endif
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     else if (strcmp(method, "sim.camera") == 0)
     {

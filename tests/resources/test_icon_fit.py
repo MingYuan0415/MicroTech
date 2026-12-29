@@ -115,7 +115,18 @@ def _assert_ink_clears(test: unittest.TestCase, label: str,
 
 
 class IconFitTest(unittest.TestCase):
+    def test_mosaico_compass_icon(self) -> None:
+        self._check_icon_windows("mosaico_reference", ["APP_IMAGE_COMPASS_ICON"])
+
     def test_icon_ink_fits_every_draw_window(self) -> None:
+        for product in PRODUCTS:
+            _, records = product_plan(product)
+            icons = [item.semantic for item in records if item.semantic.endswith("_ICON") or
+                     item.semantic == "APP_IMAGE_WEATHER_APP"]
+            self.assertGreater(len(icons), 10)
+            self._check_icon_windows(product, icons)
+
+    def _check_icon_windows(self, product: str, icons: list[str]) -> None:
         row_design = _grouped_row_design_px()
         picker = _shortcut_picker_px()
         windows = {
@@ -123,23 +134,19 @@ class IconFitTest(unittest.TestCase):
             row_design: (_grouped_row_px(),),
             picker: (picker,),
         }
-        for product in PRODUCTS:
-            panel, records = product_plan(product)
-            exports = {item.semantic: item for item in records}
-            icons = [key for key in exports if key.endswith("_ICON") or
-                     key == "APP_IMAGE_WEATHER_APP"]
-            self.assertGreater(len(icons), 10)
-            for semantic in icons:
-                for design, sizes in windows.items():
-                    with self.subTest(icon=semantic, panel=panel, design=design):
-                        key = (f"APP_MANAGER_IMAGE_VARIANT({semantic}, {design}U)"
-                               if design else semantic)
-                        item = exports[key]
-                        self.assertEqual(item.source, exports[semantic].source)
-                        self.assertEqual(item.width, item.height)
-                        bbox = _ink_bbox(_rasterize(item.source, *item.size))
-                        for window in sizes:
-                            _assert_ink_clears(self, key, bbox, item.width, window)
+        panel, records = product_plan(product)
+        exports = {item.semantic: item for item in records}
+        for semantic in icons:
+            for design, sizes in windows.items():
+                with self.subTest(icon=semantic, panel=panel, design=design):
+                    key = (f"APP_MANAGER_IMAGE_VARIANT({semantic}, {design}U)"
+                           if design else semantic)
+                    item = exports[key]
+                    self.assertEqual(item.source, exports[semantic].source)
+                    self.assertEqual(item.width, item.height)
+                    bbox = _ink_bbox(_rasterize(item.source, *item.size))
+                    for window in sizes:
+                        _assert_ink_clears(self, key, bbox, item.width, window)
 
 
 if __name__ == "__main__":

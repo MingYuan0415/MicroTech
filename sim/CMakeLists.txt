@@ -381,6 +381,9 @@ set(SIM_PORT_SOURCES
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     list(APPEND SIM_APP_SOURCES "ports/fakes/sim_fakes_camera.c")
 endif()
+if(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
+    list(APPEND SIM_PORT_SOURCES "ports/fakes/sim_fakes_compass.c")
+endif()
 if("photo_service" IN_LIST MT_PRODUCT_APP_REQUIRES)
     list(APPEND SIM_LAYER_SOURCES
         "${MIDDLEWARE}/photo_service/src/photo_service.c"

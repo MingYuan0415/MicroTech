@@ -30,6 +30,7 @@ Commands:
   set-time <epoch>
   set-power <voltage_mv> <pct> [charging] [--vbus true|false]
   set-imu <pitch_deg> <roll_deg>
+  set-compass <mode> [heading_deg]  (Mosaico)
   pause <on|off>
   set-weather <endpoint> <file> [--status N] [--retry-after S] [--no-refresh]
   music <status|login|scan|confirm|cancel_login|logout|refresh|play_pause|next|prev|stop|set_mode|fixture> [value]
@@ -149,6 +150,10 @@ def main():
     etp = sub.add_parser("set-time"); etp.add_argument("epoch", type=int)
     ep = sub.add_parser("set-power"); ep.add_argument("voltage", nargs="?"); ep.add_argument("pct", nargs="?"); ep.add_argument("charging", nargs="?", default="false"); ep.add_argument("--vbus", default=None)
     ei = sub.add_parser("set-imu"); ei.add_argument("pitch", type=float); ei.add_argument("roll", type=float)
+    compass = sub.add_parser("set-compass")
+    compass.add_argument("mode", choices=("normal", "sweep", "single", "missing", "strong",
+                                          "conflict", "imu_missing", "motion", "default"))
+    compass.add_argument("heading", type=float, nargs="?", default=0.0)
     pp = sub.add_parser("pause"); pp.add_argument("enabled", choices=["on", "off"])
     ew = sub.add_parser("set-weather")
     ew.add_argument("endpoint")
@@ -299,6 +304,8 @@ def main():
             req = ("sim.set_power", power)
         elif args.cmd == "set-imu":
             req = ("sim.set_imu", {"pitch": args.pitch, "roll": args.roll})
+        elif args.cmd == "set-compass":
+            req = ("sim.set_compass", {"mode": args.mode, "heading": args.heading})
         elif args.cmd == "pause":
             req = ("sim.pause", {"enabled": args.enabled == "on"})
         elif args.cmd == "set-weather":

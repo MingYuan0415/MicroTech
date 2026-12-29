@@ -88,6 +88,7 @@ when the screen turns off.
 | Idle power modes | Screen off | Screen off and CPU standby | Screen off |
 | Camera | Optional OV3640 or SC101IOT on left H2 | — | Optional OV5647 |
 | IMU / external RTC | Yes / No | Yes / Yes | No / No |
+| Compass | Two BMM150 magnetometers | — | — |
 
 Mosaico and S3 include a [bubble level](assets/readme/s3-level.png)
 using the onboard IMU. Mosaico selects the CoreBoard pin map at boot.
@@ -220,6 +221,15 @@ and the saved PNG. Tap the last shot at bottom left to open it in “相册”.
 Recorder requires at least 8 MiB free. It sets aside 64 KiB for metadata
 when calculating the available time and saves the WAV at the displayed
 limit, up to 30 minutes per recording.
+
+**Compass.** Open “指南针” in the app grid and tap “开始校准”. Move away
+from magnets and metal. Slowly turn the board so the screen, back and each
+of the four edges face up in turn. Follow the prompts until the dial appears.
+The red tip points to magnetic north. The number is the clockwise bearing
+of the top edge, with no correction for magnetic declination. If the board
+is too steep or the field is disturbed, the bearing disappears until the
+readings recover. Tap “校准” to repeat the process. Calibration survives
+restarts and is cleared by a factory reset.
 
 To view both magnetometers and test vibration, open “系统设置” → “关于与维护”
 and tap “MicroTech” five times. V1.0 also offers a status LED test.

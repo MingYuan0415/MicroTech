@@ -137,7 +137,14 @@
     "text": "共 12 个"
    },
    "by_product": {
-    "mosaico_reference": {"contains": {"type": "lv_label", "text": "共 13 个"}}
+    "mosaico_reference": {"contains": {"type": "lv_label", "text": "共 14 个"}}
+   }
+  },
+  {
+   "cmd": "tree_assert",
+   "absent": {"type": "lv_label", "text": "指南针"},
+   "by_product": {
+    "mosaico_reference": {"absent": null, "contains": {"type": "lv_label", "text": "指南针", "flags.visible": true}}
    }
   },
   {

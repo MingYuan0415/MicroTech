@@ -925,10 +925,23 @@ class Runner:
                     'file': files['current']})
         self._wait_weather(step, previous)
 
+    def _calibrate_compass(self, heading):
+        """Exercise the real app and its storage worker from a fresh page."""
+        self.call('sim.set_imu', {'pitch': 0, 'roll': 0})
+        self.call('sim.set_compass', {'mode': 'normal'})
+        self._step({'cmd': 'wait_text', 'text': '开始校准'})
+        self._step({'cmd': 'tap_text', 'text': '开始校准'})
+        self._step({'cmd': 'wait_text', 'text': '取消'})
+        self.call('sim.set_compass', {'mode': 'sweep', 'heading': heading})
+        self._step({'cmd': 'wait_text', 'text': '磁北  ·  50 µT', 'timeout_ms': 13000})
+
     def _step(self, step):
         if self.product in step.get('by_product', {}):
             step = {**step, **step['by_product'][self.product]}
         cmd = step['cmd']
+        if cmd == 'calibrate_compass':
+            self._calibrate_compass(step.get('heading', 0))
+            return
         if cmd == 'seed_notes':
             self._seed_notes(step)
             return

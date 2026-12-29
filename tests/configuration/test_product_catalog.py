@@ -189,6 +189,20 @@ class ProductCatalogTest(unittest.TestCase):
                          {"common", "home", "menu", "settings"})
         self.assertTrue(minimal["MT_PRODUCT_REQUIRED_APPS"])
 
+    def test_compass_product_selection_and_manifest(self) -> None:
+        selecting = {pid for pid, product in self.products.items()
+                     if "compass" in product["MT_PRODUCT_APPS"]}
+        self.assertIn("mosaico_reference", selecting)
+        self.assertTrue(selecting.isdisjoint({"minimal", "s3_reference", "p4_reference"}))
+        manifest = _app_manifest("compass")
+        self.assertFalse(manifest["MT_APP_REQUIRED"])
+        self.assertFalse(manifest["MT_APP_HIDDEN"])
+        self.assertEqual(set(manifest["MT_APP_CAPABILITIES"]),
+                         {"imu", "magnetometer"})
+        self.assertEqual(manifest["MT_APP_RESET_HOOK"],
+                         "compass_app_persistence_reset")
+        self.assertTrue(manifest["MT_APP_RESOURCE_MANIFEST"])
+
     def test_product_and_app_ids_have_no_duplicates(self) -> None:
         self.assertEqual(len(self.catalog), len(set(self.catalog)))
         product_files = sorted(PRODUCTS.glob("*/product.cmake"))

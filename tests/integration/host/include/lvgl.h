@@ -738,6 +738,29 @@ static inline void lv_draw_image(lv_layer_t *layer, const lv_draw_image_dsc_t *d
     (void)dsc;
     (void)coords;
 }
+/** @brief Compass needle geometry. Pixel drawing belongs to the simulator. */
+typedef struct lv_draw_triangle_dsc_t
+{
+    lv_point_precise_t p[3];
+    lv_color_t color;
+} lv_draw_triangle_dsc_t;
+
+/** @brief Initialize a fake triangle descriptor. */
+static inline void lv_draw_triangle_dsc_init(lv_draw_triangle_dsc_t *dsc)
+{
+    *dsc = (lv_draw_triangle_dsc_t)
+    {
+        0
+    };
+}
+
+/** @brief Ignore pixel output in the layout fixture. */
+static inline void lv_draw_triangle(lv_layer_t *layer, const lv_draw_triangle_dsc_t *dsc)
+{
+    (void)layer;
+    (void)dsc;
+}
+
 /** @brief Fake rectangle draw descriptor used by the weather background. */
 typedef struct lv_draw_rect_dsc_t
 {

@@ -26,6 +26,7 @@ set(MT_PRODUCT_APPS
     camera
     album
     level
+    compass
     flybirds
     music
     notes
