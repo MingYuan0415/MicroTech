@@ -175,11 +175,13 @@ static esp_err_t _app_runtime_pm_power_get_info(power_info_t *output)
         return result;
     }
 
-    bsp_power_info_t board_info;
+    bsp_power_info_t board_info = {0};
     result = s_bsp_power->get_info(&board_info);
     if (result == ESP_OK)
     {
         output->battery_voltage_mv = board_info.battery_voltage_mv;
+        output->battery_current_ma = board_info.battery_current_ma;
+        output->battery_current_valid = board_info.battery_current_valid;
         output->battery_percent = board_info.battery_percent;
         output->is_charging = board_info.is_charging;
         output->is_discharging = board_info.is_discharging;

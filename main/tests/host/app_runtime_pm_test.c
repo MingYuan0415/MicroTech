@@ -211,6 +211,8 @@ static esp_err_t _test_power_get_info(bsp_power_info_t *info)
     *info = (bsp_power_info_t)
     {
         .battery_voltage_mv = 4012U,
+        .battery_current_ma = 52,
+        .battery_current_valid = true,
         .battery_percent = 73,
         .is_charging = true,
         .is_vbus_connected = true,
@@ -607,6 +609,7 @@ static void _test_config_and_bridges(void)
     power_info_t info = {.is_discharging = true};
     assert(s_test.registered_power_ops.get_info(&info) == ESP_OK);
     assert(info.battery_voltage_mv == 4012U);
+    assert(info.battery_current_valid && info.battery_current_ma == 52);
     assert(info.battery_percent == 73);
     assert(info.is_charging && !info.is_discharging);
     assert(info.is_vbus_connected);
