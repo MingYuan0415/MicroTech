@@ -200,23 +200,49 @@ class ProductCatalogTest(unittest.TestCase):
                          for product in parsed}
 
     def test_p4_draw_strip_fits_spi_queue(self) -> None:
-        board = self.boards[self.products["p4_reference"]["MT_PRODUCT_BOARD"]]
-        profile = board["path"].parent / "board_display_profile.h"
-        panel = dict(re.findall(r"#define BOARD_LCD_(\w+)\s+\((\d+)U\)",
-                                profile.read_text(encoding="utf-8")))
         kconfig = ROOT / "layers/app_manager/app_core/Kconfig"
         blocks = kconfig.read_text(encoding="utf-8").split("\nconfig ")
         height = next(block for block in blocks if block.startswith(
             "APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT\n"))
         rows = int(re.search(r"default (\d+) if IDF_TARGET_ESP32P4\b", height).group(1))
+        self._assert_draw_strip_fits_spi_queue("p4_reference", rows)
+
+    def test_mosaico_draw_strip_fits_spi_queue(self) -> None:
+        defaults = (ROOT / "sdkconfig.defaults.esp32s31").read_text(
+            encoding="utf-8")
+        rows = int(re.search(
+            r"^CONFIG_APP_MANAGER_LVGL_PARTIAL_BUFFER_HEIGHT=(\d+)$",
+            defaults, re.MULTILINE).group(1))
+        self._assert_draw_strip_fits_spi_queue("mosaico_reference", rows,
+                                               transfer_bits=18)
+
+    def _assert_draw_strip_fits_spi_queue(self, product_id: str, rows: int,
+                                          transfer_bits: int | None = None) -> None:
+        board = self.boards[self.products[product_id]["MT_PRODUCT_BOARD"]]
+        profile = board["path"].parent / "board_display_profile.h"
+        panel = dict(re.findall(r"#define BOARD_LCD_(\w+)\s+\((\d+)U\)",
+                                profile.read_text(encoding="utf-8")))
         row_bytes = int(panel["HOR_RES"]) * int(panel["BITS_PER_PIXEL"]) // 8
-        requested = row_bytes * int(panel["SPI_MAX_TRANSFER_LINES"])
+        lines = int(panel["SPI_MAX_TRANSFER_LINES"])
+        self.assertLessEqual(lines, int(panel["DMA_MAX_FULL_LINES"]))
         # ESP-IDF 6.1 rounds the SPI bus limit up to whole DMA descriptors.
         descriptor_bytes = 4092
-        descriptors = (requested + descriptor_bytes - 1) // descriptor_bytes
-        queue_bytes = descriptors * descriptor_bytes * int(panel["SPI_TRANS_QUEUE_DEPTH"])
+        descriptors = (lines * row_bytes + descriptor_bytes - 1) // descriptor_bytes
+        transfer_bytes = descriptors * descriptor_bytes
+        if transfer_bits is not None:
+            self.assertLess(transfer_bytes * 8, 1 << transfer_bits)
+        queue_bytes = transfer_bytes * int(panel["SPI_TRANS_QUEUE_DEPTH"])
         self.assertLessEqual(rows * row_bytes, queue_bytes)
         self.assertEqual(int(panel["VER_RES"]) % rows, 0)
+
+    def test_mosaico_camera_modes(self) -> None:
+        defaults = (ROOT / "sdkconfig.defaults.esp32s31").read_text(
+            encoding="utf-8").splitlines()
+        for mode in ("SC101IOT_DVP_YUV422_1280X720_25FPS",
+                     "SC101IOT_DVP_YUV422_640X480_15FPS",
+                     "OV3640_DVP_YUV422_UYVY_640X480_30FPS"):
+            with self.subTest(mode=mode):
+                self.assertIn(f"CONFIG_CAMERA_{mode}=y", defaults)
 
     def test_design_targets_match_board_display_profiles(self) -> None:
         for product_id, product in self.products.items():

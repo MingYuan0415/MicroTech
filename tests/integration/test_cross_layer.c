@@ -37,6 +37,9 @@
 #include "esp_timer.h"
 #include "timer_service.h"
 #include "time_service.h"
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    #include "sim_fakes_camera.h"
+#endif
 #include <assert.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -7538,10 +7541,35 @@ static void _test_album_display_hold(void)
 #endif
 
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
+static void _step_camera_preview(const char *mode, uint32_t frames, uint32_t period)
+{
+    assert(sim_camera_fake_set_mode(mode) == 0);
+    host_lv_timer_step();
+    sim_camera_fake_stats_t stats;
+    sim_camera_fake_get_stats(&stats);
+    assert(stats.active && stats.session_frames == frames);
+    assert(stats.borrowed == (frames != 0U));
+    assert(host_lv_active_timer_with_period(period));
+}
+
+static esp_err_t _check_camera_timing_on_ui(void *arg)
+{
+    (void)arg;
+    const uint32_t next = MT_CAMERA_SQUARE ? 32U : 15U;
+    const uint32_t retry = MT_CAMERA_SQUARE ? 4U : 15U;
+    _step_camera_preview("starting", 0U, 15U);
+    _step_camera_preview("normal", 1U, next);
+    /* A late frame keeps the previous loan until a replacement arrives. */
+    _step_camera_preview("starting", 1U, retry);
+    _step_camera_preview("normal", 2U, next);
+    return ESP_OK;
+}
+
 static void _test_camera_display_hold(void)
 {
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(host_pm_display_hold_ms() == 0U);
+    assert(sim_camera_fake_set_mode("starting") == 0);
     assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_CAMERA, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_CAMERA));
@@ -7552,17 +7580,27 @@ static void _test_camera_display_hold(void)
     assert(_wait_for_page_active(APP_MANAGER_ID_CAMERA, "preview"));
 #endif
 
+    assert(app_manager_ui_call(_check_camera_timing_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_ui_call(_screen_pause_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(host_pm_display_hold_ms() == 0U);
+    sim_camera_fake_stats_t stats;
+    sim_camera_fake_get_stats(&stats);
+    assert(!stats.active && !stats.borrowed);
+    assert(sim_camera_fake_set_mode("starting") == 0);
     assert(app_manager_ui_call(_screen_resume_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(host_pm_display_hold_ms() == APP_MANAGER_PM_HOLD_UNTIL_RELEASE);
+    assert(app_manager_ui_call(_check_camera_timing_on_ui, NULL,
+                               UI_TIMEOUT_MS) == ESP_OK);
 
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_CAMERA, NULL) ==
            ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_HOME));
     assert(host_pm_display_hold_ms() == 0U);
+    sim_camera_fake_get_stats(&stats);
+    assert(!stats.active && !stats.borrowed);
 }
 #endif
 

@@ -350,6 +350,8 @@ size_t host_lv_live_object_count(void);
 size_t host_lv_live_screen_count(void);
 /** @brief Return the number of live LVGL timers. */
 size_t host_lv_live_timer_count(void);
+/** @brief Return whether any active LVGL timer has the given period. */
+bool host_lv_active_timer_with_period(uint32_t period);
 /** @brief Return the number of live fake QR code objects. */
 size_t host_lv_live_qrcode_count(void);
 /** @brief Return how often QR payloads were rendered. */

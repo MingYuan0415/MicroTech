@@ -3022,6 +3022,14 @@ void lv_timer_resume(lv_timer_t *timer)
     }
 }
 
+void lv_timer_set_period(lv_timer_t *timer, uint32_t period)
+{
+    if (timer != NULL && timer->live)
+    {
+        timer->period = period;
+    }
+}
+
 void lv_timer_ready(lv_timer_t *timer)
 {
     if (timer != NULL && timer->live)
@@ -4908,6 +4916,19 @@ size_t host_lv_live_timer_count(void)
         count += s_timers[index].live && !s_timers[index].paused ? 1U : 0U;
     }
     return count;
+}
+
+bool host_lv_active_timer_with_period(uint32_t period)
+{
+    for (size_t index = 0; index < HOST_LV_TIMER_CAPACITY; ++index)
+    {
+        if (s_timers[index].live && !s_timers[index].paused &&
+                s_timers[index].period == period)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 size_t host_lv_live_qrcode_count(void)

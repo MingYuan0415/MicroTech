@@ -893,6 +893,8 @@ void lv_timer_delete(lv_timer_t *timer);
 void lv_timer_pause(lv_timer_t *timer);
 /** @brief Resume a fake LVGL timer. */
 void lv_timer_resume(lv_timer_t *timer);
+/** @brief Set a fake LVGL timer's period. */
+void lv_timer_set_period(lv_timer_t *timer, uint32_t period);
 /** @brief Mark a fake LVGL timer ready to run. */
 void lv_timer_ready(lv_timer_t *timer);
 /** @brief Return fake timer user data. */
@@ -1060,7 +1062,6 @@ static inline lv_color_t lv_color_white(void)
 
 /** @brief Select a fake object's flex flow for scroll-bound calculations. */
 void lv_obj_set_flex_flow(lv_obj_t *object, int flow);
-HOST_LV_NOOP_2(lv_timer_set_period, lv_timer_t *, uint32_t)
 /** @brief Record a fake object's flex-grow factor. */
 void lv_obj_set_flex_grow(lv_obj_t *object, int grow);
 void lv_obj_set_scroll_dir(lv_obj_t *object, int dir);
