@@ -6,3 +6,11 @@ archive: libesp_hw_support.a
 entries:
     if IDF_TARGET_ESP32S31 = y && SPIRAM_FLASH_LOAD_TO_PSRAM = y:
         ocode_init (noflash)
+
+# IDF already places the SPI pre-transfer callback in IRAM. Keep its
+# completion counterpart there as well, without changing interrupt flags.
+[mapping:mt_s31_lcd_completion]
+archive: libesp_lcd.a
+entries:
+    if IDF_TARGET_ESP32S31 = y:
+        esp_lcd_panel_io_spi: lcd_spi_post_trans_color_cb (noflash)

@@ -157,6 +157,11 @@ target_include_directories(app_runtime_hosted_test PRIVATE
     ../../../layers/middleware/components/weather_service/tests/host/port_include)
 target_compile_definitions(app_runtime_hosted_test PRIVATE CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS=1)
 
+add_executable(mosaico_display_memory_test mosaico_display_memory_test.c)
+target_include_directories(mosaico_display_memory_test PRIVATE fakes)
+configure_main_host_target(mosaico_display_memory_test)
+add_main_host_test(mosaico_display_memory_test mosaico_display_memory_test)
+
 set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     fakes
     ../..

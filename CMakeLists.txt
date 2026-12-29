@@ -209,6 +209,17 @@ elseif(MT_BOARD_ID STREQUAL "waveshare_esp32_p4_wifi6_touch_lcd_3_5")
             MYNEWT_VAL_BLE_RESTART_PAIR=0)
     endif()
 elseif(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
+    # These two translation units allocate the SPI transaction pool and the
+    # LVGL bridge read by the completion ISR. Keep all other allocators intact.
+    function(mt_mosaico_internal_calloc component source)
+        idf_component_get_property(lib ${component} COMPONENT_LIB)
+        idf_component_get_property(dir ${component} COMPONENT_DIR)
+        set_property(SOURCE "${dir}/${source}" TARGET_DIRECTORY ${lib} APPEND
+            PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_display_memory.h")
+    endfunction()
+    mt_mosaico_internal_calloc(esp_lcd spi/esp_lcd_panel_io_spi.c)
+    mt_mosaico_internal_calloc(espressif__esp_lvgl_adapter src/display/bridge/v9/lvgl_bridge_v9.c)
+
     # Keep the same peripheral-only Device Link pairing policy on native BLE.
     if(CONFIG_BT_NIMBLE_MAX_BONDS EQUAL 1)
         idf_component_get_property(_bt_component bt COMPONENT_LIB)
