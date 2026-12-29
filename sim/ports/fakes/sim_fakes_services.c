@@ -374,6 +374,14 @@ audio_service_state_t audio_service_get_state(void)
     return (audio_service_state_t)atomic_load(&s_audio_state);
 }
 
+bool audio_service_is_leased(void)
+{
+    (void)pthread_mutex_lock(&s_audio_lock);
+    const bool leased = s_audio_lease.token != 0U;
+    (void)pthread_mutex_unlock(&s_audio_lock);
+    return leased;
+}
+
 static bool _audio_lease_valid_locked(audio_service_lease_t lease)
 {
     return s_audio_lease.token != 0U && lease.token == s_audio_lease.token &&

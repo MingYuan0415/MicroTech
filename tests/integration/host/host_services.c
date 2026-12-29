@@ -1045,6 +1045,14 @@ audio_service_state_t audio_service_get_state(void)
     return state;
 }
 
+bool audio_service_is_leased(void)
+{
+    pthread_mutex_lock(&s_audio_mutex);
+    const bool leased = s_audio_lease.token != 0U;
+    pthread_mutex_unlock(&s_audio_mutex);
+    return leased;
+}
+
 /* Called only while s_audio_mutex protects the owner and stream state. */
 static bool _audio_lease_matches(audio_service_lease_t lease)
 {
@@ -1556,6 +1564,14 @@ uint32_t photo_service_revision(void)
 esp_err_t photo_service_index(photo_job_t **job)
 {
     (void)job;
+    return ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t photo_service_relative_path(const char *name, char *path, size_t capacity)
+{
+    (void)name;
+    (void)path;
+    (void)capacity;
     return ESP_ERR_INVALID_STATE;
 }
 

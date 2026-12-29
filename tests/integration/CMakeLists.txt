@@ -78,22 +78,34 @@ add_executable(test_cross_layer
     "${MIDDLEWARE}/event_bus/src/event_bus.c"
     "${MIDDLEWARE}/event_bus/src/event_bus_core.c"
     "${MIDDLEWARE}/network_service/src/network_service.c"
+    "${MIDDLEWARE}/connectivity_manager/src/connectivity_status.c"
+    "${MIDDLEWARE}/weather_service/src/weather_service_alerts.c"
     "${MIDDLEWARE}/music_service/src/music_snapshot.c"
     "${MIDDLEWARE}/device_link_service/src/device_link_confirmation.c"
     ${INTEGRATION_APP_SOURCES}
     "${MIDDLEWARE}/timer_service/src/timer_service.c"
 )
 
+if("compass" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
+    target_sources(test_cross_layer PRIVATE
+        "${MIDDLEWARE}/compass_service/src/compass_service.c"
+        "${MIDDLEWARE}/compass_service/src/compass_math.c"
+        "${MIDDLEWARE}/compass_service/src/compass_sweep.c")
+    target_include_directories(test_cross_layer PRIVATE "${MIDDLEWARE}/compass_service/include")
+endif()
+
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     target_sources(test_cross_layer PRIVATE
         "${PROJECT_ROOT}/sim/ports/fakes/sim_fakes_camera.c")
     target_include_directories(test_cross_layer PRIVATE
         "${MIDDLEWARE}/camera_service/include"
+        "${MIDDLEWARE}/camera_service/src"
         "${PROJECT_ROOT}/sim/ports/fakes")
 endif()
 
 target_compile_definitions(test_cross_layer PRIVATE
     MT_CAMERA_SQUARE=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
+    SIM_MOSAICO=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     MT_PRODUCT_ID="${MT_PRODUCT_ID}"
 )
 

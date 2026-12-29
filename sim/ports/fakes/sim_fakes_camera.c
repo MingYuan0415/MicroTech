@@ -1,5 +1,6 @@
 /** @file Shared camera_service fake for simulator and cross-layer tests. */
 #include "camera_service.h"
+#include "camera_capabilities.h"
 #include "sim_fakes_camera.h"
 
 #include <pthread.h>
@@ -30,10 +31,8 @@ static int s_back_index;
 static bool s_borrowed;
 static int s_borrowed_index = -1;
 static uint32_t s_borrowed_sequence;
-#if MT_CAMERA_SQUARE
-    static bool s_mirror;
-    static bool s_flash_pending;
-#endif
+static bool s_mirror;
+static bool s_flash_pending;
 
 static const char *_mode_name(fake_mode_t mode)
 {
@@ -155,6 +154,12 @@ void sim_camera_fake_get_stats(sim_camera_fake_stats_t *stats)
     pthread_mutex_unlock(&s_lock);
 }
 
+camera_service_capabilities_t camera_service_get_capabilities(void)
+{
+    return SIM_MOSAICO ? camera_preview_capabilities("H2", 30U, true, true) :
+           camera_preview_capabilities(NULL, 45U, false, false);
+}
+
 esp_err_t camera_service_init(const struct bsp_camera_ops *ops)
 {
     (void)ops;
@@ -217,10 +222,8 @@ esp_err_t camera_service_start(uint32_t *session)
     }
     s_mode_frames = 0U;
     s_session_frames = 0U;
-#if MT_CAMERA_SQUARE
     s_mirror = false;
     s_flash_pending = false;
-#endif
     *session = s_session;
     pthread_mutex_unlock(&s_lock);
     return ESP_OK;
@@ -321,7 +324,6 @@ esp_err_t camera_service_acquire_preview(uint32_t session, camera_preview_t *vie
     const uint32_t sequence = ++s_sequence;
     uint16_t *pixels = s_buffers[index];
     _fill_frame(pixels, sequence);
-#if MT_CAMERA_SQUARE
     const bool flash = s_flash_pending;
     s_flash_pending = false;
     if (s_mirror)
@@ -350,9 +352,6 @@ esp_err_t camera_service_acquire_preview(uint32_t session, camera_preview_t *vie
             pixels[i] = (uint16_t)((r << 11) | (g << 5) | b);
         }
     }
-#else
-    const bool flash = false;
-#endif
     ++s_frames;
     ++s_mode_frames;
     ++s_session_frames;
@@ -394,9 +393,12 @@ esp_err_t camera_service_release_preview(uint32_t session, camera_preview_t *vie
     return ESP_OK;
 }
 
-#if MT_CAMERA_SQUARE
 esp_err_t camera_service_set_mirror(uint32_t session, bool enabled)
 {
+    if (!camera_service_get_capabilities().mirror)
+    {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
     pthread_mutex_lock(&s_lock);
     if (session == 0U || !s_active || session != s_session ||
             s_mode != FAKE_MODE_NORMAL || s_flash_pending)
@@ -411,6 +413,10 @@ esp_err_t camera_service_set_mirror(uint32_t session, bool enabled)
 
 esp_err_t camera_service_request_flash(uint32_t session)
 {
+    if (!camera_service_get_capabilities().flash)
+    {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
     pthread_mutex_lock(&s_lock);
     if (session == 0U || !s_active || session != s_session ||
             s_mode != FAKE_MODE_NORMAL || s_flash_pending)
@@ -422,4 +428,3 @@ esp_err_t camera_service_request_flash(uint32_t session)
     pthread_mutex_unlock(&s_lock);
     return ESP_OK;
 }
-#endif

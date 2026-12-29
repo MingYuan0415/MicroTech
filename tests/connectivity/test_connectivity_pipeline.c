@@ -120,21 +120,15 @@ static void _terminal_status_event(
     const void *payload, size_t payload_size, void *user_data)
 {
     (void)user_data;
+    connectivity_manager_status_snapshot_t snapshot;
     if (msg_id == CONNECTIVITY_MANAGER_MSG &&
-            sub_type ==
-            CONNECTIVITY_MANAGER_MSG_SUB_TYPE_STATUS_SNAPSHOT &&
-            payload != NULL &&
-            payload_size == sizeof(connectivity_manager_status_snapshot_t))
+            sub_type == CONNECTIVITY_MANAGER_MSG_SUB_TYPE_STATUS_SNAPSHOT &&
+            connectivity_manager_decode_status(payload, payload_size, &snapshot) &&
+            snapshot.operation_complete)
     {
-        const connectivity_manager_status_snapshot_t *snapshot = payload;
-        if (snapshot->operation_complete)
-        {
-            _terminal_observer_record(snapshot->operation_id,
-                                      snapshot->generation,
-                                      snapshot->last_error, false,
-                                      snapshot->operation_canceled,
-                                      snapshot->failure);
-        }
+        _terminal_observer_record(snapshot.operation_id, snapshot.generation,
+                                  snapshot.last_error, false, snapshot.operation_canceled,
+                                  snapshot.failure);
     }
 }
 
@@ -3275,6 +3269,50 @@ static bool _test_forget_store_failure_rolls_back(void)
     return true;
 }
 
+static bool _test_status_payload(void)
+{
+    const connectivity_manager_status_snapshot_t valid =
+    {
+        .generation = 1U, .state = CONNECTIVITY_MANAGER_STATE_IP_READY, .connected_ssid = "Home"
+    };
+    connectivity_manager_status_snapshot_t decoded = valid;
+    CHECK(connectivity_manager_decode_status(&decoded, sizeof(decoded), &decoded));
+    CHECK(decoded.generation == valid.generation && strcmp(decoded.connected_ssid, "Home") == 0);
+    CHECK(!connectivity_manager_decode_status(NULL, sizeof(valid), &decoded));
+    CHECK(!connectivity_manager_decode_status(&valid, sizeof(valid) - 1U, &decoded));
+    CHECK(!connectivity_manager_decode_status(&valid, sizeof(valid), NULL));
+
+    uint8_t bytes[sizeof(valid)];
+    memcpy(bytes, &valid, sizeof(bytes));
+    bytes[offsetof(connectivity_manager_status_snapshot_t, available)] = 2U;
+    CHECK(!connectivity_manager_decode_status(bytes, sizeof(bytes), &decoded));
+
+    connectivity_manager_status_snapshot_t malformed = valid;
+    malformed.generation = 0U;
+    CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+    malformed = valid;
+    malformed.state = (connectivity_manager_state_t)(CONNECTIVITY_MANAGER_STATE_SUSPENDED + 1);
+    CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+    malformed = valid;
+    malformed.failure = (connectivity_manager_failure_t)(CONNECTIVITY_MANAGER_FAILURE_INTERNAL + 1);
+    CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+    malformed = valid;
+    malformed.connected_security = (connectivity_manager_security_t)(CONNECTIVITY_MANAGER_SECURITY_UNSUPPORTED + 1);
+    CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+    malformed = valid;
+    malformed.operation_complete = true;
+    CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+
+    char *ssids[] = {malformed.ssid, malformed.requested_ssid, malformed.attempt_ssid, malformed.connected_ssid};
+    for (size_t i = 0U; i < sizeof(ssids) / sizeof(ssids[0]); ++i)
+    {
+        malformed = valid;
+        memset(ssids[i], 'A', sizeof(malformed.ssid));
+        CHECK(!connectivity_manager_decode_status(&malformed, sizeof(malformed), &decoded));
+    }
+    return true;
+}
+
 /* The reported cursor follows the sweep while the reported SSID keeps naming the
  * selected profile, so a failed sweep cannot look like a reselection. */
 static bool _test_status_reports_attempt_cursor(void)
@@ -3933,6 +3971,7 @@ static bool _run_pipeline(void)
     CHECK(_test_recovery_window());
     CHECK(_test_shared_wifi_recovery());
     CHECK(_test_forget_store_failure_rolls_back());
+    CHECK(_test_status_payload());
     CHECK(_test_status_reports_attempt_cursor());
     CHECK(_test_manager_deinit_terminal());
     CHECK(_test_terminal_outbox_deinit_barrier());

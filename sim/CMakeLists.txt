@@ -217,6 +217,7 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/chore_service/src/chore_service.c"
     "${MIDDLEWARE}/onboarding_service/src/onboarding_service.c"
     "${MIDDLEWARE}/weather_service/src/weather_service.c"
+    "${MIDDLEWARE}/weather_service/src/weather_service_alerts.c"
     "${MIDDLEWARE}/weather_service/src/weather_service_cache.c"
     "${MIDDLEWARE}/weather_service/src/weather_service_parse.c"
     "${MIDDLEWARE}/weather_service/src/weather_service_port.c"
@@ -228,6 +229,7 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_radio.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_profiles.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_snapshot.c"
+    "${MIDDLEWARE}/connectivity_manager/src/connectivity_status.c"
     "${MIDDLEWARE}/connectivity_manager/src/connectivity_profile_store.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_credentials.c"
@@ -342,6 +344,12 @@ endif()
 if(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
     list(APPEND SIM_PORT_SOURCES "ports/fakes/sim_fakes_compass.c")
 endif()
+if("compass_service" IN_LIST MT_PRODUCT_APP_REQUIRES)
+    list(APPEND SIM_LAYER_SOURCES
+        "${MIDDLEWARE}/compass_service/src/compass_service.c"
+        "${MIDDLEWARE}/compass_service/src/compass_math.c"
+        "${MIDDLEWARE}/compass_service/src/compass_sweep.c")
+endif()
 if("photo_service" IN_LIST MT_PRODUCT_APP_REQUIRES)
     list(APPEND SIM_LAYER_SOURCES
         "${MIDDLEWARE}/photo_service/src/photo_service.c"
@@ -438,7 +446,11 @@ if(SIM_MUSIC_BACKEND STREQUAL "real")
 endif()
 if("camera" IN_LIST MT_PRODUCT_SELECTED_APP_IDS)
     target_include_directories(microtech_sim PRIVATE
-        "${MIDDLEWARE}/camera_service/include")
+        "${MIDDLEWARE}/camera_service/include"
+        "${MIDDLEWARE}/camera_service/src")
+endif()
+if("compass_service" IN_LIST MT_PRODUCT_APP_REQUIRES)
+    target_include_directories(microtech_sim PRIVATE "${MIDDLEWARE}/compass_service/include")
 endif()
 if("photo_service" IN_LIST MT_PRODUCT_APP_REQUIRES)
     target_include_directories(microtech_sim PRIVATE "${MIDDLEWARE}/photo_service/include")

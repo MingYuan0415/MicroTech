@@ -2567,6 +2567,19 @@ static void MT_TEST_MAYBE_UNUSED _test_real_app_navigation(void)
                      NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_DIAGNOSTICS));
     assert(_ui_has_text("诊断页面仅供维护使用"));
+    host_recorder_set_operation_pending(true);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("可用") && !_ui_has_text("占用中"));
+    host_recorder_set_operation_pending(false);
+    audio_service_lease_t playback;
+    assert(audio_service_acquire(AUDIO_SERVICE_SESSION_PLAYBACK, &playback) == ESP_OK);
+    assert(_wait_for_text_with_timers("占用中"));
+    assert(audio_service_release(playback) == ESP_OK);
+    assert(_wait_for_text_with_timers("可用"));
+    host_audio_set_available(false);
+    assert(app_manager_ui_call(_step_lv_timers_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(!_ui_has_text("可用") && !_ui_has_text("占用中"));
+    host_audio_set_available(true);
     assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_DIAGNOSTICS,
                      NULL) == ESP_OK);
     assert(_wait_for_active(APP_MANAGER_ID_MENU));
@@ -3724,7 +3737,17 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     assert(_ui_has_text("轻触旗帜记录分段"));
     _tap_action(LV_SYMBOL_PLUS);
     assert(!_ui_has_text("还没有分段"));
+    timer_service_snapshot_t laps;
+    assert(timer_service_get_snapshot(&laps) == ESP_OK);
+    assert(laps.stopwatch_lap_count == 1U);
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "stopwatch"));
+    _complete_animations();
+    assert(_ui_has_text("正在计时") && !_ui_has_text("还没有分段"));
     _tap_action(LV_SYMBOL_PLUS);
+    assert(timer_service_get_snapshot(&laps) == ESP_OK);
+    assert(laps.stopwatch_lap_count == 2U);
     assert(!_ui_has_text("秒表选项"));
     _tap_action(LV_SYMBOL_PAUSE);
     assert(_wait_for_text("已暂停"));
@@ -3733,6 +3756,8 @@ static void MT_TEST_MAYBE_UNUSED _test_clock_redesign_interactions(void)
     assert(!_ui_has_text("记录分段"));
     _tap_action("重置秒表");
     assert(_wait_for_text("还没有分段"));
+    assert(timer_service_get_snapshot(&laps) == ESP_OK);
+    assert(laps.stopwatch_lap_count == 0U);
 
     _click_back();
     assert(_wait_for_page_active(APP_MANAGER_ID_CLOCK, "root"));
@@ -7652,8 +7677,8 @@ static void _step_camera_preview(const char *mode, uint32_t frames, uint32_t per
 static esp_err_t _check_camera_timing_on_ui(void *arg)
 {
     (void)arg;
-    const uint32_t next = MT_CAMERA_SQUARE ? 32U : 15U;
-    const uint32_t retry = MT_CAMERA_SQUARE ? 4U : 15U;
+    const uint32_t next = SIM_MOSAICO ? 32U : 15U;
+    const uint32_t retry = SIM_MOSAICO ? 4U : 15U;
     _step_camera_preview("starting", 0U, 15U);
     _step_camera_preview("normal", 1U, next);
     /* A late frame keeps the previous loan until a replacement arrives. */
@@ -7679,6 +7704,8 @@ static void _test_camera_display_hold(void)
 
     assert(app_manager_ui_call(_check_camera_timing_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
+    assert(_ui_has_text("补光 关") == (SIM_MOSAICO != 0));
+    assert(_ui_has_text("镜像 关") == (SIM_MOSAICO != 0));
     assert(app_manager_ui_call(_screen_pause_on_ui, NULL,
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(host_pm_display_hold_ms() == 0U);

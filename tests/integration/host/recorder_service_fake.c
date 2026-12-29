@@ -259,6 +259,20 @@ esp_err_t recorder_service_delete(const recorder_service_target_t *target)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+esp_err_t recorder_service_delete_batch(const recorder_service_target_t *const *targets,
+                                        size_t count, uint32_t *operation_id)
+{
+    (void)targets;
+    (void)count;
+    (void)operation_id;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+void recorder_service_cancel_delete_batch(uint32_t operation_id)
+{
+    (void)operation_id;
+}
+
 /* ── File service stand-in ───────────────────────────────────────────────
  * The cross-layer suite exercises page lifecycles, not storage, so the file
  * service reports an unmounted volume with unknown capacity and accepts no

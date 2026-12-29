@@ -23,6 +23,7 @@ set(MANAGER_SOURCES
     "${CONNECTIVITY_MANAGER}/src/connectivity_radio.c"
     "${CONNECTIVITY_MANAGER}/src/connectivity_profiles.c"
     "${CONNECTIVITY_MANAGER}/src/connectivity_snapshot.c"
+    "${CONNECTIVITY_MANAGER}/src/connectivity_status.c"
     "${CONNECTIVITY_MANAGER}/src/connectivity_profile_store.c")
 
 add_executable(test_connectivity_pipeline
