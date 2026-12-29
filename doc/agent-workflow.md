@@ -360,6 +360,45 @@ failed. Use `device smoke` to reset the board and check the boot banner.
 See [device operations](../.agents/skills/device-operations/SKILL.md) for
 the triage order.
 
+### ESP-Mosaico flash coredumps
+
+Build with `build idf --coredump` before deploying the image under test.
+Keep its `build/microtech.elf` and build context. The active ESP-IDF
+environment needs `riscv32-esp-elf-gdb` on `PATH` for decoding. If it was
+configured only for S3, add the S31 tools and reload the environment.
+
+```sh
+python3 "$IDF_PATH/tools/idf_tools.py" install --targets=esp32s31
+. "$IDF_PATH/export.sh"
+```
+
+After a fault, save the CDC log first. Reading the dump restarts the
+board. In WSL, both the ROM and CDC ports need USB forwarding and
+read/write access when they reappear.
+
+```sh
+python3 tools/agent/mt.py device logs --port /dev/ttyACM0 --snapshot --seconds 10
+python3 tools/agent/mt.py device crash --port /dev/ttyACM0 --save-core .cache/agent/mosaico.core
+```
+
+The reader follows the selected MAC from CDC into ROM or starts at the
+ROM port. It reads the configured coredump partition, requests a hard
+reset and waits for CDC. A missing application port after a complete read
+produces a warning and offline decoding continues. Reading leaves the dump
+in flash. A later panic can overwrite it. The decoder uses the local ELF.
+`--save-core` keeps the decoded ELF core file. An erased partition reports
+`no coredump in flash` and returns a nonzero status.
+
+If decoding fails, the command reports the path to the raw image beside
+the log. Set `RAW_DUMP` to that path and `APP_ELF` to the matching
+application ELF for a second attempt without resetting the board again.
+
+```sh
+python3 -m esp_coredump --chip esp32s31 info_corefile --core "$RAW_DUMP" --core-format raw "$APP_ELF"
+```
+
+Keep dumps and decoder logs private. Task stacks can contain application data.
+
 ## Adding a Suite
 
 Add a standard standalone CMake project with `enable_testing()` and

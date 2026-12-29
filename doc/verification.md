@@ -36,7 +36,7 @@ python3 tools/agent/mt.py build idf
 The command builds the configured ESP-IDF target and product and writes
 `build/build-context.json` and a full log. Build-affecting inputs are C/C++
 firmware sources and headers under `main/` and `layers/` (excluding host-test
-directories), root and component CMake/Kconfig files, `cmake/` helpers,
+directories), IDF linker fragments (`.lf`), root and component CMake/Kconfig files, `cmake/` helpers,
 `products/`, `sdkconfig.defaults*`, dependency manifests and locks, resource
 manifests/assets, and the asset pipeline scripts under `tools/asset_pipeline/`.
 Documentation, Markdown, host-test, simulator-only, and comment-only changes do
@@ -159,6 +159,20 @@ overlay, not the baseline; the generated config stays in
 partition to contain a dump. A plain build uses the repository `sdkconfig`; if
 that local file still contains `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y` from an
 older manual build, remove the setting before diagnosing the default build.
+
+On ESP-Mosaico, a double exception can reset the CPU before it writes a
+dump. Capture the `lockup` lines following the boot banner. The previous
+trap shows the earlier fault and the latest trap can point into the panic
+handler. Resolve both PCs against the ELF that was executing at the time.
+When PSRAM holds executable code, check the link map for the power-on path
+through `pmu_init` and `esp_ocode_calib_init` in internal RAM. The
+placement is declared in [main/linker.lf](../main/linker.lf).
+
+With the flash overlay, `stored coredump` identifies a saved image by ELF
+prefix, task and PC. It can survive another boot or a firmware update.
+Match the saved ELF prefix before attributing the dump to a reset. Follow
+the [Mosaico capture procedure](agent-workflow.md#esp-mosaico-flash-coredumps)
+before running a smoke check.
 
 ### Internal SRAM and DMA headroom
 

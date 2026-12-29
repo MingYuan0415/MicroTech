@@ -1689,7 +1689,7 @@ def _device_partition_info(build_dir: Path | None = None) -> dict[str, str]:
         return {}
     for line in table.read_text(encoding="utf-8", errors="replace").splitlines():
         parts = [part.strip() for part in line.split(",")]
-        if len(parts) >= 6 and parts[0] == "coredump":
+        if len(parts) >= 5 and parts[:3] == ["coredump", "data", "coredump"]:
             return {"offset": parts[3], "size": parts[4]}
     return {}
 
@@ -2219,10 +2219,54 @@ def _cmd_device_monitor(args: argparse.Namespace) -> int:
     return _finish(lines, log, "device monitor", args.expect, rc, started)
 
 
+def _mosaico_crash(port: str, build: Path, elf: Path, log: Path,
+                   timeout: int, save_core: str | None) -> tuple[int, list[str]]:
+    """Read the dump in one ROM session. The IDF decoder sees only local files."""
+    details = []
+    try:
+        offset, size = mosaico.coredump_region(_device_partition_info(build))
+        probe = mosaico.probe(port)
+        with tempfile.TemporaryDirectory(prefix="mt-coredump-") as tmp:
+            raw = Path(tmp) / "flash.raw"
+            rom, tool = mosaico.rom_command(port, probe)
+            rc, _, _ = _run(tool + ["read-flash", hex(offset), str(size), str(raw)],
+                            log, timeout)
+            if rc:
+                return rc, [f"  ROM read failed on {rom}"]
+            try:
+                console = mosaico.wait_for(probe["mac"], mosaico.APP, 60)
+                details.append(f"  ROM: {rom}  CDC: {console}")
+            except OSError as error:
+                # A crashing application may never expose its CDC interface.
+                details.append(f"[WARN] dump read, application unavailable: {error}")
+            mosaico.trim_coredump(raw, size)
+            command = [sys.executable, "-m", "esp_coredump", "--chip", mosaico.TARGET,
+                       "info_corefile", "--core", str(raw), "--core-format", "raw"]
+            core = Path(tmp) / "decoded.core"
+            if save_core:
+                command += ["--save-core", str(core)]
+            rc, _, _ = _run(command + [str(elf)], log, timeout, append=True)
+            if rc:
+                # Keep evidence when the selected ELF does not match this boot.
+                saved = log.with_suffix(".raw")
+                raw.chmod(0o600)
+                shutil.move(raw, saved)
+                details.append(f"  raw coredump: {_rel(saved)}")
+            elif save_core:
+                core.chmod(0o600)
+                shutil.move(core, save_core)
+                details.append(f"  saved core: {save_core}")
+            return rc, details
+    except (ValueError, OSError) as error:
+        with _open_log(log, append=True) as stream:
+            stream.write(f"\nCoredump capture failed: {error}\n")
+        return 1, details
+
+
 def _cmd_device_crash(args: argparse.Namespace) -> int:
     meta = _device_build_meta()
-    if not _device_coredump_enabled(Path(str(meta.get("build_dir") or
-                                                ROOT / "build"))):
+    build = Path(str(meta.get("build_dir") or ROOT / "build"))
+    if not _device_coredump_enabled(build):
         print("[ENV] flash coredump is disabled; build with "
               "`mt.py build idf --coredump` or enable "
               "CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH in local sdkconfig")
@@ -2232,17 +2276,34 @@ def _cmd_device_crash(args: argparse.Namespace) -> int:
     if not elf.is_file():
         raise UsageError(f"ELF not found: {_rel(elf)}; build the firmware first")
     log = _new_log("device-crash")
-    build_dir = str(meta.get("build_dir") or ROOT / "build")
-    command = ["idf.py", "-B", build_dir, "coredump-info", "-p", port]
-    if args.save_core:
-        command.extend(["--save-core", args.save_core])
     started = time.monotonic()
-    rc, seconds, _ = _run(command, log, max(args.timeout, 60))
+    timeout = max(args.timeout, 60)
+    details = []
+    if meta.get("target") == mosaico.TARGET:
+        rc, details = _mosaico_crash(port, build, elf, log, timeout, args.save_core)
+    else:
+        command = ["idf.py", "-B", str(build), "coredump-info", "-p", port]
+        if args.save_core:
+            command.extend(["--save-core", args.save_core])
+        rc, _, _ = _run(command, log, timeout)
     if rc == 0:
         lines = ["[PASS] coredump decoded"]
     else:
         lines = [f"[FAIL] coredump decode rc={rc}"]
-    lines.extend(f"  {line}" for line in _tail(_read_body(log), 30))
+    lines.extend(details)
+    body = _read_body(log)
+    if rc == 0 and "CURRENT THREAD STACK" in body:
+        # The tail lists unrelated tasks and memory segments.
+        header, _, stack = body.partition("CURRENT THREAD STACK")
+        lines.extend(f"  {line}" for line in header.splitlines()
+                     if line.startswith(("Crashed task", "Panic reason:")))
+        for line in stack.splitlines()[1:]:
+            if line.startswith("="):
+                break
+            if line.startswith("#"):
+                lines.append(f"  {line}")
+    else:
+        lines.extend(f"  {line}" for line in _tail(body, 15))
     return _finish(lines, log, "device crash", port, rc, started)
 
 
@@ -2274,11 +2335,8 @@ def _flash_mosaico(args: argparse.Namespace, before: dict[str, object],
                 if rc or Path(merged).stat().st_size != 16 * 1024 * 1024:
                     raise ValueError("could not prepare a 16 MiB NOR image")
                 image = ["--flash-size", "16MB", "0x0", merged]
-            if probe["mode"] == mosaico.APP:
-                mosaico.download(port)
-            rom = mosaico.wait_for(mac, mosaico.ROM, 45)
-            cmd = tool + ["--port", rom, "--baud", "460800", "--before", "no-reset",
-                          "--after", "hard-reset", "--no-stub", "write-flash", "--compress", *image]
+            rom, session = mosaico.rom_command(port, probe)
+            cmd = session + ["write-flash", "--compress", *image]
             rc, _, _ = _run(cmd, log, args.timeout, cwd=build)
             if rc:
                 return _finish([f"[FAIL] device flash rc={rc}", *_tail(_read_body(log), 18)],

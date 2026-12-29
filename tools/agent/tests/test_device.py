@@ -720,6 +720,9 @@ class MosaicoDeviceTest(unittest.TestCase):
         patch(mt, "_append_stats")
         patch(mt, "_device_build_meta", return_value=self.info)
         patch(mt, "_device_serial_ports", return_value=[])
+        patch(mt, "_device_coredump_enabled", return_value=True)
+        self.partition_info = patch(mt, "_device_partition_info",
+                                    return_value={"offset": "0xff0000", "size": "64K"})
         self.probe_port = patch(mt.mosaico, "probe", return_value=self.probe)
         self.download = patch(mt.mosaico, "download")
         self.console = patch(mt.mosaico, "console", return_value=self.APP)
@@ -839,6 +842,124 @@ class MosaicoDeviceTest(unittest.TestCase):
         self.console.side_effect = OSError("wrong console")
         self.assertEqual(self._command("logs"), 1)
         self.download.assert_not_called()
+
+    def _crash_runner(self, declared=128, data=None, read_rc=0, decode_rc=0):
+        trimmed = []
+
+        def run(command, log, timeout, **kwargs):
+            log.touch()
+            if "read-flash" in command:
+                if data is not None:
+                    Path(command[-1]).write_bytes(data)
+                else:
+                    payload = (declared.to_bytes(4, "little") + b"\x01" * (declared - 4)
+                               + b"\xff" * (65536 - declared))
+                    Path(command[-1]).write_bytes(payload)
+                return read_rc, 0.1, 0
+            raw = Path(command[command.index("--core") + 1])
+            trimmed.append((raw.stat().st_size, command))
+            if decode_rc == 0:
+                log.write_text("Crashed task handle: worker\nPanic reason: test\n"
+                               "=== CURRENT THREAD STACK ===\n#0  worker\n"
+                               "=== THREAD 2 ===\n#0  unrelated\n", encoding="utf-8")
+                if "--save-core" in command:
+                    Path(command[command.index("--save-core") + 1]).write_bytes(b"ELF")
+            return decode_rc, 0.1, 0
+
+        return run, trimmed
+
+    def test_crash_reads_rom_dumps_offline_and_returns_to_app(self):
+        run, trimmed = self._crash_runner()
+        self.run.side_effect = run
+        self.assertEqual(self._command("crash"), 0)
+        self.probe_port.assert_called()
+        self.download.assert_called_once_with(self.PORT)
+        self.assertEqual([call.args[:2] for call in self.wait.call_args_list],
+                         [(self.MAC, mt.mosaico.ROM), (self.MAC, mt.mosaico.APP)])
+        self.assertEqual(self.run.call_count, 2)
+        read = self.run.call_args_list[0].args[0]
+        for flag, value in (("--chip", "esp32s31"), ("--port", self.ROM),
+                            ("--before", "no-reset"), ("--after", "hard-reset")):
+            self.assertEqual(read[read.index(flag) + 1], value)
+        self.assertIn("--no-stub", read)
+        self.assertIn("read-flash", read)
+        self.assertEqual(int(read[read.index("read-flash") + 1], 0), 0xff0000)
+        self.assertEqual(int(read[read.index("read-flash") + 2], 0), 65536)
+        self.assertFalse(Path(read[-1]).exists())
+        self.assertNotIn("erase-flash", read)
+        self.assertNotIn("write-flash", read)
+        self.assertEqual(len(trimmed), 1)
+        size, decode = trimmed[0]
+        self.assertEqual(size, 128)
+        self.assertIn("info_corefile", decode)
+        self.assertEqual(decode[decode.index("--core-format") + 1], "raw")
+        self.assertIn(self.info["app_elf"], decode)
+        self.assertNotIn(self.PORT, decode)
+        self.assertNotIn(self.ROM, decode)
+        self.assertIn("Panic reason: test", self.output.getvalue())
+        self.assertIn("#0  worker", self.output.getvalue())
+        self.assertNotIn("unrelated", self.output.getvalue())
+
+    def test_crash_saves_core_if_app_cannot_restart(self):
+        self.wait.side_effect = [self.ROM, TimeoutError("application unavailable")]
+        self.run.side_effect, _ = self._crash_runner()
+        path = self.build / "dump.core"
+        self.assertEqual(self._command("crash", "--save-core", str(path)), 0)
+        self.assertEqual(path.read_bytes(), b"ELF")
+        self.assertEqual(path.stat().st_mode & 0o077, 0)
+        self.assertIn("application unavailable", self.output.getvalue())
+
+    def test_crash_from_rom_skips_download(self):
+        self.probe["mode"] = mt.mosaico.ROM
+        run, trimmed = self._crash_runner()
+        self.run.side_effect = run
+        self.assertEqual(self._command("crash"), 0)
+        self.download.assert_not_called()
+        self.assertEqual(len(trimmed), 1)
+        self.assertEqual(self.wait.call_args_list[-1].args[:2], (self.MAC, mt.mosaico.APP))
+
+    def test_crash_refuses_bad_probe_or_missing_partition_before_device_movement(self):
+        for probe, partition in ((None, {"offset": "0xff0000", "size": "64K"}),
+                                 ({"mode": "bogus", "mac": self.MAC},
+                                  {"offset": "0xff0000", "size": "64K"}),
+                                 (self.probe, None)):
+            with self.subTest(probe=probe, partition=partition):
+                self.probe_port.reset_mock()
+                self.download.reset_mock()
+                self.wait.reset_mock()
+                self.run.reset_mock()
+                self.probe_port.return_value = probe
+                self.partition_info.return_value = partition
+                self.assertNotEqual(self._command("crash"), 0)
+                self.run.assert_not_called()
+                self.download.assert_not_called()
+                self.wait.assert_not_called()
+        self.probe_port.return_value = self.probe
+
+    def test_crash_rejects_invalid_dumps_and_read_failure_without_decode(self):
+        erased = b"\xff" * 65536
+        oversized = (70000).to_bytes(4, "little") + b"\x01" * (65536 - 4)
+        truncated = (128).to_bytes(4, "little") + b"\x01" * 20
+        for name, data, read_rc in (("erased", erased, 0), ("oversized", oversized, 0),
+                                    ("truncated", truncated, 0), ("read-failure", None, 1)):
+            with self.subTest(case=name):
+                self.run.reset_mock()
+                run, trimmed = self._crash_runner(data=data, read_rc=read_rc)
+                self.run.side_effect = run
+                self.assertNotEqual(self._command("crash"), 0)
+                self.assertEqual(len(trimmed), 0)
+                self.assertEqual(self.run.call_count, 1)
+
+    def test_crash_propagates_decoder_failure(self):
+        run, trimmed = self._crash_runner(decode_rc=7)
+        self.run.side_effect = run
+        self.assertNotEqual(self._command("crash"), 0)
+        self.assertEqual(len(trimmed), 1)
+        self.assertEqual(self.run.call_count, 2)
+        raw = self.log.with_suffix(".raw")
+        self.assertEqual(raw.stat().st_size, 128)
+        self.assertEqual(raw.stat().st_mode & 0o077, 0)
+        self.assertIn(raw.name, self.output.getvalue())
 
 
 if __name__ == "__main__":

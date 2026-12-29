@@ -1,0 +1,8 @@
+# On ESP32-S31, ESP-IDF 6.1.1 runs PMU calibration on power-on before
+# copying the executable segments to PSRAM. Keep the calibration code
+# with its caller pmu_init in internal memory during that interval.
+[mapping:mt_s31_power_on]
+archive: libesp_hw_support.a
+entries:
+    if IDF_TARGET_ESP32S31 = y && SPIRAM_FLASH_LOAD_TO_PSRAM = y:
+        ocode_init (noflash)

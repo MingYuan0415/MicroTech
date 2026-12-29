@@ -88,6 +88,45 @@ def download(port: str) -> None:
         link.close()
 
 
+def rom_command(port: str, info: dict[str, str]) -> tuple[str, list[str]]:
+    """Enter download mode once and bind the ROM session to the selected MAC."""
+    if not info or info.get("mode") not in (APP, ROM) or not info.get("mac"):
+        raise ValueError("expected a Mosaico console or ESP32-S31 ROM USB port")
+    if info["mode"] == APP:
+        download(port)
+    rom = wait_for(info["mac"], ROM, 45)
+    return rom, [sys.executable, "-m", "esptool", "--chip", TARGET, "--port", rom,
+                 "--baud", "460800", "--before", "no-reset", "--after", "hard-reset",
+                 "--no-stub"]
+
+
+def coredump_region(partition: dict[str, str]) -> tuple[int, int]:
+    """Resolve the explicit IDF partition range before requesting a restart."""
+    if not partition or not partition.get("offset") or not partition.get("size"):
+        raise ValueError("missing coredump partition offset or size")
+    offset = int(partition["offset"], 0)
+    value = partition["size"].upper()
+    units = {"K": 1024, "M": 1024 * 1024}
+    unit = units.get(value[-1], 1)
+    size = int(value[:-1] if unit != 1 else value, 0) * unit
+    if offset <= 0 or size <= 0 or offset % 4096 or size % 4096 or offset + size > 16 * 1024 * 1024:
+        raise ValueError("invalid coredump partition range for Mosaico NOR")
+    return offset, size
+
+
+def trim_coredump(path: Path, size: int) -> None:
+    """Keep the IDF image, excluding erased space and any older dump's tail."""
+    with path.open("r+b") as stream:
+        if os.fstat(stream.fileno()).st_size != size:
+            raise ValueError("incomplete coredump partition read")
+        length = int.from_bytes(stream.read(4), "little")
+        if length == 0xffffffff:
+            raise ValueError("no coredump in flash")
+        if not 4 < length <= size:
+            raise ValueError(f"invalid coredump length {length} for {size}-byte partition")
+        stream.truncate(length)
+
+
 def console(port: str, *, reset: bool) -> str:
     """Restart through the runtime if requested and follow this board only."""
     info = probe(port)

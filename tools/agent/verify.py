@@ -104,7 +104,7 @@ def _firmware_input(path: str) -> bool:
             path.startswith(("partitions_", "Kconfig"))):
         return True
     return (path.startswith(("main/", "layers/", "tools/camera_probe/")) and
-            (path.endswith((".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".S", ".cmake",
+            (path.endswith((".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".S", ".cmake", ".lf",
                             "CMakeLists.txt", "idf_component.yml", ".lock", ".h.in")) or
              "/Kconfig" in path or "/assets/" in path))
 

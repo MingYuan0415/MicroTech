@@ -10,6 +10,7 @@ idf_component_register(
          "p4_radio_runtime.c"
          "fs_storage/fs_storage.c"
     INCLUDE_DIRS "." "${CMAKE_CURRENT_BINARY_DIR}"
+    LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES
         apps
         app_storage
@@ -21,6 +22,7 @@ idf_component_register(
         esp_event
         esp_netif
         esp_partition
+        espcoredump
         event_bus
         nv_storage
         time_service

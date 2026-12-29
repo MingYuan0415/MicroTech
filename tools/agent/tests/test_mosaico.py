@@ -452,5 +452,42 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "café\r\nnext \ufffd\r\n")
 
 
+class CoredumpTest(unittest.TestCase):
+    def test_region_formats_and_last_nor_sector(self):
+        for part, expected in [
+            ({"offset": "0x10000", "size": "64K"}, (0x10000, 0x10000)),
+            ({"offset": "65536", "size": "0x2000"}, (0x10000, 0x2000)),
+            ({"offset": "0x100000", "size": "2M"}, (0x100000, 0x200000)),
+            ({"offset": "0xfff000", "size": "4096"}, (0xfff000, 4096)),
+            ({"offset": "0xffe000", "size": "8K"}, (0xffe000, 8192)),
+        ]:
+            with self.subTest(part):
+                self.assertEqual(mosaico.coredump_region(part), expected)
+
+    def test_region_rejects_invalid_ranges_and_formats(self):
+        for part in [{}, {"offset": "0x1000"}, {"offset": "0xzz", "size": "4K"},
+                     {"offset": "0x1001", "size": "4K"},
+                     {"offset": "0x1000", "size": "0x1800"},
+                     {"offset": "-4096", "size": "4K"},
+                     {"offset": "0x1000", "size": "0"}, {"offset": "0", "size": "4K"},
+                     {"offset": "0xfff000", "size": "8K"}, {"offset": "0x1000000", "size": "4K"}]:
+            with self.subTest(part), self.assertRaises(ValueError):
+                mosaico.coredump_region(part)
+
+    def test_trim_keeps_declared_image_and_rejects_bad_dumps_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "coredump.bin"
+            image = (12).to_bytes(4, "little") + b"abcdefgh" + b"\xff" * 20
+            path.write_bytes(image)
+            mosaico.trim_coredump(path, len(image))
+            self.assertEqual(path.read_bytes(), image[:12])
+            for data in [b"\xff" * 64, b"\0" * 64,
+                         (65).to_bytes(4, "little") + b"x" * 60, image[:32]]:
+                path.write_bytes(data)
+                with self.subTest(data=data[:4]), self.assertRaises(ValueError):
+                    mosaico.trim_coredump(path, 64)
+                self.assertEqual(path.read_bytes(), data)
+
+
 if __name__ == "__main__":
     unittest.main()

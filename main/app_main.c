@@ -8,6 +8,13 @@
 #if CONFIG_IDF_TARGET_ESP32S31
     #include "app_runtime_power.h"
     #include "bsp_usb_console.h"
+    #include "esp_private/startup_internal.h"
+    #include "esp_rom_sys.h"
+    #include "hal/assist_debug_ll.h"
+    #include "soc/reset_reasons.h"
+    #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+        #include "esp_core_dump.h"
+    #endif
 #endif
 
 #include "esp_app_desc.h"
@@ -18,6 +25,84 @@
 #include "esp_timer.h"
 
 #include <inttypes.h>
+
+#if CONFIG_IDF_TARGET_ESP32S31
+typedef struct boot_trap
+{
+    uint32_t cause;
+    uint32_t pc;
+    uint32_t tval;
+} boot_trap_t;
+
+/* A double exception can reset the chip before a panic dump is written.
+ * IDF resets the debug monitor during SECONDARY init, before USB is up.
+ * Save the two hardware trap records during CORE init, latest first. */
+static boot_trap_t s_boot_traps[SOC_CPU_CORES_NUM][2];
+
+ESP_SYSTEM_INIT_FN(mt_capture_lockup, CORE, BIT(0), 103)
+{
+    for (unsigned cpu = 0; cpu < SOC_CPU_CORES_NUM; ++cpu)
+    {
+        if (esp_rom_get_reset_reason(cpu) != RESET_REASON_CPU_LOCKUP)
+        {
+            continue;
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            boot_trap_t *trap = &s_boot_traps[cpu][i];
+            trap->cause = assist_debug_ll_lockup_get_cause(cpu, i);
+            trap->pc = assist_debug_ll_lockup_get_iaddr(cpu, i);
+            trap->tval = assist_debug_ll_lockup_get_tval(cpu, i);
+        }
+    }
+    return ESP_OK;
+}
+
+static void _boot_log_diagnostics(void)
+{
+    for (unsigned cpu = 0; cpu < SOC_CPU_CORES_NUM; ++cpu)
+    {
+        if (esp_rom_get_reset_reason(cpu) != RESET_REASON_CPU_LOCKUP)
+        {
+            continue;
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            const boot_trap_t *trap = &s_boot_traps[cpu][i];
+            LOG_W("lockup cpu=%u trap=%s cause=0x%" PRIx32 " pc=0x%08" PRIx32 " tval=0x%08" PRIx32,
+                  cpu, i == 0 ? "latest" : "previous", trap->cause, trap->pc, trap->tval);
+        }
+    }
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
+    /* A stored dump can predate this boot or even the installed image. */
+    size_t address = 0;
+    size_t size = 0;
+    esp_err_t result = esp_core_dump_image_get(&address, &size);
+    if (result == ESP_ERR_NOT_FOUND)
+    {
+        return;
+    }
+    if (result == ESP_OK)
+    {
+        result = esp_core_dump_image_check();
+    }
+    if (result == ESP_OK)
+    {
+        esp_core_dump_summary_t summary = {0};
+        result = esp_core_dump_get_summary(&summary);
+        if (result == ESP_OK)
+        {
+            LOG_W("stored coredump bytes=%zu elf=%.9s task=%.16s pc=0x%08" PRIx32,
+                  size, (const char *)summary.app_elf_sha256, summary.exc_task, summary.exc_pc);
+        }
+    }
+    if (result != ESP_OK)
+    {
+        LOG_W("stored coredump unavailable: %s", esp_err_to_name(result));
+    }
+#endif
+}
+#endif
 
 static const char *_reset_reason_name(esp_reset_reason_t reason)
 {
@@ -85,6 +170,9 @@ void app_main(void)
     }
 #endif
     _log_boot_identity();
+#if CONFIG_IDF_TARGET_ESP32S31
+    _boot_log_diagnostics();
+#endif
     LOG_I("product=%s platform=%s", MT_PRODUCT_NAME, MT_PRODUCT_DEVICE_PLATFORM);
     const esp_err_t result = app_runtime_start();
 #if CONFIG_IDF_TARGET_ESP32S31

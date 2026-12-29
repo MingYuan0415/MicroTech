@@ -23,12 +23,15 @@ def plan(*args):
 
 
 class VerifyPlanTest(unittest.TestCase):
-    def test_camera_app_targets_p4_reference(self):
+    def test_camera_app_targets_mosaico_and_p4(self):
         out = plan("--paths", "layers/apps/camera_app")
-        self.assertIn("build idf --product p4_reference", out)
-        self.assertIn("camera/preview", out)
+        for product in ("mosaico_reference", "p4_reference"):
+            self.assertIn(f"test integration --product {product}", out)
+            self.assertIn(f"build idf --product {product}", out)
+            self.assertIn(f"ui --product {product} --no-build --pages camera/preview", out)
+        self.assertIn("sim --product mosaico_reference --no-build --scenario camera_module", out)
+        self.assertIn("--scenario camera_preview", out)
         self.assertNotIn("s3_reference", out)
-        self.assertNotIn("mosaico_reference", out)
         self.assertNotIn("minimal", out)
 
     def test_app_ui_covers_reference_products_and_minimal(self):
@@ -79,6 +82,10 @@ class VerifyPlanTest(unittest.TestCase):
         self.assertNotIn("--product s3_reference", out)
         self.assertNotIn("--product p4_reference", out)
         self.assertNotIn("--product minimal", out)
+
+    def test_idf_linker_fragment_is_a_firmware_input(self):
+        out = plan("--paths", "main/linker.lf")
+        self.assertIn("build idf --product mosaico_reference", out)
 
     def test_mosaico_board_display_targets_mosaico_reference_only(self):
         out = plan("--paths", "layers/bsp/espressif/esp-mosaico/board_display.c")
