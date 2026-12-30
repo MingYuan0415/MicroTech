@@ -50,7 +50,7 @@ class ThemeFontTest(unittest.TestCase):
         # Use the bundled reader to check the frequency guides, block lengths
         # and templates. Inspecting a pack needs only the standard library.
         result = subprocess.run(
-            [sys.executable, '-B', '-S', '-m', 'mtfont', 'inspect', pack],
+            [sys.executable, '-B', '-S', '-m', 'mtfont', 'inspect', pack, '--metadata'],
             cwd=root / 'libs/mtfont', text=True, stdout=subprocess.PIPE, check=True,
         )
         info = json.loads(result.stdout)
@@ -82,6 +82,7 @@ class ThemeFontTest(unittest.TestCase):
             total += hi - lo + 1
         self.assertEqual(total, glyph_count)
         metadata = json.loads(data[metadata_offset:])
+        self.assertEqual(json.loads(info['metadata']), metadata)
         self.assertEqual(metadata['weight'], 400)
         notice = (theme / 'font-OFL.txt').read_text(encoding='utf-8')
         self.assertEqual(metadata['notice'], notice)

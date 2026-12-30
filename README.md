@@ -151,12 +151,14 @@ python3 tools/agent/mt.py build idf --products mosaico_reference,s3_reference,p4
 
 **Theme font.** The firmware and simulator use [MTFont](libs/mtfont/README.md)
 and the [MicroTech Sans SC pack](layers/app_manager/app_theme/README.md).
+Both require MTF2. Devices that already have the current MTF2 pack can
+keep their font resource.
 A recursive checkout includes both. Normal builds need no font conversion.
 The project applies `sdkconfig.mtfont.defaults` after the board defaults.
 When migrating an existing configuration, disable
 `ESP_LVGL_ADAPTER_ENABLE_FREETYPE` and `LV_USE_FREETYPE` in
 `idf.py menuconfig` if they are still enabled. Flash the app and `res`
-images from the same build when switching from TTF resources.
+images from the same build when migrating from TTF or MTF1 resources.
 
 ## Desktop simulator
 
