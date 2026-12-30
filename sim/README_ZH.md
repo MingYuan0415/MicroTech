@@ -38,9 +38,9 @@ LVGL 选项（DEMOS/EXAMPLES/THORVG=OFF、`LV_BUILD_CONF_PATH`）已在
 两者都不存在时默认使用 Mosaico。`build/mt_product_profile.h`
 提供 `MT_PRODUCT_NAME`，所选板卡的 `MT_BOARD_DISPLAY_PROFILE` 头文件提供屏幕像素尺寸。
 framebuffer、SDL 窗口、PNG 编码器和 agent 几何均跟随该编译期面板；产品的板卡
-同时决定 `SIM_STANDBY_SUPPORTED`。Mosaico 使用 480 × 480 面板、模拟 30 Hz 和
-X 对齐 4。可用 `-DSIM_PRODUCT=<product-id>` 显式选择其他产品；分辨率仍由该产品的
-板卡清单决定。`SIM_MOSAICO_REVISION` 默认 V1.2，设为 `1.0` 时启用状态灯自检。
+同时决定 `SIM_STANDBY_SUPPORTED`。Mosaico 模拟 480 × 480、30 Hz 的面板，
+水平按 4 像素、垂直按 2 像素对齐，不模拟硬件 TE 时序。
+可用 `-DSIM_PRODUCT=<product-id>` 显式选择其他产品。分辨率仍由该产品的板卡清单决定。`SIM_MOSAICO_REVISION` 默认 V1.2，设为 `1.0` 时启用状态灯自检。
 两个版本均模拟振动马达和两个磁力计。
 共用场景可以用语义动作、百分比坐标和当前面板边界。
 `sim/ci/run_ci.sh` 默认 `SIM_PRODUCT=mosaico_reference`，可通过环境变量

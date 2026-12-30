@@ -130,6 +130,7 @@ target_compile_definitions(test_cross_layer PRIVATE
 target_compile_definitions(test_presentation PRIVATE
     HOST_TEST=1
     CONFIG_APP_MANAGER_DISPLAY_DIAGNOSTICS=1
+    CONFIG_APP_MANAGER_LVGL_PPA_ACCEL=$<STREQUAL:${MT_BOARD_ID},espressif_esp_mosaico>
     CONFIG_SPIRAM=1
     CONFIG_APP_MANAGER_PRESENTATION_SNAPSHOT_ANIMATION=1
     heap_caps_aligned_calloc=host_lv_heap_caps_aligned_calloc

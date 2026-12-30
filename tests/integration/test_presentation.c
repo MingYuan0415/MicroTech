@@ -297,13 +297,22 @@ static void _assert_snapshot_format(const lv_draw_buf_t *buffer, lv_color_format
 
 static void _assert_snapshot_images(lv_obj_t *target,
                                     app_manager_transition_effect_t effect,
-                                    int32_t progress)
+                                    int32_t progress,
+                                    lv_color_format_t configured_format)
 {
     snapshot_image_state_t actual = _snapshot_overlay_images(target, effect);
-    const lv_color_format_t format = lv_display_get_color_format(lv_display_get_default());
-    _assert_snapshot_format(actual.from.image_source, format);
+    lv_color_format_t display_format = configured_format;
+#if CONFIG_APP_MANAGER_LVGL_PPA_ACCEL
+    if (effect == APP_MANAGER_TRANSITION_FADE)
+    {
+        display_format = LV_COLOR_FORMAT_RGB565;
+    }
+#endif
+    assert(lv_display_get_color_format(lv_display_get_default()) ==
+           display_format);
+    _assert_snapshot_format(actual.from.image_source, display_format);
     _assert_snapshot_format(actual.to.image_source, effect == APP_MANAGER_TRANSITION_FADE ?
-                            LV_COLOR_FORMAT_RGB565 : format);
+                            LV_COLOR_FORMAT_RGB565 : configured_format);
     snapshot_image_state_t expected;
     _snapshot_expected_state(effect, progress, &expected);
     assert(actual.from.x == expected.from.x);
@@ -423,12 +432,13 @@ static void _test_effect_matrix(lv_color_format_t format)
             assert(host_lv_generic_animation_count() == 1U);
             assert(host_lv_generic_animation_start_count() ==
                    animation_start_base + 1U);
-            _assert_snapshot_images(screens[target_index], effect, 0);
+            _assert_snapshot_images(screens[target_index], effect, 0, format);
             host_lv_advance_generic_animations(110U);
             assert(app_manager_presentation_is_running());
-            _assert_snapshot_images(screens[target_index], effect, 500);
+            _assert_snapshot_images(screens[target_index], effect, 500, format);
 #endif
             _complete_normally(screens[target_index]);
+            assert(lv_display_get_color_format(lv_display_get_default()) == format);
             assert(!app_manager_presentation_is_running());
             assert(s_completion_count == 1U);
             assert(s_diagnostics_event_count == 2U);
@@ -581,7 +591,8 @@ static void _test_barrier_and_fast_forward(void)
     assert(s_diagnostics_effect == APP_MANAGER_TRANSITION_PUSH_LEFT);
 #if TEST_SNAPSHOT_ANIMATION_ENABLED
     assert(host_lv_generic_animation_count() == 1U);
-    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 0);
+    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 0,
+                            LV_COLOR_FORMAT_RGB565);
 #endif
     assert(host_lv_system_object_snapshot(0U, &blocker));
     assert(blocker.visible);
@@ -641,6 +652,8 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
     size_t expected_captures = 2U;
 
     host_lv_reset();
+    lv_display_set_color_format(lv_display_get_default(),
+                                LV_COLOR_FORMAT_RGB565_SWAPPED);
     if (fallback_case == SNAPSHOT_FALLBACK_ALLOCATION)
     {
         host_lv_snapshot_fail_next_allocations(1U);
@@ -722,6 +735,8 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
                source, target, APP_MANAGER_TRANSITION_FADE, 220U,
                _transition_completed, &s_completion_context) == ESP_OK);
     assert(app_manager_presentation_is_running());
+    assert(lv_display_get_color_format(lv_display_get_default()) ==
+           LV_COLOR_FORMAT_RGB565_SWAPPED);
     assert(s_completion_count == 0U);
     assert(host_lv_snapshot_capture_count() == expected_captures);
     assert(host_lv_snapshot_live_allocation_count() == 0U);
@@ -740,6 +755,8 @@ static void _test_snapshot_fallback_case(snapshot_fallback_case_t fallback_case)
     assert(s_diagnostics_event_count == 2U);
     assert(s_diagnostics_events[1] == PRESENTATION_DIAGNOSTICS_COMPLETED);
     assert(lv_screen_active() == target);
+    assert(lv_display_get_color_format(lv_display_get_default()) ==
+           LV_COLOR_FORMAT_RGB565_SWAPPED);
     assert(host_lv_object_child_count(source) == source_children);
     assert(host_lv_object_child_count(target) == target_children);
 
@@ -918,9 +935,10 @@ static void _test_snapshot_recovery_failures(void)
     }
 }
 
-static void _test_snapshot_deinit_while_running(void)
+static void _test_snapshot_early_finish(app_manager_transition_effect_t effect, bool finish_now)
 {
     host_lv_reset();
+    lv_display_set_color_format(lv_display_get_default(), LV_COLOR_FORMAT_RGB565_SWAPPED);
     assert(app_manager_presentation_init() == ESP_OK);
 
     lv_obj_t *source = app_manager_presentation_create_page_screen();
@@ -932,12 +950,21 @@ static void _test_snapshot_deinit_while_running(void)
     _diagnostics_reset();
     _prepare_completion(target);
     assert(app_manager_presentation_start(
-               source, target, APP_MANAGER_TRANSITION_REVEAL_RIGHT, 220U,
+               source, target, effect, 220U,
                _transition_completed, &s_completion_context) == ESP_OK);
     assert(host_lv_generic_animation_count() == 1U);
     assert(host_lv_object_child_count(target) == 1U);
 
+    _assert_snapshot_images(target, effect, 0, LV_COLOR_FORMAT_RGB565_SWAPPED);
+    if (finish_now)
+    {
+        app_manager_presentation_finish_now();
+        assert(lv_display_get_color_format(lv_display_get_default()) ==
+               LV_COLOR_FORMAT_RGB565_SWAPPED);
+    }
     assert(app_manager_presentation_deinit() == ESP_OK);
+    assert(lv_display_get_color_format(lv_display_get_default()) ==
+           LV_COLOR_FORMAT_RGB565_SWAPPED);
     assert(s_completion_count == 1U);
     assert(s_diagnostics_event_count == 2U);
     assert(s_diagnostics_events[0] == PRESENTATION_DIAGNOSTICS_STARTED);
@@ -1013,12 +1040,14 @@ static void _test_snapshot_overlay_last_with_children(void)
                _transition_completed, &s_completion_context) == ESP_OK);
     assert(load_child != NULL);
     assert(host_lv_object_child_count(target) == 2U);
-    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 0);
+    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 0,
+                            LV_COLOR_FORMAT_RGB565);
 
     lv_obj_t *mid_child = lv_obj_create(target);
     assert(mid_child != NULL);
     host_lv_advance_generic_animations(110U);
-    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 500);
+    _assert_snapshot_images(target, APP_MANAGER_TRANSITION_PUSH_LEFT, 500,
+                            LV_COLOR_FORMAT_RGB565);
 
     _complete_normally(target);
     assert(s_completion_count == 1U);
@@ -1043,7 +1072,9 @@ int main(void)
     _test_snapshot_fallbacks();
     _test_snapshot_and_native_animation_start_failure();
     _test_snapshot_recovery_failures();
-    _test_snapshot_deinit_while_running();
+    _test_snapshot_early_finish(APP_MANAGER_TRANSITION_REVEAL_RIGHT, false);
+    _test_snapshot_early_finish(APP_MANAGER_TRANSITION_FADE, false);
+    _test_snapshot_early_finish(APP_MANAGER_TRANSITION_FADE, true);
     _test_snapshot_target_deleted_during_load();
     _test_snapshot_overlay_last_with_children();
 #endif

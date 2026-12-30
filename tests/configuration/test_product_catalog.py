@@ -234,8 +234,12 @@ class ProductCatalogTest(unittest.TestCase):
                                           transfer_bits: int | None = None) -> None:
         board = self.boards[self.products[product_id]["MT_PRODUCT_BOARD"]]
         profile = board["path"].parent / "board_display_profile.h"
-        panel = dict(re.findall(r"#define BOARD_LCD_(\w+)\s+\((\d+)U\)",
+        panel = dict(re.findall(r"#define BOARD_LCD_(\w+)\s+\((\d+)U?\)",
                                 profile.read_text(encoding="utf-8")))
+        # A board with TE prepares a whole invalidation in a full-height
+        # buffer. The configured strip size is used only on the non-TE path.
+        if int(panel["TE_SYNC"]):
+            rows = int(panel["VER_RES"])
         row_bytes = int(panel["HOR_RES"]) * int(panel["BITS_PER_PIXEL"]) // 8
         lines = int(panel["SPI_MAX_TRANSFER_LINES"])
         self.assertLessEqual(lines, int(panel["DMA_MAX_FULL_LINES"]))

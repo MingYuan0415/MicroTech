@@ -46,9 +46,10 @@ to the default product for its configured target and then to Mosaico. `build/mt_
 `MT_PRODUCT_NAME` and the selected board's `MT_BOARD_DISPLAY_PROFILE` supplies
 the pixel dimensions. The framebuffer, SDL window, PNG encoder and agent
 geometry follow that compile-time panel; the product's board also determines
-`SIM_STANDBY_SUPPORTED`. Mosaico uses a 480 × 480 panel with simulated 30 Hz
-and X alignment 4. Use `-DSIM_PRODUCT=<product-id>` to select another product
-explicitly; its board manifest still owns the panel dimensions.
+`SIM_STANDBY_SUPPORTED`. Mosaico simulates a 480 × 480 panel at 30 Hz with
+4-pixel horizontal and 2-pixel vertical alignment. The simulator does not
+emulate hardware TE timing. Use `-DSIM_PRODUCT=<product-id>` to select another
+product. Its board manifest still owns the panel dimensions.
 `SIM_MOSAICO_REVISION` defaults to V1.2; `SIM_MOSAICO_REVISION=1.0` enables the
 LED test. Both revisions provide a motor and two magnetic sensors. Shared
 scenarios can use semantic actions, percentage coordinates and panel bounds.

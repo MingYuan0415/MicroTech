@@ -63,9 +63,10 @@ esp_err_t sim_bsp_init(void)
     s_display_port.transport.data_lines = 1U;
 #elif SIM_MOSAICO
     s_display_port.transport.kind = BSP_DISPLAY_TRANSPORT_QSPI;
-    s_display_port.transport.clock_hz = 40000000U;
+    s_display_port.transport.clock_hz = 48000000U;
     s_display_port.transport.x_alignment = 4U;
-    s_display_port.transport.max_transfer_lines = 15U;
+    s_display_port.transport.y_alignment = 2U;
+    s_display_port.transport.max_transfer_lines = 30U;
     s_display_port.transport.dma_max_full_lines = 30U;
     s_display_port.transport.data_lines = 4U;
 #else
@@ -75,7 +76,7 @@ esp_err_t sim_bsp_init(void)
     s_display_port.transport.dma_max_full_lines = SIM_BSP_V_RES;
     s_display_port.transport.data_lines = 4U;
 #endif
-    s_display_port.transport.transaction_queue_depth = 2U;
+    s_display_port.transport.transaction_queue_depth = SIM_MOSAICO ? 15U : 2U;
     s_display_port.transport.bits_per_pixel = 16U;
     s_display_port.transport.psram_dma_direct = false;
     s_display_port.te.enabled = false;
