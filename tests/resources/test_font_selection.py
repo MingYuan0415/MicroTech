@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
@@ -34,8 +35,9 @@ class ThemeFontTest(unittest.TestCase):
         self.assertTrue(any('/assets/charging.svg|charging.png|' in record for record in records))
         self.assertFalse((theme / 'assets/font.ttf').exists())
 
-        data = (theme / 'assets/font.mtf').read_bytes()
-        self.assertEqual(data[:4], b'MTF1')
+        pack = theme / 'assets/font.mtf'
+        data = pack.read_bytes()
+        self.assertEqual(data[:4], b'MTF2')
         length, crc = struct.unpack_from('<II', data, 4)
         self.assertEqual(length, len(data))
         self.assertEqual(crc, zlib.crc32(data[12:]) & 0xFFFFFFFF)
@@ -44,6 +46,19 @@ class ThemeFontTest(unittest.TestCase):
         ranges_offset = struct.unpack_from('<I', data, 36)[0]
         metadata_offset = struct.unpack_from('<I', data, 60)[0]
         self.assertEqual(glyph_count, 28123)
+
+        # Use the bundled reader to check the frequency guides, block lengths
+        # and templates. Inspecting a pack needs only the standard library.
+        result = subprocess.run(
+            [sys.executable, '-B', '-S', '-m', 'mtfont', 'inspect', pack],
+            cwd=root / 'libs/mtfont', text=True, stdout=subprocess.PIPE, check=True,
+        )
+        info = json.loads(result.stdout)
+        self.assertEqual(info['format'], 'MTF2')
+        self.assertEqual(info['characters'], glyph_count)
+        self.assertEqual(info['han_basic_and_a'], 27558)
+        self.assertEqual(info['grid'], 320)
+        self.assertEqual(info['metrics']['units'], 1000)
 
         ranges = [
             struct.unpack_from('<III', data, ranges_offset + i * 12)
