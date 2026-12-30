@@ -521,8 +521,14 @@ disables the second magnetometer. `missing`, `imu_missing`, `strong`, and
 and save code, select `normal` before opening “指南针” and tap “开始校准”. While
 calibration is active, run
 `python3 sim/tools/simctl.py set-compass sweep 45`. The sweep rotates through
-all six faces over 48 magnetometer polls (about five seconds), then returns
-to `normal` with a heading of 45°.
+all six faces over 72 magnetometer polls (about seven seconds), then returns
+to `normal` with a heading of 45°. The `faces` mode supplies one pose per
+face and holds the last pose to exercise incomplete sampling. The `stuck`
+mode follows the sweep with the second sensor's Z axis fixed at zero to
+exercise single-sensor calibration. The `overflow` mode simulates raw overflow
+on the second sensor. Switch back to `normal` to resume paired sampling.
+The `rear_overflow` sweep overloads the second sensor only when the screen
+faces down to exercise the recovery window and single-sensor fallback.
 
 For a bound phone, setting `client_connected` to true defaults both
 `authenticated` and `control_ready` to true. Set either explicitly to false

@@ -287,8 +287,8 @@ static esp_err_t _sim_motor_pulse(uint8_t duty, uint16_t duration_ms)
     return ESP_OK;
 }
 
-static void _sim_diagnostics(bool active, bool motor, bool led,
-                             float field_ut[2][3], bool valid[2])
+static uint8_t _sim_diagnostics(bool active, bool motor, bool led,
+                                float field_ut[2][3], bool valid[2])
 {
     if (led)
     {
@@ -300,8 +300,9 @@ static void _sim_diagnostics(bool active, bool motor, bool led,
     }
     if (active)
     {
-        sim_compass_read(field_ut, valid);
+        return sim_compass_read(field_ut, valid);
     }
+    return 0;
 }
 #endif
 

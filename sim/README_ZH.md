@@ -396,8 +396,12 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}
 `motion` 模拟手持设备快速旋转并加速移动的状态。
 `default` 恢复静态诊断读数。要测试校准和保存流程，先选择 `normal`，
 再打开「指南针」并点按「开始校准」。校准期间运行
-`python3 sim/tools/simctl.py set-compass sweep 45`。模拟器会在 48 次磁力计轮询
-（约五秒）内依次让六个面朝上，随后自动返回方位角为 45° 的 `normal` 模式。
+`python3 sim/tools/simctl.py set-compass sweep 45`。模拟器会在 72 次磁力计轮询
+（约七秒）内依次让六个面朝上，随后自动返回方位角为 45° 的 `normal` 模式。
+`faces` 模式在每个面只提供一个姿态，并保持最后的姿态，可检查样本不足时的引导。
+`stuck` 模式按相同的扫转轨迹采样，将第二颗磁力计的 Z 轴固定为零，可检查单传感器校准。
+`overflow` 模式模拟第二颗磁力计原始读数溢出，切回 `normal` 可恢复配对采样。
+`rear_overflow` 在六面扫转中仅在屏幕朝下时模拟第二颗磁力计溢出，可验证补采与单传感器校准。
 
 已绑定时将 `client_connected` 设为 true，默认将 `authenticated` 和 `control_ready`
 都设为 true。将其中一项显式设为 false 可模拟验证中或等待 App 就绪。`recovery_pending`

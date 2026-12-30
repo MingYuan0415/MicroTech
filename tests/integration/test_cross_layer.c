@@ -7715,7 +7715,7 @@ static void _test_compass_lifecycle(void)
     assert(_wait_for_text_with_timers("首次使用"));
     assert(host_magnetometer_active());
     _click_action("开始校准");
-    assert(_wait_for_text_with_timers("已采集 1 / 6"));
+    assert(_wait_for_text_with_timers("有效样本 1 / 30"));
     assert(host_pm_display_hold_ms() == 60000U);
     assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
     assert(host_pm_display_hold_ms() == 0U);

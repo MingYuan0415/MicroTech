@@ -161,7 +161,8 @@ def main():
     ei = sub.add_parser("set-imu"); ei.add_argument("pitch", type=float); ei.add_argument("roll", type=float)
     compass = sub.add_parser("set-compass")
     compass.add_argument("mode", choices=("normal", "sweep", "single", "missing", "strong",
-                                          "conflict", "imu_missing", "motion", "default"))
+                                          "conflict", "imu_missing", "motion", "faces", "stuck", "overflow",
+                                          "rear_overflow", "default"))
     compass.add_argument("heading", type=float, nargs="?", default=0.0)
     pp = sub.add_parser("pause"); pp.add_argument("enabled", choices=["on", "off"])
     ew = sub.add_parser("set-weather")

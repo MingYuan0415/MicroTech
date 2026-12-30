@@ -26,8 +26,9 @@ bool sim_compass_imu(imu_service_sample_t *sample);
  * @brief Supply raw magnetic fields, advancing a scripted sweep once per poll.
  * @param field_ut Sensor-local vectors in microtesla.
  * @param valid Per-sensor availability.
+ * @return Bit mask of sensors reporting raw overflow.
  */
-void sim_compass_read(float field_ut[2][3], bool valid[2]);
+uint8_t sim_compass_read(float field_ut[2][3], bool valid[2]);
 
 #ifdef __cplusplus
 }

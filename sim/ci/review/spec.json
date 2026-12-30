@@ -5210,9 +5210,33 @@
           "seed": [
             {"cmd": "wait_text", "text": "开始校准"},
             {"cmd": "tap_text", "text": "开始校准"},
-            {"cmd": "wait_text", "text": "已采集 1 / 6"}
+            {"cmd": "wait_text", "text": "有效样本 1 / 30"}
           ],
-          "expect_visible": ["取消", "右侧朝上", "已采集 1 / 6", "慢慢翻转，让六个面依次朝上"]
+          "expect_visible": ["取消", "屏幕朝上放平", "有效样本 1 / 30", "保持姿势，绕竖直轴慢转"]
+        },
+        {
+          "name": "sparse_faces",
+          "fresh": true,
+          "pre_seed": [{"cmd": "call", "method": "sim.set_compass", "params": {"mode": "normal"}}],
+          "seed": [
+            {"cmd": "wait_text", "text": "开始校准"},
+            {"cmd": "tap_text", "text": "开始校准"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "faces"}},
+            {"cmd": "wait_text", "text": "有效样本 6 / 30"}
+          ],
+          "expect_visible": ["取消", "屏幕朝上放平", "有效样本 6 / 30", "保持姿势，绕竖直轴慢转"],
+          "expect_absent": ["正在保存", "继续转动"]
+        },
+        {
+          "name": "overflow",
+          "fresh": true,
+          "seed": [
+            {"cmd": "wait_text", "text": "开始校准"},
+            {"cmd": "tap_text", "text": "开始校准"},
+            {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "overflow"}},
+            {"cmd": "wait_text", "text": "磁场超出量程"}
+          ],
+          "expect_visible": ["取消", "屏幕朝上放平", "磁场超出量程"]
         },
         {
           "name": "too_fast",
@@ -5220,11 +5244,11 @@
           "seed": [
             {"cmd": "wait_text", "text": "开始校准"},
             {"cmd": "tap_text", "text": "开始校准"},
-            {"cmd": "wait_text", "text": "已采集 1 / 6"},
+            {"cmd": "wait_text", "text": "有效样本 1 / 30"},
             {"cmd": "call", "method": "sim.set_compass", "params": {"mode": "motion"}},
             {"cmd": "wait_text", "text": "请放慢动作"}
           ],
-          "expect_visible": ["取消", "请放慢动作", "已采集 1 / 6"]
+          "expect_visible": ["取消", "请放慢动作", "有效样本 1 / 30"]
         },
         {
           "name": "moving",
