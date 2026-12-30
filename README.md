@@ -151,8 +151,10 @@ python3 tools/agent/mt.py build idf --products mosaico_reference,s3_reference,p4
 
 **Theme font.** The firmware and simulator use [MTFont](libs/mtfont/README.md)
 and the [MicroTech Sans SC pack](layers/app_manager/app_theme/README.md).
-Both require MTF2. Devices that already have the current MTF2 pack can
-keep their font resource.
+Both require MTF2. The bundled pack uses fitted Han outlines. Devices
+with an earlier MTF2 pack can keep it. For a font-only update, use the
+`res` image matching the product and its resource layout. The font
+occupies space in `res`, separate from the app image.
 A recursive checkout includes both. Normal builds need no font conversion.
 The project applies `sdkconfig.mtfont.defaults` after the board defaults.
 When migrating an existing configuration, disable

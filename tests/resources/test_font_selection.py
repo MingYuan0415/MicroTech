@@ -84,5 +84,8 @@ class ThemeFontTest(unittest.TestCase):
         metadata = json.loads(data[metadata_offset:])
         self.assertEqual(json.loads(info['metadata']), metadata)
         self.assertEqual(metadata['weight'], 400)
+        self.assertEqual(metadata['source_sha256'],
+                         '763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a')
+        self.assertEqual(metadata['fit_ranges'], 'U+3400-U+4DB5,U+4E00-U+9FEF')
         notice = (theme / 'font-OFL.txt').read_text(encoding='utf-8')
         self.assertEqual(metadata['notice'], notice)

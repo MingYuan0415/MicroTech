@@ -93,7 +93,9 @@ python3 tools/agent/mt.py build idf --products mosaico_reference,s3_reference,p4
 
 **主题字体。** 固件与模拟器使用 [MTFont](libs/mtfont/README_ZH.md) 和
 [MicroTech Sans SC 字包](layers/app_manager/app_theme/README_ZH.md)。
-固件与模拟器只支持 MTF2。已使用当前 MTF2 字包的设备可沿用现有字体资源。
+固件与模拟器只支持 MTF2。随附字包对汉字轮廓做了拟合。设备可以沿用旧版 MTF2 字包。
+仅更新字体时，请使用与当前产品和资源布局匹配的 `res` 镜像。
+字包占用独立的 `res` 分区空间，与应用镜像分开存放。
 递归检出即可获得这两项依赖，常规构建无需转换字体。
 工程在板级默认配置之后加载 `sdkconfig.mtfont.defaults`。
 如果旧配置仍启用了 `ESP_LVGL_ADAPTER_ENABLE_FREETYPE` 和 `LV_USE_FREETYPE`，
