@@ -9,9 +9,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
-#include "app_manager.h"
+#include <pthread.h>
+#include "sim_backends.h"
 #include "imu_service.h"
 #include "power_service.h"
 #if SIM_MOSAICO
@@ -20,71 +23,108 @@
 
 /* ------------------------------------------------------------ power (PMU) */
 
-static atomic_uint s_power_voltage_mv = 3920U;
-static atomic_int s_power_percent = 82;
-static atomic_bool s_power_charging;
-static atomic_bool s_power_vbus;
-
-static bool _power_is_available(void)
+static pthread_mutex_t s_power_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool s_power_available = true;
+static uint16_t s_eta = 36;
+static uint32_t s_gauge_mask = (1U << POWER_GAUGE_COUNT) - 1;
+static power_info_t s_power =
 {
-    return true;
-}
+    .battery_voltage_mv = 3920,
+    .battery_percent = 82,
+    .is_discharging = true,
+#if SIM_MOSAICO
+    .battery_current_valid = true,
+    .battery_current_ma = -86,
+#else
+    .pmu_present = true,
+    .charge_phase = POWER_CHARGE_STOPPED,
+    .system_voltage_mv = 3640,
+    .pmu_temperature_valid = true,
+    .pmu_temperature_decic = 286,
+#endif
+};
 
 static esp_err_t _power_get_info(power_info_t *info)
 {
-    if (info == NULL)
-    {
-        return ESP_ERR_INVALID_ARG;
-    }
-    info->battery_voltage_mv = (uint16_t)atomic_load(&s_power_voltage_mv);
-    info->battery_percent = (int8_t)atomic_load(&s_power_percent);
-    info->is_charging = atomic_load(&s_power_charging);
-    info->is_vbus_connected = atomic_load(&s_power_vbus);
-    info->is_discharging = !info->is_charging && !info->is_vbus_connected;
-#if SIM_MOSAICO
-    info->battery_current_valid = true;
-    info->battery_current_ma = info->is_charging ? 125 : info->is_discharging ? -86 : 0;
-#endif
-    return ESP_OK;
+    pthread_mutex_lock(&s_power_lock);
+    *info = s_power;
+    const bool available = s_power_available;
+    pthread_mutex_unlock(&s_power_lock);
+    return available ? ESP_OK : ESP_FAIL;
 }
 
-static esp_err_t _power_poll_irq(uint32_t *status)
+#if SIM_MOSAICO
+static esp_err_t _sim_gauge_read(power_gauge_metric_t metric, int32_t *value)
 {
-    if (status != NULL)
+    pthread_mutex_lock(&s_power_lock);
+    const power_info_t info = s_power;
+    const uint16_t eta = s_eta;
+    const uint32_t mask = s_gauge_mask;
+    pthread_mutex_unlock(&s_power_lock);
+    if ((unsigned)metric >= POWER_GAUGE_COUNT || !(mask & (1U << metric)) ||
+            (metric == POWER_GAUGE_EMPTY_MIN && (!info.is_discharging || !eta)) ||
+            (metric == POWER_GAUGE_FULL_MIN && (!info.is_charging || !eta)))
     {
-        *status = 0U;
+        return ESP_ERR_NOT_FOUND;
     }
+    const char *profile = getenv("SIM_BATTERY_PROFILE");
+    const bool unmatched = profile && strcmp(profile, "default") == 0;
+    const int full = unmatched ? 3000 : 76;
+    const int32_t readings[POWER_GAUGE_COUNT] =
+    {
+        [POWER_GAUGE_REMAINING_MAH] = (info.battery_percent * full + 50) / 100,
+        [POWER_GAUGE_FULL_MAH] = full,
+        [POWER_GAUGE_AVERAGE_MA] = info.battery_current_ma,
+        [POWER_GAUGE_EMPTY_MIN] = eta,
+        [POWER_GAUGE_FULL_MIN] = eta,
+        [POWER_GAUGE_AVERAGE_MW] = info.battery_current_ma * info.battery_voltage_mv / 1000,
+        [POWER_GAUGE_INTERNAL_DECIC] = 284,
+        [POWER_GAUGE_CYCLES] = 17,
+        [POWER_GAUGE_HEALTH_PERCENT] = 95,
+        [POWER_GAUGE_DESIGN_MAH] = unmatched ? 3000 : 80,
+    };
+    *value = readings[metric];
     return ESP_OK;
 }
+#endif
 
 const power_service_power_ops_t sim_power_ops =
 {
-    .is_available = _power_is_available,
     .get_info = _power_get_info,
-    .poll_irq = _power_poll_irq,
+#if SIM_MOSAICO
+    .read_gauge = _sim_gauge_read,
+    .gauge_default_mah = 3000,
+#endif
 };
 
 void sim_backends_set_power(uint16_t voltage_mv, int8_t percent,
-                            bool charging, bool vbus)
+                            bool charging, bool vbus, bool full, bool available,
+                            int16_t current_ma, uint16_t eta, uint32_t gauge_mask)
 {
-    atomic_store(&s_power_voltage_mv, voltage_mv);
-    atomic_store(&s_power_percent, percent);
-    atomic_store(&s_power_charging, charging);
-    atomic_store(&s_power_vbus, vbus);
-
-    /* The real firmware forwards the first power_service sample after boot and
-     * every later snapshot. The simulator's agent setter is the equivalent
-     * event source; forward it immediately so a scenario does not have to wait
-     * for the five-second telemetry poll. */
-    const app_manager_charging_info_t info =
-    {
-        .battery_voltage_mv = voltage_mv,
-        .battery_percent = percent,
-        .is_charging = charging,
-        .is_vbus_connected = vbus,
-        .valid = true,
-    };
-    (void)app_manager_charging_update(&info);
+    pthread_mutex_lock(&s_power_lock);
+    s_power_available = available;
+    s_power.battery_voltage_mv = voltage_mv;
+    s_power.battery_percent = percent;
+    /* A charger may signal charging before a percentage is available. */
+    s_power.is_charging = charging && !full;
+    s_power.battery_full = full && percent >= 0;
+    s_power.is_vbus_connected = vbus;
+    s_power.is_discharging = percent >= 0 && !charging && !full && !vbus;
+    s_eta = eta;
+    s_gauge_mask = gauge_mask;
+#if SIM_MOSAICO
+    s_power.battery_current_ma = current_ma;
+    s_power.battery_current_valid = percent >= 0;
+    s_power.is_discharging = percent >= 0 && !charging && !full && current_ma < 0;
+#else
+    (void)current_ma;
+    s_power.vbus_voltage_mv = vbus ? 5012 : 0;
+    s_power.charge_phase = full ? POWER_CHARGE_COMPLETE :
+                           !charging ? POWER_CHARGE_STOPPED :
+                           percent < 80 ? POWER_CHARGE_CONSTANT_CURRENT : POWER_CHARGE_CONSTANT_VOLTAGE;
+#endif
+    pthread_mutex_unlock(&s_power_lock);
+    power_service_refresh();
 }
 
 /* --------------------------------------------------------------- IMU */

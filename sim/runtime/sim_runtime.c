@@ -31,6 +31,8 @@
 #include "music_service.h"
 #include "nv_storage.h"
 #include "power_service.h"
+#include "battery_service.h"
+#include "app_runtime_battery.h"
 #include "file_service.h"
 #include "recorder_service.h"
 #include "sd_storage_service.h"
@@ -44,6 +46,7 @@
 #include "timer_service.h"
 
 #include "sim_backends.h"
+#include "sim_fakes_battery.h"
 #if SIM_MOSAICO
     #include "sim_fakes_compass.h"
 #endif
@@ -73,28 +76,36 @@ static const app_manager_standby_ops_t s_standby_ops =
 static const app_manager_standby_ops_t s_standby_ops = {0};
 #endif
 
-#if SIM_MOSAICO
 static void _sim_display_changed(app_manager_pm_state_t state, bool wrist_wake)
 {
-    if (state == APP_MANAGER_PM_SCREEN_OFF)
+    if (state != APP_MANAGER_PM_SCREEN_OFF && state != APP_MANAGER_PM_ACTIVE &&
+            state != APP_MANAGER_PM_DIM)
     {
-        power_service_set_display_mode(POWER_MODE_SCREEN_OFF);
-        if (imu_service_suspend(1000) == ESP_OK)
-        {
-            (void)imu_service_set_wrist_wake(wrist_wake);
-        }
+        return;
     }
-    else if (state == APP_MANAGER_PM_ACTIVE)
+    const power_mode_t mode = state == APP_MANAGER_PM_DIM ? POWER_MODE_DIM :
+                              state == APP_MANAGER_PM_SCREEN_OFF ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE;
+    battery_service_display(mode);
+    power_service_set_display_mode(mode);
+#if SIM_MOSAICO
+    if (mode == POWER_MODE_SCREEN_OFF && imu_service_suspend(1000) == ESP_OK)
+    {
+        (void)imu_service_set_wrist_wake(wrist_wake);
+    }
+    else if (mode == POWER_MODE_ACTIVE)
     {
         (void)imu_service_resume(1000);
-        power_service_set_display_mode(POWER_MODE_ACTIVE);
     }
-    else if (state == APP_MANAGER_PM_DIM)
-    {
-        power_service_set_display_mode(POWER_MODE_DIM);
-    }
-}
+#else
+    (void)wrist_wake;
 #endif
+}
+
+static void _sim_power_observe(const power_service_snapshot_t *snapshot)
+{
+    battery_service_observe(snapshot);
+    app_runtime_battery_forward(snapshot);
+}
 
 static char s_cc_time[8];
 static char s_cc_date[32];
@@ -359,6 +370,7 @@ static void _sim_time_quality_event(
     }
     time_service_quality_t quality;
     memcpy(&quality, payload, sizeof(quality));
+    battery_service_time_changed();
     (void)music_service_set_time_ready(
         quality != TIME_SERVICE_QUALITY_INVALID);
 }
@@ -541,6 +553,23 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
                     esp_err_to_name(file_result));
         }
     }
+    const char *history = getenv("SIM_BATTERY_HISTORY");
+    if (history && (!strcmp(history, "demo") || !strcmp(history, "offline")))
+    {
+        result = sim_battery_seed_history(!strcmp(history, "offline"));
+        if (result != ESP_OK)
+        {
+            fprintf(stderr, "sim boot: battery fixture failed %s\n", esp_err_to_name(result));
+            return result;
+        }
+    }
+    result = battery_service_init();
+    if (result != ESP_OK)
+    {
+        fprintf(stderr, "sim boot: battery_service_init failed %s\n", esp_err_to_name(result));
+        return result;
+    }
+    product_copy.power.observe = _sim_power_observe;
     power_service_power_ops_t power_ops = sim_power_ops;
 #if SIM_MOSAICO
     const char *revision = getenv("SIM_MOSAICO_REVISION");
@@ -577,11 +606,15 @@ esp_err_t sim_runtime_boot(bool setup_complete, bool direct_navigation)
         .disp_port = sim_bsp_display_port(),
 #if SIM_MOSAICO
         .haptic_output = app_runtime_haptic_output,
+#endif
+        .battery_ops = app_runtime_battery_ops(),
         .pm_callbacks = {
             .state_changed = _sim_display_changed,
+            .saving = battery_service_saving,
+#if SIM_MOSAICO
             .take_motion = imu_service_take_motion,
-        },
 #endif
+        },
         .font_sizes = s_font_sizes,
         .font_count = sizeof(s_font_sizes) / sizeof(s_font_sizes[0]),
         .res_fs_letter = 'F',

@@ -295,6 +295,15 @@ Mosaico 拒绝直接通过 `sim.sd` 发起格式化。
 `SIM_MOSAICO_NAND=low_space` 上报 16 MiB 可用空间，用于验证录音的 4 分 21 秒上限。
 这些模拟容量不会给宿主文件系统设定配额。
 
+当电池记录为空时，`SIM_BATTERY_HISTORY=demo` 写入 7 天带日期的历史，
+`SIM_BATTERY_HISTORY=offline` 模拟上次开机未校时的记录。
+`SIM_BATTERY_PROFILE=default` 模拟 Mosaico 电量计使用未匹配的出厂参数。
+场景运行器为每个场景分配独立的数据目录。
+
+```sh
+python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_history
+```
+
 `sim.sd` 的 `album` 操作在 DCIM 中生成 24 个文件，其中包含一张损坏图片，供相册场景及页面审查使用。
 
 `sim.sd` 支持的 mount/umount/format 经真实文件 worker，维护请求绑定提交时的代次。
@@ -326,7 +335,15 @@ AI 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
 `page_stack_transitioning`、`page_stack_stable` 和完整的保留 `music_pages` 栈；
 普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤
 门控阻塞 RPC；仅当快照有效且无 transition/recovery 时 `page_stack_stable` 为真）、
-`sim.set_time {epoch,trust_time?}`（总返回 `time_quality`；`trust_time:true` 还会把 app 时钟标记为手动可信，缺省只改确定性测试时间）、`sim.set_power {voltage?,pct?,charging,vbus}`（voltage/pct 至少给一个；缺 pct 走电压回退显示）、
+`sim.set_time {epoch,trust_time?}`（总返回 `time_quality`；`trust_time:true` 还会把 app 时钟标记为手动可信，缺省只改确定性测试时间）、
+`sim.set_power {voltage?,pct?,charging?,vbus?,full?,available?,current_ma?,eta_minutes?,gauge_mask?}`
+（除 `available:false` 模拟读取失败外，需给出 0..65535 mV 的 `voltage` 或 -1..100 的 `pct`。
+电池服务将 -1 或省略的 `pct` 视为无电池。`charging`、`vbus`、`full` 默认为 false，
+`available` 默认为 true。Mosaico 还支持有符号 16 位 `current_ma`，正数表示流入电芯，
+`eta_minutes` 取 0..65534，0 表示无估计值，`gauge_mask` 的位按 `power_gauge_metric_t`
+定义，取 0..1023。默认电流在充满时为 0 mA，充电时为 +63 mA，外部供电且空闲时
+为 0 mA，其他情况为 -86 mA。充电和放电的默认预计时间分别为 22 和 36 分钟，
+默认启用全部电量计字段）、
 `sim.set_wifi {state,phone?}`（connected/disconnected，更新 Wi-Fi 路由与天气代次。设置 `phone:true` 可模拟手机共享可用。连接 Wi-Fi 时优先直连，Wi-Fi 断开时使用前一步 `sim.set_time` 提供的 UTC 模拟手机校时。CI 连接 Wi-Fi 时若时钟尚未校准，使用模拟时钟作为手动时间供合成 HTTPS 数据使用）、`sim.camera {mode?}`（把 camera fake
 切到 `normal`/`missing`/`start_failed`/`interrupted`/`starting` 并返回 `mode`、`active`、
 `borrowed`、累计 `frames`、本次会话借出帧数 `session_frames`（start/stop 清零，切模式不清零）、

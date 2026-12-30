@@ -209,6 +209,9 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/app_storage/src/app_storage.c"
     "${MIDDLEWARE}/timer_service/src/timer_service.c"
     "${MIDDLEWARE}/power_service/src/power_service.c"
+    "${MIDDLEWARE}/battery_service/src/battery_service.c"
+    "${MIDDLEWARE}/battery_service/src/battery_policy.c"
+    "${MIDDLEWARE}/battery_service/src/battery_history.c"
     "${MIDDLEWARE}/imu_service/src/imu_service.c"
     "${MIDDLEWARE}/imu_service/src/imu_motion.c"
     "${MIDDLEWARE}/network_service/src/network_service.c"
@@ -238,6 +241,7 @@ set(SIM_LAYER_SOURCES
     "${MIDDLEWARE}/wifi_service/src/wifi_service_worker.c"
     "${MIDDLEWARE}/wifi_service/src/wifi_service_worker_ops.c"
     "${MT_ROOT}/main/app_product_config.c"
+    "${MT_ROOT}/main/app_runtime_battery.c"
     "${MIDDLEWARE}/sd_storage_service/src/sd_storage_service.c"
     "${MIDDLEWARE}/file_service/src/file_service.c"
     "${APP_THEME}/src/app_theme.c"
@@ -300,6 +304,7 @@ foreach(_app_src IN LISTS MT_PRODUCT_APP_SOURCES)
 endforeach()
 unset(_app_src)
 list(APPEND SIM_APP_SOURCES
+    "ports/fakes/sim_fakes_battery.c"
     "ports/fakes/sim_fakes_services.c"
     "${MIDDLEWARE}/device_link_service/src/device_link_confirmation.c"
     "ports/fakes/sim_fakes_device_link.c"
@@ -400,6 +405,8 @@ target_include_directories(microtech_sim PRIVATE
     "${MIDDLEWARE}/mt_log/include"
     "${MIDDLEWARE}/event_bus/include"
     "${MIDDLEWARE}/power_service/include"
+    "${MIDDLEWARE}/battery_service/include"
+    "${MIDDLEWARE}/battery_service/src"
     "${MIDDLEWARE}/imu_service/include"
     "${MIDDLEWARE}/audio_service/include"
     "${MIDDLEWARE}/sd_storage_service/include"

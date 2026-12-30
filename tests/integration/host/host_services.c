@@ -48,6 +48,7 @@ static bool s_standby_supported = true;
 static atomic_uint s_display_hold_ms;
 static atomic_bool s_power_available;
 static atomic_bool s_magnetometer_active;
+static atomic_bool s_battery_active;
 static atomic_uint s_magnetometer_age_ms;
 static power_service_snapshot_t s_power_snapshot;
 static bool s_power_snapshot_valid;
@@ -119,6 +120,8 @@ static atomic_bool s_haptics_enabled;
 static atomic_uchar s_strength;
 static atomic_uint s_feedback_count;
 static atomic_bool s_nv_volume_present;
+static atomic_uint s_nv_battery_v1;
+static atomic_bool s_nv_battery_v1_present;
 static atomic_uint s_nv_volume_set_count;
 static atomic_bool s_audio_pa_enabled;
 static atomic_uint s_audio_read_count;
@@ -173,6 +176,7 @@ void host_runtime_reset(void)
     s_standby_supported = true;
     atomic_store(&s_power_available, true);
     atomic_store(&s_magnetometer_active, false);
+    atomic_store(&s_battery_active, false);
     atomic_store(&s_magnetometer_age_ms, 0U);
     s_power_snapshot_valid = false;
     s_screen_resumed = false;
@@ -208,6 +212,8 @@ void host_runtime_reset(void)
     atomic_store(&s_nv_volume, 0U);
     atomic_store(&s_nv_volume_present, false);
     atomic_store(&s_nv_volume_set_count, 0U);
+    atomic_store(&s_nv_battery_v1, 0U);
+    atomic_store(&s_nv_battery_v1_present, false);
     atomic_store(&s_weather_snapshot_index, 0U);
     atomic_store(&s_weather_snapshot_acquires, 0U);
     atomic_store(&s_weather_previous, false);
@@ -769,6 +775,30 @@ bool host_magnetometer_active(void)
 void host_magnetometer_set_age_ms(uint32_t age_ms)
 {
     atomic_store(&s_magnetometer_age_ms, age_ms);
+}
+
+void power_service_battery_enable(bool active)
+{
+    atomic_store(&s_battery_active, active);
+}
+
+bool host_power_battery_active(void)
+{
+    return atomic_load(&s_battery_active);
+}
+
+esp_err_t power_service_get_gauge(power_gauge_snapshot_t *out)
+{
+    if (out == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *out = (power_gauge_snapshot_t)
+    {
+        0
+    };
+    out->supported = false;
+    return ESP_OK;
 }
 
 esp_err_t power_service_get_diagnostics(power_service_diagnostics_t *snapshot)
@@ -1488,6 +1518,11 @@ bool app_manager_control_power_ready(uint32_t sequence)
     return sequence == 1U;
 }
 
+app_manager_pm_state_t app_manager_pm_get_state(void)
+{
+    return s_screen_resumed ? APP_MANAGER_PM_ACTIVE : APP_MANAGER_PM_SCREEN_OFF;
+}
+
 void app_manager_pm_hold_display(uint32_t duration_ms)
 {
     atomic_store(&s_display_hold_ms, duration_ms);
@@ -1774,6 +1809,10 @@ esp_err_t nv_storage_erase_key(const char *key)
     {
         atomic_store(&s_nv_volume_present, false);
     }
+    else if (strcmp(key, "battery_v1") == 0)
+    {
+        atomic_store(&s_nv_battery_v1_present, false);
+    }
     return ESP_OK;
 }
 
@@ -1800,6 +1839,31 @@ esp_err_t nv_storage_get_u8(const char *key, uint8_t *output)
         return ESP_ERR_NVS_NOT_FOUND;
     }
     *output = (uint8_t)atomic_load(&s_nv_volume);
+    return ESP_OK;
+}
+
+esp_err_t nv_storage_set_u32(const char *key, uint32_t value)
+{
+    if (key == NULL || strcmp(key, "battery_v1") != 0)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    atomic_store(&s_nv_battery_v1, value);
+    atomic_store(&s_nv_battery_v1_present, true);
+    return ESP_OK;
+}
+
+esp_err_t nv_storage_get_u32(const char *key, uint32_t *output)
+{
+    if (key == NULL || output == NULL || strcmp(key, "battery_v1") != 0)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!atomic_load(&s_nv_battery_v1_present))
+    {
+        return ESP_ERR_NVS_NOT_FOUND;
+    }
+    *output = (uint32_t)atomic_load(&s_nv_battery_v1);
     return ESP_OK;
 }
 

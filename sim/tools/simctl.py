@@ -148,7 +148,16 @@ def main():
     sub.add_parser("connectivity")
     sub.add_parser("apps")
     etp = sub.add_parser("set-time"); etp.add_argument("epoch", type=int)
-    ep = sub.add_parser("set-power"); ep.add_argument("voltage", nargs="?"); ep.add_argument("pct", nargs="?"); ep.add_argument("charging", nargs="?", default="false"); ep.add_argument("--vbus", default=None)
+    ep = sub.add_parser("set-power")
+    ep.add_argument("voltage", nargs="?")
+    ep.add_argument("pct", nargs="?")
+    ep.add_argument("charging", nargs="?", default="false")
+    ep.add_argument("--vbus", default=None)
+    ep.add_argument("--full", action="store_true")
+    ep.add_argument("--unavailable", action="store_true")
+    ep.add_argument("--current-ma", type=int)
+    ep.add_argument("--eta-minutes", type=int)
+    ep.add_argument("--gauge-mask", type=lambda value: int(value, 0))
     ei = sub.add_parser("set-imu"); ei.add_argument("pitch", type=float); ei.add_argument("roll", type=float)
     compass = sub.add_parser("set-compass")
     compass.add_argument("mode", choices=("normal", "sweep", "single", "missing", "strong",
@@ -301,6 +310,14 @@ def main():
                 power["pct"] = int(args.pct)
             if args.vbus not in (None, "none"):
                 power["vbus"] = args.vbus == "true"
+            if args.full:
+                power["full"] = True
+            if args.unavailable:
+                power["available"] = False
+            for key in ("current_ma", "eta_minutes", "gauge_mask"):
+                value = getattr(args, key)
+                if value is not None:
+                    power[key] = value
             req = ("sim.set_power", power)
         elif args.cmd == "set-imu":
             req = ("sim.set_imu", {"pitch": args.pitch, "roll": args.roll})

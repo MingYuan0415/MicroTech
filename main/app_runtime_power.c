@@ -3,6 +3,7 @@
 
 #include "app_runtime_power.h"
 #include "app_runtime_pm.h"
+#include "battery_service.h"
 #include "bsp_hal.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -131,6 +132,11 @@ static app_manager_power_status_t _power_execute(app_manager_power_action_t acti
     if (s_music && music_service_is_playing() && music_service_stop() != ESP_OK)
     {
         return APP_MANAGER_POWER_BUSY;
+    }
+    /* Keep shutdown bounded and leave time for the storage and PM participants. */
+    if (deadline - esp_timer_get_time() > 500000)
+    {
+        (void)battery_service_flush(250);
     }
     if (!_power_before_deadline(deadline) || app_runtime_pm_prepare_shutdown(deadline) != ESP_OK)
     {

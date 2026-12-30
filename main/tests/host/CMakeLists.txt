@@ -91,6 +91,7 @@ add_executable(app_runtime_test
     app_runtime_test.c
     ../../app_product_config.c
     ../../app_runtime.c
+    ../../app_runtime_battery.c
     ../../app_network.c
     network_worker_fake.c
     ../../../layers/middleware/components/network_service/src/network_service.c
@@ -121,6 +122,7 @@ target_include_directories(app_runtime_test PRIVATE
     ../../../layers/middleware/components/app_storage/include
     ../../../layers/middleware/components/nv_storage/include
     ../../../layers/middleware/components/power_service/include
+    ../../../layers/middleware/components/battery_service/include
     ../../../layers/middleware/components/imu_service/include
     ../../../layers/middleware/components/sd_storage_service/include
     ../../../layers/middleware/components/system_pm/include
@@ -180,6 +182,7 @@ set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     ../../../layers/middleware/components/app_storage/include
     ../../../layers/middleware/components/nv_storage/include
     ../../../layers/middleware/components/power_service/include
+    ../../../layers/middleware/components/battery_service/include
     ../../../layers/middleware/components/imu_service/include
     ../../../layers/middleware/components/sd_storage_service/include
     ../../../layers/middleware/components/system_pm/include
@@ -213,6 +216,7 @@ target_include_directories(app_runtime_pm_test PRIVATE
     ../../../layers/middleware/components/imu_service/include
     ../../../layers/middleware/components/mt_log/include
     ../../../layers/middleware/components/power_service/include
+    ../../../layers/middleware/components/battery_service/include
     ../../../layers/middleware/components/device_link_service/include
     ../../../layers/middleware/components/ble_runtime/include
     ../../../layers/middleware/components/system_pm/include

@@ -1,0 +1,14 @@
+{
+  "name": "battery-power",
+  "steps": [
+    {"cmd": "navigate", "app": "settings", "page": "battery-usage"},
+    {"cmd": "tap_text", "text": "功率"},
+    {"cmd": "wait_text", "text": "电芯功率"},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_power.png"},
+    {"cmd": "drag", "x0": 240, "x1": 240, "y0": 236, "y1": 236, "steps": 1, "hold_steps": 1},
+    {"cmd": "wait_tree", "absent": {"text": "电芯功率"}},
+    {"cmd": "tap_text", "text": "24 小时"},
+    {"cmd": "wait_text", "text": "电量"}
+  ]
+}

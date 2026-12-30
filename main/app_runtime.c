@@ -26,6 +26,8 @@
 #include "p4_radio_runtime.h"
 #include "nv_storage.h"
 #include "power_service.h"
+#include "battery_service.h"
+#include "app_runtime_battery.h"
 #include "ble_nimble_port.h"
 #include "ble_nimble_port_revoke_journal.h"
 #include "device_link_file.h"
@@ -74,6 +76,7 @@ typedef struct app_runtime_ownership
     bool weather_attempted;
     bool music_attempted;
     bool chore_attempted;
+    bool battery_started;
     bool system_pm_attempted;
     bool system_pm_cancelable;
     bool app_manager_attempted;
@@ -182,6 +185,7 @@ static void _app_runtime_time_event(
     time_service_quality_t quality;
     memcpy(&quality, payload, sizeof(quality));
     app_network_clock_changed();
+    battery_service_time_changed();
     if (s_ownership.weather_attempted)
     {
         const esp_err_t weather_result = weather_service_notify_time_changed();
@@ -218,24 +222,7 @@ static void _app_runtime_power_event(
 
     power_service_snapshot_t snapshot;
     memcpy(&snapshot, payload, sizeof(snapshot));
-    if (!snapshot.valid)
-    {
-        return;
-    }
-    const app_manager_charging_info_t info =
-    {
-        .battery_voltage_mv = snapshot.info.battery_voltage_mv,
-        .battery_percent = snapshot.info.battery_percent,
-        .is_charging = snapshot.info.is_charging,
-        .is_vbus_connected = snapshot.info.is_vbus_connected,
-        .valid = true,
-    };
-    const esp_err_t result = app_manager_charging_update(&info);
-    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE &&
-            result != ESP_ERR_NO_MEM)
-    {
-        LOG_W("charging update failed: %s", esp_err_to_name(result));
-    }
+    app_runtime_battery_forward(&snapshot);
 }
 
 static esp_err_t _app_runtime_rtc_alarm_configure(
@@ -440,6 +427,7 @@ static bool _app_runtime_has_owned_resources(void)
                                   s_ownership.weather_attempted ||
                                   s_ownership.music_attempted ||
                                   s_ownership.chore_attempted ||
+                                  s_ownership.battery_started ||
                                   s_ownership.system_pm_attempted ||
                                   s_ownership.app_manager_attempted ||
                                   s_ownership.ui_dispatch_registered ||
@@ -775,6 +763,15 @@ static esp_err_t _app_runtime_stop_app_services(void)
 static esp_err_t _app_runtime_stop_platform_services(void)
 {
     esp_err_t result = ESP_OK;
+    if (s_ownership.battery_started)
+    {
+        result = battery_service_deinit();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.battery_started = false;
+    }
     if (s_ownership.chore_attempted)
     {
         result = chore_service_deinit(CHORE_SERVICE_WAIT_FOREVER);
@@ -1010,6 +1007,11 @@ static esp_err_t _app_runtime_start_foundations(void)
         {
             return result;
         }
+        result = battery_service_reset_preferences();
+        if (result != ESP_OK)
+        {
+            return result;
+        }
         result = app_manager_factory_reset_persisted_state();
         if (result != ESP_OK)
         {
@@ -1155,6 +1157,16 @@ static esp_err_t _app_runtime_start_platform(
         return result;
     }
 
+    result = battery_service_init();
+    if (result == ESP_OK)
+    {
+        s_ownership.battery_started = true;
+    }
+    else
+    {
+        LOG_W("battery history unavailable: %d", (int)result);
+    }
+
     context->screen = bsp_hal_get_screen();
     context->display = bsp_display_get_port();
     if (context->screen == NULL || context->display == NULL)
@@ -1229,6 +1241,7 @@ static esp_err_t _app_runtime_start_app_manager(
         .input_ops = app_runtime_pm_get_input_ops(),
         .standby_ops = standby_ops,
         .pm_callbacks = app_runtime_pm_get_callbacks(),
+        .battery_ops = app_runtime_battery_ops(),
         .standby_supported = context->product->system_pm_supported,
         .control_center_ops = app_runtime_control_get_ops(),
         .key_action_ops = app_runtime_control_get_key_action_ops(),
@@ -1303,7 +1316,9 @@ static esp_err_t _app_runtime_start_app_services(
     {
         return result;
     }
-    result = power_service_init(&context->product->power);
+    power_service_config_t power = context->product->power;
+    power.observe = battery_service_observe;
+    result = power_service_init(&power);
     if (result != ESP_OK)
     {
         return result;
@@ -1795,21 +1810,7 @@ static esp_err_t _app_runtime_start_charging_bridge(void)
     power_service_snapshot_t snapshot;
     if (power_service_get_snapshot(&snapshot) == ESP_OK && snapshot.valid)
     {
-        const app_manager_charging_info_t info =
-        {
-            .battery_voltage_mv = snapshot.info.battery_voltage_mv,
-            .battery_percent = snapshot.info.battery_percent,
-            .is_charging = snapshot.info.is_charging,
-            .is_vbus_connected = snapshot.info.is_vbus_connected,
-            .valid = true,
-        };
-        const esp_err_t update_result = app_manager_charging_update(&info);
-        if (update_result != ESP_OK &&
-                update_result != ESP_ERR_INVALID_STATE)
-        {
-            LOG_W("charging initial snapshot failed: %s",
-                  esp_err_to_name(update_result));
-        }
+        app_runtime_battery_forward(&snapshot);
     }
     return ESP_OK;
 }

@@ -1,0 +1,30 @@
+{
+  "name": "battery-default-profile",
+  "steps": [
+    {"cmd": "call", "method": "sim.set_power", "params": {"voltage": 3920, "pct": 82, "current_ma": -86, "eta_minutes": 36}},
+    {"cmd": "navigate", "app": "settings", "page": "battery"},
+    {"cmd": "wait_text", "text": "电池供电 · 电量仅供参考"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_default_profile.png"},
+    {"cmd": "tap_text", "text": "详情"},
+    {"cmd": "wait_text", "text": "未匹配"},
+    {"cmd": "tree_assert", "contains": {"text": "未匹配", "flags.visible": true}},
+    {"cmd": "tree_assert", "contains": {"text": "-86 mA", "flags.visible": true}},
+    {"cmd": "tree_assert", "absent": {"text": "3000 mAh", "flags.visible": true}},
+    {"cmd": "tree_assert", "absent": {"text": "95%", "flags.visible": true}},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_unmatched_details.png"},
+    {"cmd": "set_power", "pct": 82, "voltage": 3930, "charging": true, "vbus": true, "current_ma": 50, "eta_minutes": 36},
+    {"cmd": "step", "ms": 330, "times": 2},
+    {"cmd": "wait_text", "text": "充电中", "timeout_ms": 3000, "include_layers": true},
+    {"cmd": "wait_text", "text": "电量仅供参考", "timeout_ms": 3000, "include_layers": true},
+    {"cmd": "tree_assert", "absent": {"text": "约 36 分钟充满"}, "params": {"include_layers": true}},
+    {"cmd": "step", "ms": 330, "times": 2},
+    {"cmd": "screenshot", "name": "battery_unmatched_charging.png"},
+    {"cmd": "set_power", "pct": 82, "voltage": 3930, "charging": false, "vbus": false, "current_ma": -45},
+    {"cmd": "step", "ms": 330, "times": 2},
+    {"cmd": "wait_tree", "absent": {"text": "充电中"}, "timeout_ms": 3000, "include_layers": true}
+  ]
+}

@@ -5,7 +5,7 @@ endif()
 
 idf_component_register(
     SRCS "app_main.c" "app_product_config.c" "app_runtime.c" "app_runtime_pm.c"
-         "app_runtime_control.c" "app_runtime_power.c"
+         "app_runtime_control.c" "app_runtime_power.c" "app_runtime_battery.c"
          "network_runtime.c" "app_network.c"
          "p4_radio_runtime.c"
          "fs_storage/fs_storage.c"
@@ -33,6 +33,7 @@ idf_component_register(
         music_service
         system_pm
         power_service
+        battery_service
         imu_service
         audio_service
         sd_storage_service

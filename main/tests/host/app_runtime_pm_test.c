@@ -7,6 +7,7 @@
 #include "bsp_hal.h"
 #include "imu_service.h"
 #include "power_service.h"
+#include "battery_service.h"
 #include "device_link_service.h"
 #include "system_pm.h"
 #include "time_service.h"
@@ -206,6 +207,13 @@ static bool _test_power_available(void)
     return true;
 }
 
+static esp_err_t _test_power_metric(bsp_gauge_metric_t metric, int32_t *value)
+{
+    assert(metric == BSP_GAUGE_AVERAGE_MA);
+    *value = -42;
+    return ESP_OK;
+}
+
 static esp_err_t _test_power_get_info(bsp_power_info_t *info)
 {
     assert(info != NULL);
@@ -222,6 +230,10 @@ static esp_err_t _test_power_get_info(bsp_power_info_t *info)
         .is_vbus_good = true,
         .vbus_voltage_mv = 5001U,
         .system_voltage_mv = 3300U,
+        .pmu_present = true,
+        .charge_phase = BSP_CHARGE_CONSTANT_VOLTAGE,
+        .pmu_temperature_valid = true,
+        .pmu_temperature_decic = 275,
     };
     return ESP_OK;
 }
@@ -248,6 +260,7 @@ static void _test_reset(void)
     {
         .is_available = _test_power_available,
         .get_info = _test_power_get_info,
+        .read_gauge = _test_power_metric,
     };
     s_test.expose_input = true;
     s_test.expose_power = true;
@@ -555,9 +568,13 @@ static unsigned s_background;
 static unsigned s_refresh;
 static power_wake_reason_t s_reason;
 static power_mode_t s_display;
+static power_mode_t s_battery_display = POWER_MODE_COUNT;
 
 void power_service_set_display_mode(power_mode_t mode)
 {
+    /* Resuming the power worker can produce the first fresh sample immediately. */
+    assert(s_battery_display == mode);
+    s_battery_display = POWER_MODE_COUNT;
     s_display = mode;
 }
 
@@ -566,9 +583,25 @@ bool power_service_haptic_busy(void)
     return s_vibrating;
 }
 
+void battery_service_display(power_mode_t mode)
+{
+    assert(s_battery_display == POWER_MODE_COUNT);
+    s_battery_display = mode;
+}
+
+bool battery_service_saving(void)
+{
+    return false;
+}
+
+void battery_service_sleep(int64_t sleep_us)
+{
+    assert(sleep_us == 0 || sleep_us == 123456);
+}
+
 void power_service_record_wake(power_wake_reason_t reason, int64_t sleep_us)
 {
-    assert(sleep_us == 123456);
+    assert(sleep_us == 0 || sleep_us == 123456);
     s_reason = reason;
 }
 
@@ -680,6 +713,13 @@ static void _test_config_and_bridges(void)
     power_info_t info = {.is_discharging = true};
     assert(s_test.registered_power_ops.get_info(&info) == ESP_OK);
     assert(info.battery_voltage_mv == 4012U);
+    assert(info.pmu_present && info.pmu_temperature_valid && info.pmu_temperature_decic == 275);
+    assert(info.charge_phase == POWER_CHARGE_CONSTANT_VOLTAGE);
+    assert(info.system_voltage_mv == 3300 && info.vbus_voltage_mv == 5001);
+    int32_t average;
+    assert(s_test.registered_power_ops.read_gauge(POWER_GAUGE_AVERAGE_MA, &average) == ESP_OK);
+    assert(average == -42);
+    assert(s_test.registered_power_ops.read_gauge(POWER_GAUGE_COUNT, &average) == ESP_ERR_INVALID_ARG);
     assert(info.battery_current_valid && info.battery_current_ma == 52);
     assert(info.battery_percent == 73);
     assert(info.is_charging && !info.is_discharging);

@@ -1,0 +1,25 @@
+{
+  "name": "battery-home",
+  "steps": [
+    {"cmd": "navigate", "app": "home", "page": "root"},
+    {"cmd": "set_time", "epoch": 1785888120},
+    {"cmd": "set_power", "voltage": 3920, "pct": 72},
+    {"cmd": "wait_text", "text": "72%"},
+    {"cmd": "long_press_text", "text": "72%"},
+    {"cmd": "wait_text", "text": "主页风格"},
+    {"cmd": "drag", "x0": 260, "y0": 210, "x1": 80, "y1": 210, "steps": 8, "hold_steps": 1},
+    {"cmd": "tap_text", "text": "使用"},
+    {"cmd": "wait_text", "text": "72%"},
+    {"cmd": "tree_assert", "contains": {"text": "00"}},
+    {"cmd": "tap_text", "text": "72%"},
+    {"cmd": "wait_text", "text": "省电与提醒"},
+    {"cmd": "step", "times": 20},
+    {"cmd": "drag", "x0": 2, "y0": 240, "x1": 288, "y1": 240, "steps": 8, "hold_steps": 1},
+    {"cmd": "wait_text", "text": "系统设置"},
+    {"cmd": "step", "times": 20},
+    {"cmd": "drag", "x0": 2, "y0": 240, "x1": 288, "y1": 240, "steps": 8, "hold_steps": 1},
+    {"cmd": "wait_text", "text": "8月5日  周三"},
+    {"cmd": "long_press_text", "text": "72%"},
+    {"cmd": "wait_text", "text": "主页风格"}
+  ]
+}

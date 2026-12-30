@@ -1,0 +1,16 @@
+{
+  "name": "battery-offline",
+  "steps": [
+    {"cmd": "navigate", "app": "settings", "page": "battery-usage"},
+    {"cmd": "wait_tree", "contains": {"text": "本次开机 · 当前日"}},
+    {"cmd": "tap_text", "text": "上次未校时记录"},
+    {"cmd": "wait_tree", "contains": {"text": "上次记录 · 最后一天"}},
+    {"cmd": "wait_tree", "contains": {"text": "55% 至 100%"}},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "previous.png"},
+    {"cmd": "tap_text", "text": "上次未校时记录"},
+    {"cmd": "wait_tree", "contains": {"text": "本次开机 · 当前日"}, "absent": {"text": "55% 至 100%"}},
+    {"cmd": "set_time", "epoch": 1785888120, "trust_time": true},
+    {"cmd": "wait_tree", "contains": {"text": "今天"}, "absent": {"text": "55% 至 100%"}}
+  ]
+}

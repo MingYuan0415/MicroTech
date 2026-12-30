@@ -13,6 +13,7 @@
 #include "connectivity_manager.h"
 #include "imu_service.h"
 #include "power_service.h"
+#include "battery_service.h"
 #include "device_link_service.h"
 #include "file_service.h"
 #include "recorder_service.h"
@@ -184,6 +185,29 @@ static esp_err_t _app_runtime_pm_cancel_standby(void)
     return system_pm_cancel_standby();
 }
 
+static esp_err_t _app_runtime_pm_read_gauge(power_gauge_metric_t metric, int32_t *value)
+{
+    static const bsp_gauge_metric_t metrics[POWER_GAUGE_COUNT] =
+    {
+        [POWER_GAUGE_REMAINING_MAH] = BSP_GAUGE_REMAINING_MAH,
+        [POWER_GAUGE_FULL_MAH] = BSP_GAUGE_FULL_MAH,
+        [POWER_GAUGE_AVERAGE_MA] = BSP_GAUGE_AVERAGE_MA,
+        [POWER_GAUGE_EMPTY_MIN] = BSP_GAUGE_EMPTY_MIN,
+        [POWER_GAUGE_FULL_MIN] = BSP_GAUGE_FULL_MIN,
+        [POWER_GAUGE_AVERAGE_MW] = BSP_GAUGE_AVERAGE_MW,
+        [POWER_GAUGE_INTERNAL_DECIC] = BSP_GAUGE_INTERNAL_DECIC,
+        [POWER_GAUGE_CYCLES] = BSP_GAUGE_CYCLES,
+        [POWER_GAUGE_HEALTH_PERCENT] = BSP_GAUGE_HEALTH_PERCENT,
+        [POWER_GAUGE_DESIGN_MAH] = BSP_GAUGE_DESIGN_MAH,
+    };
+    if ((unsigned)metric >= POWER_GAUGE_COUNT || !value)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return s_bsp_power && s_bsp_power->read_gauge ?
+           s_bsp_power->read_gauge(metrics[metric], value) : ESP_ERR_NOT_SUPPORTED;
+}
+
 static esp_err_t _app_runtime_pm_power_get_info(power_info_t *output)
 {
     esp_err_t result = ESP_ERR_INVALID_STATE;
@@ -196,6 +220,24 @@ static esp_err_t _app_runtime_pm_power_get_info(power_info_t *output)
     result = s_bsp_power->get_info(&board_info);
     if (result == ESP_OK)
     {
+        static const power_charge_phase_t phases[] =
+        {
+            [BSP_CHARGE_UNKNOWN] = POWER_CHARGE_UNKNOWN,
+            [BSP_CHARGE_TRICKLE] = POWER_CHARGE_TRICKLE,
+            [BSP_CHARGE_PRECHARGE] = POWER_CHARGE_PRECHARGE,
+            [BSP_CHARGE_CONSTANT_CURRENT] = POWER_CHARGE_CONSTANT_CURRENT,
+            [BSP_CHARGE_CONSTANT_VOLTAGE] = POWER_CHARGE_CONSTANT_VOLTAGE,
+            [BSP_CHARGE_COMPLETE] = POWER_CHARGE_COMPLETE,
+            [BSP_CHARGE_STOPPED] = POWER_CHARGE_STOPPED,
+        };
+        output->charge_phase = (unsigned)board_info.charge_phase < sizeof(phases) / sizeof(phases[0]) ?
+                               phases[board_info.charge_phase] : POWER_CHARGE_UNKNOWN;
+        output->pmu_present = board_info.pmu_present;
+        output->pmu_temperature_valid = board_info.pmu_temperature_valid;
+        output->pmu_temperature_decic = board_info.pmu_temperature_decic;
+        output->battery_full = board_info.battery_full;
+        output->system_voltage_mv = board_info.system_voltage_mv;
+        output->vbus_voltage_mv = board_info.vbus_voltage_mv;
         output->battery_voltage_mv = board_info.battery_voltage_mv;
         output->battery_current_ma = board_info.battery_current_ma;
         output->battery_current_valid = board_info.battery_current_valid;
@@ -638,6 +680,7 @@ static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool w
 {
     if (state == APP_MANAGER_PM_DIM)
     {
+        battery_service_display(POWER_MODE_DIM);
         power_service_set_display_mode(POWER_MODE_DIM);
         return;
     }
@@ -646,6 +689,7 @@ static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool w
         return;
     }
     const bool off = state == APP_MANAGER_PM_SCREEN_OFF;
+    battery_service_display(off ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE);
     power_service_set_display_mode(off ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE);
     if (!s_sleep_context.wrist_mask || !s_sleep_context.imu_participant)
     {
@@ -682,6 +726,7 @@ app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void)
     return (app_manager_pm_callbacks_t)
     {
         .state_changed = _app_runtime_pm_display_changed,
+        .saving = battery_service_saving,
         .take_motion = s_sleep_context.wrist_mask ? imu_service_take_motion : NULL,
     };
 }
@@ -710,10 +755,13 @@ static void _app_runtime_pm_system_wake_callback(
     const system_pm_wake_event_t *event, void *context)
 {
     (void)context;
+    battery_service_sleep(event->sleep_us);
     /* Products with a dedicated key as their only source wake the display
      * on every completion. Shared lines and timers require classification. */
     if (!s_sleep_context.wrist_mask && !s_sleep_context.timer_wake)
     {
+        power_service_record_wake(event->reason == SYSTEM_PM_WAKE_REASON_SLEEP_ERROR ?
+                                  POWER_WAKE_FAILED : POWER_WAKE_KEY, event->sleep_us);
         (void)app_manager_pm_notify_system_wake();
         return;
     }
@@ -884,6 +932,8 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
         {
             .is_available = s_bsp_power->is_available,
             .get_info = _app_runtime_pm_power_get_info,
+            .read_gauge = s_bsp_power->read_gauge ? _app_runtime_pm_read_gauge : NULL,
+            .gauge_default_mah = s_bsp_power->gauge_default_mah,
             .poll_irq = s_bsp_power->poll_irq,
             .diagnostics = s_bsp_power->diagnostics,
             .motor_pulse = s_bsp_power->motor_pulse,

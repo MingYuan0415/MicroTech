@@ -1,0 +1,28 @@
+{
+  "name": "battery-history",
+  "steps": [
+    {"cmd": "navigate", "app": "settings", "page": "battery"},
+    {"cmd": "wait_text", "text": "电池用量"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_overview.png"},
+    {"cmd": "tap_text", "text": "电池用量"},
+    {"cmd": "wait_text", "text": "今天"},
+    {"cmd": "tree_assert", "absent": {"text": "正在积累数据", "flags.visible": true}},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_day.png"},
+    {"cmd": "tap_text", "text": "7 天"},
+    {"cmd": "wait_text", "text": "近 7 天合计"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_week.png"},
+    {"cmd": "drag", "x0": 185, "y0": 236, "x1": 185, "y1": 236, "steps": 1, "hold_steps": 1, "by_product": {"mosaico_reference": {"x0": 240, "x1": 240}, "p4_reference": {"x0": 160, "x1": 160}}},
+    {"cmd": "wait_text", "text": "再点所选日期查看合计"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "battery_week_selected.png"},
+    {"cmd": "tap_text", "text": "24 小时"},
+    {"cmd": "wait_text", "text": "今天"}
+  ]
+}

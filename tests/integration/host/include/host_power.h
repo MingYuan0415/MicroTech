@@ -23,4 +23,7 @@ bool host_magnetometer_active(void);
 /** @brief Set the extra age in milliseconds of the cached magnetometer sample. */
 void host_magnetometer_set_age_ms(uint32_t age_ms);
 
+/** @brief Report whether battery page sampling is enabled. */
+bool host_power_battery_active(void);
+
 #endif /* __CROSS_LAYER_HOST_POWER_H__ */

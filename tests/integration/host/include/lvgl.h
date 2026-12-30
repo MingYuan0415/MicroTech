@@ -766,6 +766,33 @@ static inline void lv_draw_triangle(lv_layer_t *layer, const lv_draw_triangle_ds
     (void)dsc;
 }
 
+/** @brief Line geometry for battery trends. */
+typedef struct lv_draw_line_dsc_t
+{
+    lv_point_precise_t p1;
+    lv_point_precise_t p2;
+    lv_color_t color;
+    int32_t width;
+    bool round_start;
+    bool round_end;
+} lv_draw_line_dsc_t;
+
+/** @brief Initialize the fake line descriptor. */
+static inline void lv_draw_line_dsc_init(lv_draw_line_dsc_t *dsc)
+{
+    *dsc = (lv_draw_line_dsc_t)
+    {
+        0
+    };
+}
+
+/** @brief Leave pixel output to the simulator. */
+static inline void lv_draw_line(lv_layer_t *layer, const lv_draw_line_dsc_t *dsc)
+{
+    (void)layer;
+    (void)dsc;
+}
+
 /** @brief Fake rectangle draw descriptor used by the weather background. */
 typedef struct lv_draw_rect_dsc_t
 {
@@ -834,6 +861,11 @@ lv_indev_t *lv_event_get_indev(lv_event_t *event);
 void *lv_event_get_param(lv_event_t *event);
 /** @brief Stop dispatching the current fake event to later callbacks. */
 void lv_event_stop_processing(lv_event_t *event);
+/** @brief The host fixture dispatches events to the target only. */
+static inline void lv_event_stop_bubbling(lv_event_t *event)
+{
+    (void)event;
+}
 
 /** @brief Return the input device currently dispatching an event. */
 lv_indev_t *lv_indev_active(void);
@@ -874,6 +906,11 @@ void lv_label_set_text(lv_obj_t *label, const char *text);
 const char *lv_label_get_text(const lv_obj_t *label);
 /** @brief Virtual milliseconds advanced one second per host_lv_timer_step(). */
 uint32_t lv_tick_get(void);
+/** @brief Return elapsed ticks across timer rollover. */
+static inline uint32_t lv_tick_elaps(uint32_t previous)
+{
+    return lv_tick_get() - previous;
+}
 /** @brief Set formatted fake label text. */
 void lv_label_set_text_fmt(lv_obj_t *label, const char *format, ...);
 /** @brief Record a fake label's overflow mode. */

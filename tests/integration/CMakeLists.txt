@@ -75,6 +75,9 @@ add_executable(test_cross_layer
     "${APP_CORE}/src/app_manager_charging.c"
     "${APP_THEME}/src/app_theme.c"
     "${MIDDLEWARE}/app_storage/src/app_storage.c"
+    "${MIDDLEWARE}/battery_service/src/battery_service.c"
+    "${MIDDLEWARE}/battery_service/src/battery_policy.c"
+    "${MIDDLEWARE}/battery_service/src/battery_history.c"
     "${MIDDLEWARE}/event_bus/src/event_bus.c"
     "${MIDDLEWARE}/event_bus/src/event_bus_core.c"
     "${MIDDLEWARE}/network_service/src/network_service.c"
@@ -141,6 +144,7 @@ target_include_directories(test_cross_layer PRIVATE
     ${INTEGRATION_APP_INCLUDE_DIRS}
     "${MIDDLEWARE}/event_bus/include"
     "${MIDDLEWARE}/power_service/include"
+    "${MIDDLEWARE}/battery_service/include"
     "${MIDDLEWARE}/imu_service/include"
     "${MIDDLEWARE}/audio_service/include"
     "${MIDDLEWARE}/sd_storage_service/include"

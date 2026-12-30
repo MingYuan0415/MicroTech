@@ -1,0 +1,112 @@
+{
+  "name": "battery-charge-time",
+  "timeout_seconds": 30,
+  "checks": {
+    "overlay_visible": {
+      "description": "Charging overlay shows status and estimated charge time."
+    },
+    "eta_cleared": {
+      "description": "Estimated charge time disappears when eta_minutes becomes zero while charging status remains."
+    },
+    "overlay_gone": {
+      "description": "Charging overlay disappears after charging stops."
+    }
+  },
+  "check_coverage": [
+    "overlay_visible",
+    "eta_cleared",
+    "overlay_gone"
+  ],
+  "failure_evidence": {
+    "screenshot": true,
+    "tree": true
+  },
+  "steps": [
+    {
+      "cmd": "set_time",
+      "epoch": 1775000000
+    },
+    {
+      "cmd": "set_power",
+      "voltage": 3900,
+      "pct": 43,
+      "charging": true,
+      "vbus": true,
+      "eta_minutes": 22
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 2
+    },
+    {
+      "cmd": "wait_text",
+      "text": "充电中",
+      "timeout_ms": 3000,
+      "check": "overlay_visible",
+      "include_layers": true
+    },
+    {
+      "cmd": "wait_text",
+      "text": "约 22 分钟充满",
+      "timeout_ms": 3000,
+      "include_layers": true
+    },
+    {
+      "cmd": "screenshot",
+      "name": "battery_charge_time.png"
+    },
+    {
+      "cmd": "set_power",
+      "charging": true,
+      "pct": 44,
+      "voltage": 3920,
+      "vbus": true,
+      "eta_minutes": 0
+    },
+    {
+      "cmd": "step",
+      "ms": 330
+    },
+    {
+      "cmd": "wait_tree",
+      "absent": {
+        "text": "约 22 分钟充满"
+      },
+      "timeout_ms": 3000,
+      "include_layers": true
+    },
+    {
+      "cmd": "tree_assert",
+      "contains": {
+        "type": "lv_label",
+        "text": "充电中"
+      },
+      "params": {
+        "include_layers": true
+      },
+      "check": "eta_cleared"
+    },
+    {
+      "cmd": "set_power",
+      "charging": false,
+      "pct": 44,
+      "voltage": 3920,
+      "vbus": false
+    },
+    {
+      "cmd": "step",
+      "ms": 330,
+      "times": 2
+    },
+    {
+      "cmd": "wait_tree",
+      "absent": {
+        "text": "充电中"
+      },
+      "timeout_ms": 3000,
+      "check": "overlay_gone",
+      "include_layers": true
+    }
+  ]
+}

@@ -1073,7 +1073,9 @@ class Runner:
             self.call('sim.key', {'button': button, 'action': step['action']})
         elif cmd == 'set_power':
             self.call('sim.set_power', {k: step[k] for k in
-                                        ('voltage', 'pct', 'charging') if k in step})
+                                        ('voltage', 'pct', 'charging', 'vbus', 'full',
+                                         'available', 'current_ma', 'eta_minutes',
+                                         'gauge_mask') if k in step})
         elif cmd == 'set_imu':
             self.call('sim.set_imu', {'pitch': step['pitch'],
                                       'roll': step['roll']})
@@ -1173,7 +1175,10 @@ class Runner:
                 request['retry_after_seconds'] = step['retry_after_seconds']
             self.call('sim.set_weather', request)
         elif cmd == 'set_time':
-            self.call('sim.set_time', {'epoch': step['epoch']})
+            params = {'epoch': step['epoch']}
+            if 'trust_time' in step:
+                params['trust_time'] = step['trust_time']
+            self.call('sim.set_time', params)
         elif cmd == 'pause':
             self.call('sim.pause', {'enabled': bool(step['enabled'])})
         elif cmd == 'screenshot':

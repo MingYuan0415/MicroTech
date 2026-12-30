@@ -376,6 +376,16 @@ check data preservation. Mosaico rejects direct `sim.sd` format requests.
 `SIM_MOSAICO_NAND=low_space` reports 16 MiB free to exercise the recorder's
 4:21 limit. These simulated capacities do not enforce a filesystem quota.
 
+`SIM_BATTERY_HISTORY=demo` seeds seven days of dated history in an empty
+battery store. Use `SIM_BATTERY_HISTORY=offline` for an earlier undated
+recording. `SIM_BATTERY_PROFILE=default` emulates the unmatched Mosaico
+factory gauge. The scenario runner uses a separate data directory for
+each scenario.
+
+```sh
+python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_history
+```
+
 The `album` action of `sim.sd` seeds 24 DCIM files, including a damaged
 image, for the Album scenarios and page review.
 
@@ -420,9 +430,16 @@ is true only when the snapshot is valid and no transition or recovery is running
 `sim.set_time {epoch,trust_time?}`
 (always returns `time_quality`; setting `trust_time:true` also marks the app
 clock as manually trusted, while the default only changes deterministic test
-time), `sim.set_power {voltage?,pct?,charging,vbus}` (at least one of
-voltage/pct is required; a missing pct falls back to the voltage-derived
-display),
+time), `sim.set_power {voltage?,pct?,charging?,vbus?,full?,available?,current_ma?,eta_minutes?,gauge_mask?}`
+(requires `voltage` in 0..65535 mV or `pct` in -1..100 unless
+`available:false` simulates read failure. An absent or -1 percentage
+indicates no cell in the battery service. `charging`, `vbus` and `full` default
+to false, `available` to true. Mosaico accepts signed 16-bit `current_ma`
+with positive values into the cell, `eta_minutes` in 0..65534 with 0 for no
+estimate, and `gauge_mask` in 0..1023 by `power_gauge_metric_t`. By default
+current is 0 mA at full, +63 mA while charging, 0 mA on idle external power
+or -86 mA otherwise. ETA defaults to 22 minutes while charging and 36
+while discharging. All gauge fields start enabled),
 `sim.set_wifi {state,phone?}` (connected/disconnected, updates the Wi-Fi route
 and weather generation. Set `phone:true` to model an available phone relay.
 Wi-Fi takes priority when connected. With disconnected Wi-Fi, a preceding

@@ -33,6 +33,7 @@
 #include "p4_radio_runtime.h"
 #include "nv_storage.h"
 #include "power_service.h"
+#include "battery_service.h"
 #include "sd_storage_service.h"
 #include "system_pm.h"
 #include "time_service.h"
@@ -170,6 +171,7 @@ typedef struct test_runtime
     power_info_t power_info;
     unsigned charging_update_count;
     app_manager_charging_info_t charging_info;
+    app_manager_battery_ops_t battery_ops;
 } test_runtime_t;
 
 EVENT_BUS_DEFINE_ID(CONNECTIVITY_MANAGER_MSG);
@@ -1100,6 +1102,7 @@ esp_err_t app_manager_init(const struct app_manager_config *config)
 {
     assert(config != NULL);
     const app_manager_config_t *app_config = config;
+    s_test.battery_ops = app_config->battery_ops;
     assert(app_config->max_resident_apps == 4U);
     assert(app_config->resident_policy ==
            APP_MANAGER_RESIDENT_EVICT_OLDEST_BACKGROUND);
@@ -1235,9 +1238,64 @@ esp_err_t power_service_haptic_request(power_haptic_t effect, uint8_t strength)
     return ESP_OK;
 }
 
+esp_err_t battery_service_init(void)
+{
+    return ESP_OK;
+}
+
+esp_err_t battery_service_deinit(void)
+{
+    return ESP_OK;
+}
+
+esp_err_t battery_service_reset_preferences(void)
+{
+    return ESP_OK;
+}
+
+void battery_service_observe(const power_service_snapshot_t *sample)
+{
+    (void)sample;
+}
+
+void battery_service_foreground(const char *app_id)
+{
+    (void)app_id;
+}
+
+void battery_service_time_changed(void)
+{
+}
+
+esp_err_t battery_service_status(battery_status_t *status)
+{
+    *status = (battery_status_t)
+    {
+        0
+    };
+    return ESP_OK;
+}
+
+void battery_service_ack(battery_alert_t alert)
+{
+    (void)alert;
+}
+
+esp_err_t power_service_get_gauge(power_gauge_snapshot_t *gauge)
+{
+    *gauge = (power_gauge_snapshot_t)
+    {
+        .supported = true,
+        .values = {[POWER_GAUGE_FULL_MIN] = 41},
+        .valid_mask = 1U << POWER_GAUGE_FULL_MIN,
+    };
+    return ESP_OK;
+}
+
 esp_err_t power_service_init(const power_service_config_t *config)
 {
     assert(config != NULL);
+    assert(config->observe == battery_service_observe);
     assert(config->poll_interval_ms == 5000U);
     assert(config->irq_poll_interval_ms == 100U);
     assert(config->task_priority == 4U);
@@ -1950,6 +2008,7 @@ static void _test_charging_boot_snapshot(void)
     assert(s_test.charging_info.valid);
     assert(s_test.charging_info.is_charging);
     assert(s_test.charging_info.battery_percent == 42);
+    assert(s_test.battery_ops.peek().full_minutes == 41);
 
     /* Exercise the production event-bus callback, not only the one-shot
      * startup snapshot read. */
@@ -1966,6 +2025,7 @@ static void _test_charging_boot_snapshot(void)
     assert(s_test.charging_update_count == 2U);
     assert(s_test.charging_info.is_charging);
     assert(s_test.charging_info.battery_percent == 42);
+    assert(s_test.battery_ops.peek().full_minutes == 41);
 
     snapshot.valid = false;
     s_test.power_callback(POWER_SERVICE_MSG,

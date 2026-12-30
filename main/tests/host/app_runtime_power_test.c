@@ -1,4 +1,5 @@
 #include "app_runtime_power.h"
+#include "battery_service.h"
 #include "app_runtime_pm.h"
 #include "bsp_usb_console.h"
 #include "esp_log.h"
@@ -57,6 +58,12 @@ void vTaskDelete(TaskHandle_t task)
 {
     assert(task == NULL);
     s_worker = NULL;
+}
+
+esp_err_t battery_service_flush(uint32_t timeout_ms)
+{
+    assert(timeout_ms == 250);
+    return ESP_ERR_TIMEOUT;
 }
 
 int64_t esp_timer_get_time(void)

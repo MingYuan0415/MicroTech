@@ -116,6 +116,9 @@ case "$name" in
         ;;
     nand_recording) export SIM_MOSAICO_NAND=low_space ;;
     diagnostics_v10) export SIM_MOSAICO_REVISION=1.0 ;;
+    battery_default_profile) export SIM_BATTERY_PROFILE=default ;;
+    battery_history|battery_power) export SIM_BATTERY_HISTORY=demo ;;
+    battery_offline) export SIM_BATTERY_HISTORY=offline ;;
 esac
 SIM_DATA_DIR="$data" \
     "$BUILD/microtech_sim" --headless --ci $setup_flag --res-dir "$BUILD/sim_res_fs" \

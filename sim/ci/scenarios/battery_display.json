@@ -1,0 +1,26 @@
+{
+  "name": "battery-display",
+  "timeout_seconds": 30,
+  "steps": [
+    {"cmd": "pm", "off_ms": 60000, "standby_ms": -1},
+    {"cmd": "navigate", "app": "settings", "page": "battery"},
+    {"cmd": "tap_text", "text": "省电模式"},
+    {"cmd": "wait_text", "text": "手动开启"},
+    {"cmd": "navigate", "app": "settings", "page": "display"},
+    {"cmd": "wait_text", "text": "省电中 · 当前亮度 40%\n自动熄屏缩短至 20 秒"},
+    {"cmd": "wait_tree", "contains": {"text": "已设 100%", "flags.visible": true}},
+    {"cmd": "wait_tree", "contains": {"text": "1 分钟"}},
+    {"cmd": "step", "times": 16},
+    {"cmd": "screenshot", "name": "saving.png"},
+    {"cmd": "pm", "standby_ms": 30000, "by_product": {"p4_reference": {"standby_ms": -1}}},
+    {"cmd": "wait_text", "text": "省电中 · 当前亮度 40%\n20 秒后熄屏，熄屏 5 秒后待机", "by_product": {"p4_reference": {"text": "省电中 · 当前亮度 40%\n自动熄屏缩短至 20 秒"}}},
+    {"cmd": "pm", "off_ms": -1, "standby_ms": -1},
+    {"cmd": "wait_text", "text": "省电中 · 当前亮度 40%"},
+    {"cmd": "navigate", "app": "settings", "page": "battery"},
+    {"cmd": "tap_text", "text": "省电模式"},
+    {"cmd": "navigate", "app": "settings", "page": "display"},
+    {"cmd": "wait_tree", "absent": {"text": "省电中 · 当前亮度 40%", "flags.visible": true}},
+    {"cmd": "wait_tree", "contains": {"text": "100%", "flags.visible": true}},
+    {"cmd": "wait_tree", "contains": {"text": "从不"}}
+  ]
+}

@@ -13,6 +13,8 @@
 #include "app_theme_colors.h"
 #include "event_bus.h"
 #include "audio_service.h"
+#include "app_storage.h"
+#include "battery_service.h"
 #include "host_freertos.h"
 #include "host_connectivity_manager.h"
 #include "host_device_link_service.h"
@@ -49,8 +51,10 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define UI_TIMEOUT_MS 1000U
 #define WAIT_ATTEMPTS 2000U
@@ -1828,7 +1832,7 @@ static void _initialize_stack(void)
                                UI_TIMEOUT_MS) == ESP_OK);
     assert(app_manager_lifecycle_configure(
                0, APP_MANAGER_RESIDENT_REJECT,
-               NULL, NULL, NULL, NULL) == ESP_OK);
+               NULL, NULL, NULL, NULL, battery_service_foreground) == ESP_OK);
     assert(app_manager_lifecycle_init() == ESP_OK);
     assert(app_manager_navigation_init() == ESP_OK);
     assert(app_manager_ui_call(_back_gesture_init_on_ui, NULL,
@@ -2761,7 +2765,7 @@ static void _test_latest_power_backpressure(void)
 static esp_err_t _charging_init_on_ui(void *arg)
 {
     (void)arg;
-    return app_manager_charging_init();
+    return app_manager_charging_init(NULL);
 }
 
 static esp_err_t _charging_deinit_on_ui(void *arg)
@@ -7084,6 +7088,83 @@ static void _test_standby_capability_ui(void)
     assert(app_manager_control_center_set_enabled(false) == ESP_OK);
 }
 
+static void test_settings_battery(void)
+{
+    char root[] = "/tmp/mt-battery-XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    assert(app_storage_init(root) == ESP_OK);
+    assert(battery_service_init() == ESP_OK);
+    const power_service_snapshot_t sample =
+    {
+        .valid = true,
+        .info = {.battery_voltage_mv = 3800, .battery_percent = 18, .is_discharging = true},
+    };
+    host_power_set_snapshot(&sample);
+    battery_service_observe(&sample);
+    battery_service_observe(&sample);
+    assert(battery_service_saving());
+    assert(_navigate(APP_MANAGER_NAV_OP_RUN, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "root"));
+    _click_action("电池");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery"));
+    assert(_ui_has_text("18%") && _ui_has_text("自动开启"));
+    assert(host_power_battery_active());
+    assert(app_manager_ui_call(_screen_pause_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(!host_power_battery_active());
+    assert(app_manager_ui_call(_screen_resume_on_ui, NULL, UI_TIMEOUT_MS) == ESP_OK);
+    assert(host_power_battery_active());
+    _click_action("省电模式");
+    assert(!battery_service_saving() && _ui_has_text("本次暂停"));
+    _click_action("详情");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery-data"));
+    assert(host_power_battery_active() && _ui_has_text("3.800 V"));
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery"));
+    _click_action("电池用量");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery-usage"));
+    assert(!host_power_battery_active() && _ui_has_text("应用前台时长"));
+    _click_action("7 天");
+    assert(_ui_has_text("近 7 天合计"));
+    battery_usage_t usage;
+    assert(battery_service_usage(BATTERY_TODAY, &usage) == ESP_OK);
+    assert(usage.app_count == 1 && strcmp(usage.apps[0].id, APP_MANAGER_ID_SETTINGS) == 0);
+    _click_back();
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery"));
+    _click_action("省电与提醒");
+    assert(_wait_for_page_active(APP_MANAGER_ID_SETTINGS, "battery-options"));
+    assert(!host_power_battery_active());
+    _click_action("开启电量");
+    _click_action("15%");
+    _click_action("记录应用时长");
+    assert(_ui_has_text("关闭并清除"));
+    _click_action("取消");
+    _click_action("清除用量记录");
+    _click_action("取消");
+    assert(battery_service_usage(BATTERY_TODAY, &usage) == ESP_OK && usage.selected.samples == 2);
+    _click_action("清除用量记录");
+    _click_action("清除记录");
+    assert(battery_service_usage(BATTERY_TODAY, &usage) == ESP_OK && !usage.selected.samples);
+    battery_status_t status;
+    assert(battery_service_status(&status) == ESP_OK && status.prefs.track_apps &&
+           status.prefs.threshold == 15 && !status.save_failed && !status.save_pending);
+    assert(_navigate(APP_MANAGER_NAV_OP_EXIT, APP_MANAGER_ID_SETTINGS, NULL) == ESP_OK);
+    assert(_wait_for_active(APP_MANAGER_ID_HOME));
+    assert(!host_power_battery_active());
+    assert(battery_service_deinit() == ESP_OK);
+    assert(battery_service_init() == ESP_OK);
+    assert(battery_service_status(&status) == ESP_OK && status.prefs.threshold == 15);
+    assert(battery_service_usage(BATTERY_TODAY, &usage) == ESP_OK && !usage.selected.samples);
+    assert(battery_service_deinit() == ESP_OK);
+    assert(battery_service_reset_preferences() == ESP_OK);
+    host_power_set_snapshot(NULL);
+    assert(app_storage_remove("battery", "usage") == ESP_OK);
+    assert(app_storage_deinit() == ESP_OK);
+    char directory[64];
+    snprintf(directory, sizeof(directory), "%s/battery", root);
+    assert(rmdir(directory) == 0);
+    assert(rmdir(root) == 0);
+}
+
 static void _test_settings_haptics(void)
 {
     host_haptics_set_supported(true);
@@ -7876,6 +7957,7 @@ int main(void)
     _test_control_center_app_card();
 #endif
     _test_standby_capability_ui();
+    test_settings_battery();
     _test_settings_haptics();
     _test_settings_sound_page_volume();
     _test_wifi_snapshot_recovery();

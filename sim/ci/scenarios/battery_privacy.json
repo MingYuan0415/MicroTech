@@ -1,0 +1,20 @@
+{
+  "name": "battery-privacy",
+  "steps": [
+    {"cmd": "navigate", "app": "settings", "page": "device"},
+    {"cmd": "tap_text", "text": "电池详情"},
+    {"cmd": "wait_text", "text": "省电与提醒"},
+    {"cmd": "tap_text", "text": "省电与提醒"},
+    {"cmd": "tap_text", "text": "记录应用时长"},
+    {"cmd": "tap_text", "text": "关闭并清除"},
+    {"cmd": "navigate", "app": "settings", "page": "battery-usage"},
+    {"cmd": "wait_tree", "contains": {"text": "应用时长记录已关闭"}},
+    {"cmd": "navigate", "app": "settings", "page": "battery-options"},
+    {"cmd": "tap_text", "text": "记录应用时长"},
+    {"cmd": "tap_text", "text": "清除用量记录"},
+    {"cmd": "tap_text", "text": "清除记录"},
+    {"cmd": "wait_text", "text": "用量记录已清除"},
+    {"cmd": "navigate", "app": "settings", "page": "battery-usage"},
+    {"cmd": "wait_tree", "contains": {"text": "仅统计亮屏和暗屏时长"}}
+  ]
+}

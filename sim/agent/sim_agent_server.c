@@ -378,6 +378,39 @@ static esp_err_t _sim_storage_action(file_service_storage_action_t action)
     return ESP_ERR_TIMEOUT;
 }
 
+/* The PM task may be waiting for a saver brightness change on the UI
+ * mailbox. The RPC thread owns CI stepping, so waiting synchronously for
+ * that same PM task would also stop the mailbox from running. */
+static esp_err_t _sim_set_pm_timeout(bool standby, int32_t value)
+{
+    if (!sim_lv_ci_enabled())
+    {
+        return standby ? app_manager_pm_set_standby_delay_ms(value) :
+               app_manager_pm_set_timeout_ms(value);
+    }
+    const esp_err_t result = standby ? app_manager_pm_set_standby_delay_ms_async(value) :
+                             app_manager_pm_set_timeout_ms_async(value);
+    if (result != ESP_OK)
+    {
+        return result;
+    }
+    for (unsigned attempt = 0; attempt < 200; ++attempt)
+    {
+        const int32_t saved = standby ? app_manager_pm_get_standby_delay_ms() :
+                              app_manager_pm_get_timeout_ms();
+        if (saved == value)
+        {
+            return ESP_OK;
+        }
+        if (attempt && !sim_lv_paused() && sim_lv_ci_step(33) != 0)
+        {
+            return ESP_FAIL;
+        }
+        usleep(5000);
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
 static const char *_wait_idle_error(sim_wait_idle_result_t result)
 {
     if (result == SIM_WAIT_IDLE_PAUSED)
@@ -1367,22 +1400,35 @@ static cJSON *_handle(cJSON *request, bool *ok)
                              params, "charging") : NULL;
         const cJSON *vbus = params != NULL ? cJSON_GetObjectItemCaseSensitive(
                                 params, "vbus") : NULL;
-        if ((!cJSON_IsNumber(v) && !cJSON_IsNumber(p)) ||
-                !((v == NULL) || _number_in_range(v, 0.0, UINT16_MAX)) ||
-                !((p == NULL) || _number_in_range(p, 0.0, 100.0)) ||
-                !_optional_bool(c) || !_optional_bool(vbus))
+        const cJSON *full = cJSON_GetObjectItemCaseSensitive(params, "full");
+        const cJSON *available = cJSON_GetObjectItemCaseSensitive(params, "available");
+        const cJSON *current = cJSON_GetObjectItemCaseSensitive(params, "current_ma");
+        const cJSON *eta = cJSON_GetObjectItemCaseSensitive(params, "eta_minutes");
+        const cJSON *mask = cJSON_GetObjectItemCaseSensitive(params, "gauge_mask");
+        const unsigned all = (1U << POWER_GAUGE_COUNT) - 1;
+        if ((!v && !p && !cJSON_IsFalse(available)) ||
+                (v && !_integer_in_range(v, 0, UINT16_MAX)) ||
+                (p && !_integer_in_range(p, -1, 100)) ||
+                (current && !_integer_in_range(current, INT16_MIN, INT16_MAX)) ||
+                (eta && !_integer_in_range(eta, 0, UINT16_MAX - 1)) ||
+                (mask && !_integer_in_range(mask, 0, all)) ||
+                !_optional_bool(c) || !_optional_bool(vbus) ||
+                !_optional_bool(full) || !_optional_bool(available))
         {
             *ok = false;
             cJSON_AddStringToObject(result, "error", "invalid power params");
         }
         else
         {
-            sim_backends_set_power(cJSON_IsNumber(v) ?
-                                   (uint16_t)(int)v->valuedouble : 0U,
-                                   cJSON_IsNumber(p) ?
-                                   (int8_t)(int)p->valuedouble : (int8_t) -1,
-                                   cJSON_IsTrue(c),
-                                   cJSON_IsTrue(vbus));
+            const bool charging = cJSON_IsTrue(c);
+            const bool supplied = cJSON_IsTrue(vbus);
+            const bool charged = cJSON_IsTrue(full);
+            const int default_ma = charged ? 0 : charging ? 63 : supplied ? 0 : -86;
+            sim_backends_set_power(v ? (uint16_t)v->valueint : 0U, p ? (int8_t)p->valueint : -1,
+                                   charging, supplied, charged, !cJSON_IsFalse(available),
+                                   current ? (int16_t)current->valueint : (int16_t)default_ma,
+                                   eta ? (uint16_t)eta->valueint : charging ? 22U : 36U,
+                                   mask ? (unsigned)mask->valueint : all);
         }
     }
     else if (strcmp(method, "sim.set_imu") == 0)
@@ -2756,8 +2802,7 @@ static cJSON *_handle(cJSON *request, bool *ok)
         }
         if (*ok && (off != NULL))
         {
-            const esp_err_t res = app_manager_pm_set_timeout_ms(
-                                      (int32_t)off->valuedouble);
+            const esp_err_t res = _sim_set_pm_timeout(false, (int32_t)off->valuedouble);
             *ok = (res == ESP_OK);
             if (!*ok)
             {
@@ -2767,9 +2812,12 @@ static cJSON *_handle(cJSON *request, bool *ok)
         }
         if (*ok && (standby != NULL))
         {
-            const esp_err_t res = app_manager_pm_set_standby_delay_ms(
-                                      (int32_t)standby->valuedouble);
+            const esp_err_t res = _sim_set_pm_timeout(true, (int32_t)standby->valuedouble);
             *ok = (res == ESP_OK);
+            if (!*ok)
+            {
+                cJSON_AddStringToObject(result, "error", esp_err_to_name(res));
+            }
         }
     }
     else if (strcmp(method, "sim.exit") == 0)
