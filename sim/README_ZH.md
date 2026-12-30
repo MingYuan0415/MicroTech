@@ -297,11 +297,13 @@ Mosaico 拒绝直接通过 `sim.sd` 发起格式化。
 
 当电池记录为空时，`SIM_BATTERY_HISTORY=demo` 写入 7 天带日期的历史，
 `SIM_BATTERY_HISTORY=offline` 模拟上次开机未校时的记录。
-`SIM_BATTERY_PROFILE=default` 模拟 Mosaico 电量计使用未匹配的出厂参数。
+Mosaico 模拟器的设计容量和满充容量均为 65 mAh。剩余容量四舍五入到整数 mAh，电量 82% 时显示 53 mAh。
+`SIM_BATTERY_PROFILE=default` 模拟 Mosaico 电量计使用未匹配的 3000 mAh 出厂参数。
 场景运行器为每个场景分配独立的数据目录。
 
 ```sh
 python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_history
+python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_capacity --scenario battery_default_profile
 ```
 
 `sim.sd` 的 `album` 操作在 DCIM 中生成 24 个文件，其中包含一张损坏图片，供相册场景及页面审查使用。

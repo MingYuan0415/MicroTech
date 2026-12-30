@@ -378,12 +378,15 @@ check data preservation. Mosaico rejects direct `sim.sd` format requests.
 
 `SIM_BATTERY_HISTORY=demo` seeds seven days of dated history in an empty
 battery store. Use `SIM_BATTERY_HISTORY=offline` for an earlier undated
-recording. `SIM_BATTERY_PROFILE=default` emulates the unmatched Mosaico
-factory gauge. The scenario runner uses a separate data directory for
-each scenario.
+recording. The Mosaico simulator uses 65 mAh for both design and full
+capacity. It rounds remaining capacity to the nearest mAh, so 82% gives
+53 mAh. `SIM_BATTERY_PROFILE=default` simulates the unmatched 3000 mAh
+factory gauge. The scenario runner uses a separate data directory for each
+scenario.
 
 ```sh
 python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_history
+python3 tools/agent/mt.py sim --product mosaico_reference --scenario battery_capacity --scenario battery_default_profile
 ```
 
 The `album` action of `sim.sd` seeds 24 DCIM files, including a damaged

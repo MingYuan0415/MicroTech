@@ -7765,8 +7765,8 @@
         },
         "settings/battery-data/hardware": {
           "replace": {
-            "expect_visible": ["电池详情", "电芯电压", "3.920 V", "电芯电流", "电芯功率", "设计容量", "循环次数", "健康度", "芯片温度"],
-            "expect_absent": ["系统电压", "充电阶段", "VBUS"]
+            "expect_visible": ["电池详情", "电芯电压", "3.920 V", "电芯电流", "电芯功率", "剩余容量", "53 mAh", "设计容量", "65 mAh", "循环次数", "健康度", "芯片温度"],
+            "expect_absent": ["系统电压", "充电阶段", "VBUS", "未匹配", "80 mAh", "3000 mAh"]
           }
         },
         "settings/keys/home": {

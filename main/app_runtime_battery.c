@@ -43,7 +43,7 @@ static app_manager_battery_view_t _battery_peek(void)
     if (power_service_get_snapshot(&sample) == ESP_OK && sample.valid &&
             sample.info.is_charging && power_service_get_gauge(&gauge) == ESP_OK)
     {
-        view.approximate = gauge.default_profile;
+        view.approximate = gauge.profile_mismatch;
         view.full_minutes = power_service_estimate_minutes(&sample, &gauge);
     }
     return view;
@@ -92,10 +92,12 @@ void app_runtime_battery_forward(const power_service_snapshot_t *sample)
     static atomic_bool logged;
     if (gauge.supported && gauge.sampled_at_ms && !atomic_exchange(&logged, true))
     {
-        LOG_I("cell=%d%% %umV %dmA charge=%d full=%d gauge=0x%03x default_profile=%d",
+        LOG_I("cell=%d%% %umV %dmA charge=%d full=%d gauge=0x%03x profile_mismatch=%d "
+              "design=%ldmAh fcc=%ldmAh remaining=%ldmAh",
               sample->info.battery_percent, sample->info.battery_voltage_mv, sample->info.battery_current_ma,
               sample->info.is_charging, sample->info.battery_full, (unsigned)gauge.valid_mask,
-              gauge.default_profile);
+              gauge.profile_mismatch, (long)gauge.values[POWER_GAUGE_DESIGN_MAH],
+              (long)gauge.values[POWER_GAUGE_FULL_MAH], (long)gauge.values[POWER_GAUGE_REMAINING_MAH]);
     }
     const app_manager_charging_info_t info =
     {

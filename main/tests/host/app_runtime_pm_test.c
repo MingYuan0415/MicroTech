@@ -261,6 +261,7 @@ static void _test_reset(void)
         .is_available = _test_power_available,
         .get_info = _test_power_get_info,
         .read_gauge = _test_power_metric,
+        .gauge_design_mah = 65,
     };
     s_test.expose_input = true;
     s_test.expose_power = true;
@@ -717,6 +718,7 @@ static void _test_config_and_bridges(void)
     assert(info.charge_phase == POWER_CHARGE_CONSTANT_VOLTAGE);
     assert(info.system_voltage_mv == 3300 && info.vbus_voltage_mv == 5001);
     int32_t average;
+    assert(s_test.registered_power_ops.gauge_design_mah == 65);
     assert(s_test.registered_power_ops.read_gauge(POWER_GAUGE_AVERAGE_MA, &average) == ESP_OK);
     assert(average == -42);
     assert(s_test.registered_power_ops.read_gauge(POWER_GAUGE_COUNT, &average) == ESP_ERR_INVALID_ARG);

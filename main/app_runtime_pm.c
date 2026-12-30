@@ -933,7 +933,7 @@ esp_err_t app_runtime_pm_prepare_power(bsp_capabilities_t capabilities)
             .is_available = s_bsp_power->is_available,
             .get_info = _app_runtime_pm_power_get_info,
             .read_gauge = s_bsp_power->read_gauge ? _app_runtime_pm_read_gauge : NULL,
-            .gauge_default_mah = s_bsp_power->gauge_default_mah,
+            .gauge_design_mah = s_bsp_power->gauge_design_mah,
             .poll_irq = s_bsp_power->poll_irq,
             .diagnostics = s_bsp_power->diagnostics,
             .motor_pulse = s_bsp_power->motor_pulse,

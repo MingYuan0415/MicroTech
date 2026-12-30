@@ -1,0 +1,33 @@
+{
+  "name": "battery-capacity",
+  "steps": [
+    {"cmd": "set_power", "voltage": 3920, "pct": 82, "current_ma": -86, "charging": false, "vbus": false, "eta_minutes": 36},
+    {"cmd": "navigate", "app": "settings", "page": "battery"},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "tap_text", "text": "详情"},
+    {"cmd": "wait_text", "text": "65 mAh", "timeout_ms": 3000},
+    {"cmd": "step", "ms": 330},
+    {"cmd": "tree_assert", "contains": {"text": "53 mAh"}},
+    {"cmd": "tree_assert", "contains": {"text": "65 mAh"}},
+    {"cmd": "tree_assert", "contains": {"text": "-86 mA"}},
+    {"cmd": "tree_assert", "absent": {"text": "未匹配"}},
+    {"cmd": "tree_assert", "absent": {"text": "3000 mAh"}},
+    {"cmd": "tree_assert", "absent": {"text": "80 mAh"}},
+    {"cmd": "set_power", "voltage": 3920, "pct": 50, "current_ma": -86, "charging": false, "vbus": false, "eta_minutes": 36},
+    {"cmd": "step", "ms": 330, "times": 2},
+    {"cmd": "wait_text", "text": "33 mAh", "timeout_ms": 3000},
+    {"cmd": "tree_assert", "contains": {"text": "33 mAh"}},
+    {"cmd": "tree_assert", "contains": {"text": "65 mAh"}},
+    {"cmd": "call", "method": "sim.set_power", "params": {"voltage": 3920, "pct": 50, "current_ma": -86, "gauge_mask": 511}},
+    {"cmd": "wait_text", "text": "未匹配", "timeout_ms": 3000},
+    {"cmd": "tree_assert", "contains": {"text": "-86 mA"}},
+    {"cmd": "tree_assert", "absent": {"text": "33 mAh"}},
+    {"cmd": "tree_assert", "absent": {"text": "65 mAh"}},
+    {"cmd": "tree_assert", "absent": {"text": "100%"}},
+    {"cmd": "call", "method": "sim.set_power", "params": {"voltage": 3920, "pct": 50, "current_ma": -86, "gauge_mask": 1023}},
+    {"cmd": "wait_text", "text": "33 mAh", "timeout_ms": 3000},
+    {"cmd": "tree_assert", "contains": {"text": "65 mAh"}},
+    {"cmd": "tree_assert", "contains": {"text": "100%"}},
+    {"cmd": "tree_assert", "absent": {"text": "未匹配"}}
+  ]
+}
