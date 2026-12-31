@@ -317,15 +317,18 @@
    "contains": {
     "type": "lv_label",
     "text": "左右 -3.5°"
-   }
+   },
+   "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "左右 -3.5°", "coords.y": {"min": 322, "max": 336}}}}
   },
   {
    "cmd": "tree_assert",
    "contains": {
     "type": "lv_label",
     "text": "前后 +2.0°"
-   }
+   },
+   "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "前后 +2.0°", "coords.y": {"min": 322, "max": 336}}}}
   },
+  {"cmd": "tree_assert", "contains": {"type": "lv_scale", "coords.h": 268, "coords.y": {"max": 53}}},
   {
    "cmd": "screenshot",
    "name": "apps_level.png"
@@ -360,7 +363,7 @@
   {"cmd": "tap_image", "semantic": "0x5798"},
   {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5782"}},
   {"cmd": "tap_image", "semantic": "0x5781"},
-  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 64, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 64, "flags.scrollable": false}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.y": 87, "flags.scrollable": false}}}},
   {
    "cmd": "screenshot",
    "name": "apps_calendar.png"
@@ -383,7 +386,7 @@
     "text": "C"
    }
   },
-  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}, "by_product": {"mosaico_reference": {"bottom_margin": 23, "contains": {"type": "lv_obj", "coords.y": 151, "flags.scrollable": false}}}},
   {"cmd": "tap_text", "text": "7"},
   {"cmd": "tap_text", "text": "×"},
   {"cmd": "tap_text", "text": "8"},
@@ -416,7 +419,7 @@
     "text": "56"
    }
   },
-  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}},
+  {"cmd": "tree_assert", "bottom_margin": 0, "contains": {"type": "lv_obj", "coords.y": 128, "flags.scrollable": false}, "by_product": {"mosaico_reference": {"bottom_margin": 23, "contains": {"type": "lv_obj", "coords.y": 151, "flags.scrollable": false}}}},
   {
    "cmd": "screenshot",
    "name": "apps_calculator.png"

@@ -22,7 +22,11 @@ Select the smallest scope that can expose the regression. Follow the
   surface at the step that changes it. Scope disabled-control exceptions
   to the expected state and product.
 - Compare the native viewport with the full scroll. Use rendered lines and
-  ancestor bounds for clipping. For layered input inspect the composed tree,
+  ancestor bounds for clipping. A rounded display outline also removes the
+  corners of that viewport: inspect the masked native capture and the lit
+  content area, including overlays and long titles. Physical clipping is not
+  evidence that displaced content is acceptable. For layered input inspect
+  the composed tree,
   topmost hit and resulting action. Probe shared edges from both sides.
   A matrix can expose one recipient for many actions.
 

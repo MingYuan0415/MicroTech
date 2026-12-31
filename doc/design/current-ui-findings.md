@@ -9,7 +9,7 @@ an optional style for comparison.
 
 | Surface | Implementation | Observable behavior |
 | --- | --- | --- |
-| Shared header | `app_ui_page_set_action()` and `app_ui_page_create_task()` in `layers/apps/common/src/app_ui.c` | A square icon control occupies a reserved header slot. Check title wrapping between the two slots. |
+| Shared header | `app_ui_page_set_action()` and `app_ui_page_create_task()` in `layers/apps/common/src/app_ui.c` | A square icon control occupies a reserved header slot. Check title wrapping between the two slots. On a rounded display, inspect the title and both controls against the lit content area, not only the rectangular capture. A full-bleed background may reach the corner, but header content and its hit bounds may not. |
 | Calendar | `layers/apps/calendar_app/src/calendar_app.c` | Day cells display the month. The date summary opens a roller with explicit confirmation. The cells have no individual tap action. |
 | Volume and brightness | `layers/app_manager/app_core/src/app_manager_control_detail.c` | One parameter uses the full adjustment surface. Compare press, preview, release, cancellation and external changes with the source readout. |
 | Playback | `layers/apps/music_app/src/music_player_page.c` | Previous and next flank the larger play/pause button. Check target separation, pending state, track changes and return from volume. |

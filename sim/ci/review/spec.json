@@ -603,7 +603,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 28,
-              "y_from_bottom": 78
+              "y_from_bottom": 78,
+              "by_product": {"mosaico_reference": {"x": 55, "y_from_bottom": 102}}
             },
             {
               "cmd": "step",
@@ -613,7 +614,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 28,
-              "y_from_bottom": 78
+              "y_from_bottom": 78,
+              "by_product": {"mosaico_reference": {"x": 55, "y_from_bottom": 102}}
             },
             {
               "cmd": "step",
@@ -623,7 +625,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 20,
-              "y_from_bottom": 182
+              "y_from_bottom": 182,
+              "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}
             },
             {
               "cmd": "step",
@@ -633,7 +636,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 20,
-              "y_from_bottom": 182
+              "y_from_bottom": 182,
+              "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}
             },
             {
               "cmd": "step",
@@ -657,7 +661,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 28,
-              "y_from_bottom": 53
+              "y_from_bottom": 53,
+              "by_product": {"mosaico_reference": {"x": 55, "y_from_bottom": 102}}
             },
             {
               "cmd": "step",
@@ -667,7 +672,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 28,
-              "y_from_bottom": 53
+              "y_from_bottom": 53,
+              "by_product": {"mosaico_reference": {"x": 55, "y_from_bottom": 102}}
             },
             {
               "cmd": "step",
@@ -697,9 +703,9 @@
               "cmd": "wait_idle",
               "timeout_ms": 2000
             },
-            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 182},
+            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 182, "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}},
             {"cmd": "step", "ms": 66},
-            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 182},
+            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 182, "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}},
             {"cmd": "step", "ms": 330},
             {"cmd": "tree_assert", "contains": {"text": "Q"}}
           ],
@@ -727,7 +733,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -737,7 +744,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -747,7 +755,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -757,7 +766,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -767,7 +777,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 88.5,
-              "y_from_bottom": 75
+              "y_from_bottom": 75,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 105, "x_pct": 86.0}}
             },
             {
               "cmd": "step",
@@ -777,7 +788,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 88.5,
-              "y_from_bottom": 75
+              "y_from_bottom": 75,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 105, "x_pct": 86.0}}
             },
             {
               "cmd": "step",
@@ -851,7 +863,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 1,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"x": 57, "y_from_bottom": 49}}
             },
             {
               "cmd": "step",
@@ -861,7 +874,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 1,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"x": 57, "y_from_bottom": 49}}
             },
             {
               "cmd": "step",
@@ -898,7 +912,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -908,7 +923,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -918,7 +934,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -928,7 +945,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -938,7 +956,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 7.0,
-              "y_from_bottom": 89
+              "y_from_bottom": 89,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 105, "x_pct": 11.5}}
             },
             {
               "cmd": "step",
@@ -948,7 +967,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 7.0,
-              "y_from_bottom": 89
+              "y_from_bottom": 89,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 105, "x_pct": 11.5}}
             },
             {
               "cmd": "step",
@@ -965,7 +985,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 8.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 11.9}}
             },
             {
               "cmd": "step",
@@ -975,7 +996,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 8.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 11.9}}
             },
             {
               "cmd": "step",
@@ -1073,7 +1095,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 92.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 53, "x_pct": 88.3}}
             },
             {
               "cmd": "step",
@@ -1083,7 +1106,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 92.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 53, "x_pct": 88.3}}
             },
             {
               "cmd": "step",
@@ -1093,7 +1117,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 28.5,
-              "y_from_bottom": 26
+              "y_from_bottom": 26,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 50, "x_pct": 25.6}}
             },
             {
               "cmd": "step",
@@ -1103,7 +1128,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 28.5,
-              "y_from_bottom": 26
+              "y_from_bottom": 26,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 50, "x_pct": 25.6}}
             },
             {
               "cmd": "step",
@@ -1113,7 +1139,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 28.5,
-              "y_from_bottom": 26
+              "y_from_bottom": 26,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 50, "x_pct": 25.6}}
             },
             {
               "cmd": "step",
@@ -1123,7 +1150,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 28.5,
-              "y_from_bottom": 26
+              "y_from_bottom": 26,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 50, "x_pct": 25.6}}
             },
             {
               "cmd": "step",
@@ -1161,7 +1189,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -1171,7 +1200,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -1181,7 +1211,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -1191,7 +1222,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 46.5,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 47.5}}
             },
             {
               "cmd": "step",
@@ -1201,7 +1233,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 94.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 87.9}}
             },
             {
               "cmd": "step",
@@ -1211,7 +1244,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 94.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 87.9}}
             },
             {
               "cmd": "step",
@@ -1246,7 +1280,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 28.4,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1256,7 +1291,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 28.4,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1300,7 +1336,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 28.4,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1310,7 +1347,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 28.4,
-              "y_from_bottom": 188
+              "y_from_bottom": 188,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1320,7 +1358,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 28.4,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 57, "x_pct": 30.8}}
             },
             {
               "cmd": "step",
@@ -1337,7 +1376,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 28.4,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 57, "x_pct": 30.8}}
             },
             {
               "cmd": "step",
@@ -1461,7 +1501,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 25.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 27.1}}
             },
             {
               "cmd": "step",
@@ -1471,7 +1512,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 25.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 27.1}}
             },
             {
               "cmd": "step",
@@ -1507,7 +1549,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 25.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 27.1}}
             },
             {
               "cmd": "step",
@@ -1517,7 +1560,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 25.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 27.1}}
             },
             {
               "cmd": "step",
@@ -1529,7 +1573,8 @@
               "y0": 400,
               "x1": 160,
               "y1": 280,
-              "steps": 12
+              "steps": 12,
+              "by_product": {"mosaico_reference": {"y0": 377, "y1": 257}}
             },
             {
               "cmd": "step",
@@ -1630,7 +1675,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x": 20,
-              "y_from_bottom": 168
+              "y_from_bottom": 168,
+              "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}
             },
             {
               "cmd": "step",
@@ -1640,7 +1686,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x": 20,
-              "y_from_bottom": 168
+              "y_from_bottom": 168,
+              "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}
             },
             {
               "cmd": "step",
@@ -1677,7 +1724,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 25.5,
-              "y_from_bottom": 128
+              "y_from_bottom": 128,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 161, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1687,7 +1735,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 25.5,
-              "y_from_bottom": 128
+              "y_from_bottom": 128,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 161, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1697,7 +1746,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 90.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 87.9}}
             },
             {
               "cmd": "step",
@@ -1707,7 +1757,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 90.0,
-              "y_from_bottom": 22
+              "y_from_bottom": 22,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 49, "x_pct": 87.9}}
             },
             {
               "cmd": "step",
@@ -1755,7 +1806,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 25.5,
-              "y_from_bottom": 128
+              "y_from_bottom": 128,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 161, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1765,7 +1817,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 25.5,
-              "y_from_bottom": 128
+              "y_from_bottom": 128,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 161, "x_pct": 28.1}}
             },
             {
               "cmd": "step",
@@ -1775,7 +1828,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 8.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 11.9}}
             },
             {
               "cmd": "step",
@@ -1785,7 +1839,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 8.0,
-              "y_from_bottom": 242
+              "y_from_bottom": 242,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 273, "x_pct": 11.9}}
             },
             {
               "cmd": "step",
@@ -1795,7 +1850,8 @@
               "cmd": "touch_bottom",
               "action": "down",
               "x_pct": 7.0,
-              "y_from_bottom": 195
+              "y_from_bottom": 195,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 11.5}}
             },
             {
               "cmd": "step",
@@ -1805,7 +1861,8 @@
               "cmd": "touch_bottom",
               "action": "up",
               "x_pct": 7.0,
-              "y_from_bottom": 195
+              "y_from_bottom": 195,
+              "by_product": {"mosaico_reference": {"y_from_bottom": 217, "x_pct": 11.5}}
             },
             {
               "cmd": "step",
@@ -2827,7 +2884,7 @@
               "params": {"get": true},
               "expect": {"visible": true}
             },
-            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}},
+            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}}}},
             {
               "cmd": "tree_assert",
               "contains": {"text": "模拟曲目 01", "flags.visible": true},
@@ -2909,7 +2966,8 @@
                 "scroll.dir": 12,
                 "scroll.y": 0,
                 "scroll.bottom": {"min": 1}
-              }
+              },
+              "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"min": 1}}}}
             },
             {
               "cmd": "tree_assert",
@@ -2945,7 +3003,8 @@
                 "flags.scrollable": true,
                 "scroll.dir": 12,
                 "scroll.y": {"min": 1}
-              }
+              },
+              "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": {"min": 1}}}}
             },
             {
               "cmd": "tree_assert",
@@ -3001,7 +3060,8 @@
                 "scroll.dir": 12,
                 "scroll.y": 0,
                 "scroll.bottom": {"min": 1}
-              }
+              },
+              "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"min": 1}}}}
             },
             {
               "cmd": "tree_assert",
@@ -3042,7 +3102,8 @@
                 "flags.scrollable": true,
                 "scroll.dir": 12,
                 "scroll.y": {"min": 1}
-              }
+              },
+              "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": {"min": 1}}}}
             },
             {
               "cmd": "tree_assert",
@@ -3079,7 +3140,7 @@
               "params": {"get": true},
               "expect": {"visible": true}
             },
-            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}},
+            {"cmd": "tree_assert", "params": {"include_layers": true}, "contains": {"type": "lv_obj", "coords.x": 8, "coords.y": 8, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_obj", "coords.x": 23, "coords.y": 23, "coords.w": {"min": 300}, "coords.h": {"min": 340}, "flags.visible": true, "flags.clickable": true, "flags.scrollable": true, "scroll.dir": 12, "scroll.y": 0, "scroll.bottom": {"max": 0}}}}},
             {
               "cmd": "tree_assert",
               "contains": {"text": "语音备忘录", "flags.visible": true},
@@ -5748,9 +5809,9 @@
           "name": "connecting",
           "fresh": true,
           "seed": [
-            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 168},
+            {"cmd": "touch_bottom", "action": "down", "x": 20, "y_from_bottom": 168, "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}},
             {"cmd": "step", "ms": 66},
-            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 168},
+            {"cmd": "touch_bottom", "action": "up", "x": 20, "y_from_bottom": 168, "by_product": {"mosaico_reference": {"x": 46, "y_from_bottom": 205}}},
             {"cmd": "step", "ms": 330},
             {"cmd": "tap_text", "text": "开放"},
             {"cmd": "tap_text", "text": "连接"}

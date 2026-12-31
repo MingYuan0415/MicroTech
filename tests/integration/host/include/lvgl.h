@@ -695,6 +695,11 @@ int32_t lv_obj_get_width(const lv_obj_t *object);
 int32_t lv_obj_get_style_width(const lv_obj_t *object, lv_part_t part);
 /** @brief Return a fake object's column gap style value. */
 int32_t lv_obj_get_style_pad_column(const lv_obj_t *object, lv_part_t part);
+/** @brief Read the main object's edge padding. */
+int32_t lv_obj_get_style_pad_left(const lv_obj_t *object, lv_part_t part);
+int32_t lv_obj_get_style_pad_right(const lv_obj_t *object, lv_part_t part);
+int32_t lv_obj_get_style_pad_top(const lv_obj_t *object, lv_part_t part);
+int32_t lv_obj_get_style_pad_bottom(const lv_obj_t *object, lv_part_t part);
 /** @brief Return a fake object's content width (its width). */
 int32_t lv_obj_get_content_width(const lv_obj_t *object);
 /** @brief Coarse glyph advance: nine pixels per glyph, as lv_text_get_size. */
@@ -1164,8 +1169,8 @@ void lv_obj_set_style_pad_bottom(lv_obj_t *object, int32_t pad,
 void lv_obj_set_style_pad_column(lv_obj_t *object, int32_t pad,
                                  int selector);
 HOST_LV_NOOP_3(lv_obj_set_style_pad_gap, lv_obj_t *, int32_t, int)
-HOST_LV_NOOP_3(lv_obj_set_style_pad_left, lv_obj_t *, int32_t, int)
-HOST_LV_NOOP_3(lv_obj_set_style_pad_right, lv_obj_t *, int32_t, int)
+void lv_obj_set_style_pad_left(lv_obj_t *object, int32_t pad, int selector);
+void lv_obj_set_style_pad_right(lv_obj_t *object, int32_t pad, int selector);
 HOST_LV_NOOP_3(lv_obj_set_style_width, lv_obj_t *, int32_t, int)
 void lv_obj_set_style_pad_row(lv_obj_t *object, int32_t pad, int selector);
 void lv_obj_set_style_pad_top(lv_obj_t *object, int32_t pad, int selector);

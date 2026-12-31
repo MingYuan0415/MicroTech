@@ -159,6 +159,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/resources.cmake")
 # mirror stays in lockstep with the firmware.
 set(SIM_SDKCONFIG_AUTOCONF "${SIM_FIRMWARE_BUILD}/config/sdkconfig.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
+get_filename_component(sim_board_dir "${MT_BOARD_MANIFEST}" DIRECTORY)
+configure_file("${sim_board_dir}/${MT_BOARD_DISPLAY_PROFILE}"
+    "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sim_display_profile.h" COPYONLY)
 set(SIM_SDKCONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/gen_inc/sdkconfig.h")
 target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
 target_include_directories(mtfont_lvgl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gen_inc")
@@ -266,6 +269,7 @@ set(SIM_LAYER_SOURCES
     "${APP_CORE}/src/app_manager_control_detail.c"
     "${APP_CORE}/src/app_manager_charging.c"
     "${APP_CORE}/src/app_manager_display_diagnostics.c"
+    "${APP_CORE}/src/app_manager_display_geometry.c"
     "${APP_CORE}/src/app_manager_mtfont.c"
     "${APP_CORE}/src/app_manager_lvgl_adapter.c")
 

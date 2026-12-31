@@ -73,6 +73,7 @@ add_executable(test_cross_layer
     "${APP_CORE}/src/app_manager_control_center.c"
     "${APP_CORE}/src/app_manager_control_detail.c"
     "${APP_CORE}/src/app_manager_charging.c"
+    "${APP_CORE}/src/app_manager_display_geometry.c"
     "${APP_THEME}/src/app_theme.c"
     "${MIDDLEWARE}/app_storage/src/app_storage.c"
     "${MIDDLEWARE}/battery_service/src/battery_service.c"
@@ -138,6 +139,7 @@ target_compile_definitions(test_presentation PRIVATE
 )
 target_include_directories(test_cross_layer PRIVATE
     host/include
+    "${APP_CORE}/tests/host/fakes/display"
     "${APP_CORE}/include"
     "${APP_CORE}/src"
     "${APP_THEME}/include"

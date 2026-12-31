@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import unittest
 from pathlib import Path
@@ -278,6 +279,19 @@ class ProductCatalogTest(unittest.TestCase):
                 self.assertEqual((target["display"]["width"],
                                   target["display"]["height"]),
                                  (width, height))
+                radius = re.search(
+                    r"#define BOARD_LCD_CORNER_RADIUS_UM\s+\((\d+)U\)", text)
+                if radius:
+                    active = int(re.search(
+                        r"#define BOARD_LCD_ACTIVE_WIDTH_UM\s+\((\d+)U\)", text).group(1))
+                    tolerance = int(re.search(
+                        r"#define BOARD_LCD_CORNER_TOLERANCE_UM\s+\((\d+)U\)", text).group(1))
+                    outline = target["display"]["outline"]
+                    self.assertEqual(outline["corner_radius_px"],
+                                     round(int(radius.group(1)) * width / active))
+                    clearance_mm = (int(radius.group(1)) + tolerance) * (1 - 1 / math.sqrt(2))
+                    self.assertEqual(outline["safe_inset_px"],
+                                     math.ceil(clearance_mm * width / active - 1e-9))
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@
         {"cmd": "step", "times": 30},
         {"cmd": "tree_assert", "contains": {"text": "8月5日  周三"}},
         {"cmd": "tree_assert", "contains": {"image_semantic_id": "0x5777", "coords.x": 0, "coords.y": 0, "image_scale_x": 256, "image_scale_y": 256, "flags.visible": true}},
-        {"cmd": "tree_assert", "contains": {"type": "lv_button", "coords.x": 24, "coords.y": {"min": 45, "max": 52}, "coords.h": 52, "flags.clickable": true, "flags.visible": true}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_button", "coords.x": 24, "coords.y": {"min": 65, "max": 72}, "coords.h": 52, "flags.clickable": true, "flags.visible": true}}}},
+        {"cmd": "tree_assert", "contains": {"type": "lv_button", "coords.x": 24, "coords.y": {"min": 45, "max": 52}, "coords.h": 52, "flags.clickable": true, "flags.visible": true}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_button", "coords.x": 31, "coords.y": {"min": 65, "max": 72}, "coords.h": 52, "flags.clickable": true, "flags.visible": true}}}},
         {"cmd": "touch", "action": "down", "x": 100, "y": 78},
         {"cmd": "step", "ms": 66},
         {"cmd": "touch", "action": "up", "x": 100, "y": 78},

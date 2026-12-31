@@ -78,15 +78,15 @@ def _expanded_rect(node: dict[str, Any]) -> dict[str, float]:
 
 
 def _reachable_size(node: dict[str, Any], ancestors: tuple[dict[str, Any], ...],
-                    display: dict[str, Any]) -> tuple[int, int]:
+                    viewport: dict[str, Any]) -> tuple[int, int]:
     """Upper bound on the usable rectangle after scrolling and clipping."""
     rect = _expanded_rect(node)
     if not rect:
         return 0, 0
     result = []
     for axis, size, limit, before, after, direction in (
-            ("x", "w", display["width"], "left", "right", 3),
-            ("y", "h", display["height"], "top", "bottom", 12)):
+            ("x", "w", viewport["width"], "left", "right", 3),
+            ("y", "h", viewport["height"], "top", "bottom", 12)):
         # Track possible positions separately from the largest intact span.
         # Scroll travel can reveal a folded item but cannot enlarge it.
         low = rect[axis]
@@ -112,7 +112,8 @@ def _reachable_size(node: dict[str, Any], ancestors: tuple[dict[str, Any], ...],
             low = max(low, box[axis] - extra)
             high = min(high, box[axis] + box[size] + extra)
             span = min(span, high - low)
-        span = min(span, min(high, limit) - max(low, 0))
+        start = viewport.get(axis, 0)
+        span = min(span, min(high, start + limit) - max(low, start))
         result.append(max(0, int(span)))
     return result[0], result[1]
 
@@ -275,6 +276,7 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
     tree_profile = tree.get("profile_id")
     tree_target = tree.get("target_id")
     display = context["target"]["display"]
+    safe = resolved.get("content_bounds")
     if tree_profile and tree_profile != context["profile"]["id"]:
         findings.append({
             "code": "PROFILE_MISMATCH",
@@ -394,6 +396,18 @@ def audit_tree(tree: dict[str, Any], context: dict[str, Any],
                     break
 
         clickable = flags.get("clickable") is True
+        # A scroll viewport can extend to the edge. Check its content at
+        # reachable positions and count only padding that can receive a hit.
+        bounds = _coords(node)
+        surface = (node_type == "lv_obj" and not text and
+                   (flags.get("scrollable") or
+                    (bounds.get("x") == bounds.get("y") == 0 and
+                     bounds.get("w") == display["width"] and bounds.get("h") == display["height"])))
+        if (safe and (safe["x"] or safe["y"]) and not surface and
+                (clickable or (text and node_type in TEXT_TYPES)) and
+                _reachable_size(node, ancestors, safe) != _reachable_size(node, ancestors, display)):
+            advise("OUTSIDE_SAFE_AREA", node,
+                   "Scrolling cannot bring the full visible text or hit area inside the content bounds.")
         matrix = node_type in {"lv_keyboard", "lv_buttonmatrix"}
         if clickable and min_touch > 0 and matrix:
             advise("CHECK_MATRIX_KEYS", node,

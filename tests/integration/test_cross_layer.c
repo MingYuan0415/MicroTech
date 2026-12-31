@@ -35,6 +35,7 @@
 #include "weather_service.h"
 #include "app_image_ids.h"
 #include "app_ui.h"
+#include "bsp_hal.h"
 #include "app_manager_charging.h"
 #include "esp_timer.h"
 #include "timer_service.h"
@@ -1764,6 +1765,47 @@ static void _assert_event_slot_headroom(size_t occupied)
     {
         assert(event_bus_unsubscribe(handles[index]) == ESP_OK);
     }
+}
+
+static bsp_display_metrics_t s_display_metrics;
+
+bsp_display_metrics_t bsp_display_get_metrics(void)
+{
+    return s_display_metrics;
+}
+
+static void _test_safe_padding(void)
+{
+    host_lv_reset();
+    lv_obj_t *content = lv_obj_create(lv_screen_active());
+    assert(content != NULL);
+    lv_obj_set_style_pad_all(content, 8, 0);
+    lv_obj_set_style_pad_left(content, 32, 0);
+    app_ui_apply_safe_padding(content, true, true, true);
+    assert(lv_obj_get_style_pad_right(content, LV_PART_MAIN) == 8);
+
+    s_display_metrics = (bsp_display_metrics_t)
+    {
+        .width = 480,
+        .height = 480,
+        .outline =
+        {
+            .active_width_um = 38390,
+            .active_height_um = 38390,
+            .corner_radius_um = {6000, 6000, 6000, 6000},
+            .corner_radius_tolerance_um = 200,
+        },
+    };
+    app_ui_apply_safe_padding(content, true, false, true);
+    assert(lv_obj_get_style_pad_left(content, LV_PART_MAIN) == 32);
+    assert(lv_obj_get_style_pad_right(content, LV_PART_MAIN) == 23);
+    assert(lv_obj_get_style_pad_top(content, LV_PART_MAIN) == 8);
+    assert(lv_obj_get_style_pad_bottom(content, LV_PART_MAIN) == 23);
+    lv_obj_delete(content);
+    s_display_metrics = (bsp_display_metrics_t)
+    {
+        0
+    };
 }
 
 static void _initialize_stack(void)
@@ -7888,6 +7930,7 @@ static void _test_remote_wallpaper(void)
 
 int main(void)
 {
+    _test_safe_padding();
     _initialize_stack();
 #if defined(MT_FULL_PRODUCT_TEST)
     _test_first_run_setup();

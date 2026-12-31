@@ -9,7 +9,11 @@
     "color_mode": "rgb565",
     "refresh_hz": 30,
     "orientation": "square",
-    "emissive": true
+    "emissive": true,
+    "outline": {
+      "corner_radius_px": 75,
+      "safe_inset_px": 23
+    }
   },
   "input": {
     "touch": true,

@@ -15,7 +15,9 @@ Resolve conflicting panel evidence before using the result.
   `target.resources` and the effective reach and contrast checks from
   `resolved`. Compare distinct [product](../../../products/README.md)
   targets for shared work. The tightest screen and the largest physical
-  touch requirement can belong to different devices.
+  touch requirement can belong to different devices. When `display.outline`
+  is present, `resolved.content_bounds` is the area for visible content and
+  hit targets; the display edge remains available to full-bleed backgrounds.
 - Apply the user's direction within those limits. Carry shared navigation
   and action meanings across apps. The active profile describes the
   renderer's vocabulary. Its scales, colours and motion preferences are

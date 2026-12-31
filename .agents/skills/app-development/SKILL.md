@@ -8,7 +8,11 @@ description: Add or review a built-in MicroTech App or Page when registration, l
 Start at the owning route. Use the [development contract](../../../layers/app_manager/README.md#12-application-development-contract)
 for callback semantics and [Apps](../../../layers/apps/README.md) for
 registration and packaging. Let `visual-design` choose the view and
-`lvgl-ui-layout` implement it under the supplied Page Screen.
+`lvgl-ui-layout` implement it under the supplied Page Screen. Pages built
+through `app_ui` inherit the physical display's content edge. A full-screen
+screen or floating surface that assembles its own containers, controls or hit
+areas uses `app_manager_display_get_safe_inset()` for the same edge; the page
+root remains full-bleed for its background.
 
 ## Choose the boundary
 

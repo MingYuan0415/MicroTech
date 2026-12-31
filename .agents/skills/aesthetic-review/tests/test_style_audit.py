@@ -68,6 +68,47 @@ class StyleAuditTest(unittest.TestCase):
         result = AUDIT.audit_tree(root, context)
         self.assertEqual(result["findings"], [])
 
+    def test_rounded_content_check_ignores_gesture_root_but_not_corner_text(self) -> None:
+        context = _context(target="panel_480x480_touch_30hz")
+        colors = context["resolved"]["colors"]
+        root = _node("lv_obj", w=480, h=480, bg_color=colors["canvas"], bg_opa=255)
+        root["flags"] = {"clickable": True}
+        label = _node(
+            "lv_label", x=8, y=8, w=160, h=30,
+            text_color=colors["ink"], bg_opa=0)
+        label["text"] = "Title"
+        root["children"].append(label)
+        result = AUDIT.audit_tree(root, context)
+        self.assertIn("OUTSIDE_SAFE_AREA", _advice(result))
+        self.assertEqual(result["summary"]["advisories"], 1)
+
+        root["children"][0]["coords"] = {"x": 30, "y": 30, "w": 160, "h": 30}
+        result = AUDIT.audit_tree(root, context)
+        self.assertNotIn("OUTSIDE_SAFE_AREA", _advice(result))
+
+    def test_safe_area_respects_scroll_travel_and_floating_controls(self) -> None:
+        context = _context(target="panel_480x480_touch_30hz")
+        page = _node(w=480, h=480)
+        page["flags"] = {"clickable": True, "scrollable": True}
+        label = _node("lv_label", x=30, y=450, w=120, h=24)
+        label["text"] = "Last item"
+        page["children"].append(label)
+        for travel, floating, outside in ((17, False, False), (16, False, True), (17, True, True)):
+            with self.subTest(travel=travel, floating=floating):
+                page["scroll"] = {"dir": 12, "bottom": travel}
+                label["flags"] = {"floating": floating}
+                self.assertEqual("OUTSIDE_SAFE_AREA" in _advice(AUDIT.audit_tree(page, context)), outside)
+
+    def test_safe_area_uses_effective_click_padding(self) -> None:
+        context = _context(target="panel_480x480_touch_30hz")
+        row = _node(x=23, y=405, w=434, h=52)
+        key = _node("lv_button", x=23, y=405, w=69, h=52, ext_click_pad=2)
+        key["flags"] = {"clickable": True}
+        row["children"].append(key)
+        self.assertNotIn("OUTSIDE_SAFE_AREA", _advice(AUDIT.audit_tree(row, context)))
+        row["coords"]["x"] = 21
+        self.assertIn("OUTSIDE_SAFE_AREA", _advice(AUDIT.audit_tree(row, context)))
+
     def test_colour_outside_profile_is_reported(self) -> None:
         context = _context()
         root = _node("lv_obj", w=200, h=100, bg_color="#123456", bg_opa=255)

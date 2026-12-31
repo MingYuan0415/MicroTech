@@ -44,7 +44,7 @@
         {"cmd": "step", "times": 10},
         {"cmd": "wait_idle"},
         {"cmd": "tree_assert", "params": {"include_layers": true},
-         "contains": {"type": "lv_label", "text": "1", "coords.y": 24}},
+         "contains": {"type": "lv_label", "text": "1", "coords.y": 24}, "by_product": {"mosaico_reference": {"contains": {"type": "lv_label", "text": "1", "coords.y": 39}}}},
         {"cmd": "tree_assert", "params": {"include_layers": true},
          "contains": {"type": "lv_label", "text": "前台运行"}},
         {"cmd": "tree_assert", "params": {"include_layers": true},

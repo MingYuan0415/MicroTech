@@ -42,6 +42,23 @@ class DesignProfileTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_display_outline_validates_and_defines_content_bounds(self) -> None:
+        target = _target("panel_480x480_touch_30hz")
+        resolved = DESIGN.resolve(_profile("warm_dark"), target)
+        self.assertEqual(resolved["resolved"]["content_bounds"],
+                         {"x": 23, "y": 23, "width": 434, "height": 434})
+
+        for field, value in (("corner_radius_px", 300), ("safe_inset_px", 80)):
+            malformed = copy.deepcopy(target)
+            malformed["display"]["outline"][field] = value
+            self.assertTrue(DESIGN.validate_target(malformed))
+
+        rectangular = copy.deepcopy(target)
+        del rectangular["display"]["outline"]
+        self.assertEqual(
+            DESIGN.resolve(_profile("warm_dark"), rectangular)["resolved"]["content_bounds"],
+            {"x": 0, "y": 0, "width": 480, "height": 480})
+
     def test_all_profiles_and_targets_validate(self) -> None:
         for profile in DESIGN.load_profiles(PROFILES_DIR).values():
             self.assertEqual(DESIGN.validate_profile(profile), [], profile["id"])

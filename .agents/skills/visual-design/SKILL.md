@@ -42,6 +42,10 @@ Check that a person can tell what changed and correct a small mistake.
 
 For a tight layout, add up real line heights, gaps and usable hit areas
 against the target. A mark proportional to data may be too small to tap.
+When the target has a rounded display outline, compose titles, actions and
+image subjects inside its content area. Background colour and deliberate
+full-bleed imagery may follow the physical outline; a corner is not a place
+for essential text, a control or part of a tap target.
 Try the longest distinguishing text and a missing value. Show what yields
 space, what remains reachable and how to see any hidden detail. Treat sample
 values as examples unless the brief or data contract makes them limits.

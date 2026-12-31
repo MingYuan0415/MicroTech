@@ -71,7 +71,12 @@ A supported renderer identifies what can be rendered. Visual quality needs
 its own evidence. [Current UI review guidance](current-ui-findings.md) links
 representative surfaces to their implementations and tests.
 
-`target.resources` sets the hard rendering budgets. `resolved` includes
+`target.resources` sets the hard rendering budgets. A target with round lit
+corners records the nominal mask radius and its content inset under
+`display.outline`; `resolved.content_bounds` gives the rectangle for visible
+text and interactive bounds. Full-bleed backgrounds may still use the display
+edge. Geometry originates in the board's panel drawing and is checked against
+the target by the configuration tests. `resolved` includes
 the selected style's preferences. Touch uses the larger physical minimum
 converted with the target DPI, rounded up. Non-touch targets have no touch
 minimum. The motion reference uses the lower level and smaller duration

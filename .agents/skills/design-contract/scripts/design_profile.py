@@ -48,8 +48,9 @@ TARGET_KEYS = {
 }
 DISPLAY_KEYS = {
     "width", "height", "dpi", "color_mode", "refresh_hz", "orientation",
-    "emissive",
+    "emissive", "outline",
 }
+OUTLINE_KEYS = {"corner_radius_px", "safe_inset_px"}
 INPUT_KEYS = {"touch", "keypad", "encoder", "min_touch_mm"}
 RESOURCE_KEYS = {
     "cpu_class", "ram_class", "base_space_px", "base_radius_px",
@@ -379,6 +380,29 @@ def validate_target(target: dict[str, Any]) -> list[str]:
                 errors.append("display.orientation: square requires width == height")
         if "emissive" in display and not isinstance(display["emissive"], bool):
             errors.append("display.emissive: expected boolean")
+        if "outline" in display:
+            outline = display["outline"]
+            if not isinstance(outline, dict):
+                errors.append("display.outline: expected an object")
+            else:
+                unknown_outline = set(outline) - OUTLINE_KEYS
+                if unknown_outline:
+                    errors.append(f"display.outline: unknown fields {sorted(unknown_outline)}")
+                for key in OUTLINE_KEYS:
+                    value = outline.get(key)
+                    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                        errors.append(f"display.outline.{key}: expected a non-negative integer")
+                if (all(isinstance(outline.get(key), int) for key in OUTLINE_KEYS)
+                        and all(isinstance(display.get(key), (int, float)) for key in ("width", "height"))):
+                    radius = outline["corner_radius_px"]
+                    inset = outline["safe_inset_px"]
+                    shortest = min(float(display["width"]), float(display["height"]))
+                    if radius * 2 > shortest:
+                        errors.append("display.outline.corner_radius_px: exceeds half the display")
+                    if inset * 2 > shortest:
+                        errors.append("display.outline.safe_inset_px: exceeds half the display")
+                    if inset > radius:
+                        errors.append("display.outline.safe_inset_px: cannot exceed corner_radius_px")
     elif display is not None:
         errors.append("target: display must be an object")
 
@@ -527,6 +551,13 @@ def resolve(profile: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
 
     touch_mm = max(float(rules["min_touch_mm"]), float(inputs["min_touch_mm"])) if inputs["touch"] else 0.0
     min_touch_px = math.ceil(touch_mm / 25.4 * float(display["dpi"])) if inputs["touch"] else 0
+    inset = int(display.get("outline", {}).get("safe_inset_px", 0))
+    content_bounds = {
+        "x": inset,
+        "y": inset,
+        "width": int(display["width"]) - 2 * inset,
+        "height": int(display["height"]) - 2 * inset,
+    }
 
     def scale(values: list[float], base: float) -> list[int]:
         return [int(round(value * base)) for value in values]
@@ -562,6 +593,7 @@ def resolve(profile: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
         "min_contrast_faint": float(rules["min_contrast_faint"]),
         "min_touch_mm": touch_mm,
         "min_touch_px": min_touch_px,
+        "content_bounds": content_bounds,
         "motion_level": motion_level,
         "max_motion_ms": min(int(resources["max_motion_ms"]),
                             MOTION_DURATION_CAP[motion_level]),

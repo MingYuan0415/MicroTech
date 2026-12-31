@@ -19,6 +19,8 @@
     {"cmd": "tree_assert", "contains": {"text": "33 mAh"}},
     {"cmd": "tree_assert", "contains": {"text": "65 mAh"}},
     {"cmd": "call", "method": "sim.set_power", "params": {"voltage": 3920, "pct": 50, "current_ma": -86, "gauge_mask": 511}},
+    {"cmd": "wait_text", "text": "电池详情"},
+    {"cmd": "drag", "x0": 240, "y0": 390, "x1": 240, "y1": 284, "steps": 8, "hold_steps": 2},
     {"cmd": "wait_text", "text": "未匹配", "timeout_ms": 3000},
     {"cmd": "tree_assert", "contains": {"text": "-86 mA"}},
     {"cmd": "tree_assert", "absent": {"text": "33 mAh"}},

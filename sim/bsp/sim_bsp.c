@@ -1,4 +1,5 @@
 /** @file Simulated board implementation (M1: framebuffer + panel blit). */
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -11,18 +12,37 @@
 #include "lvgl.h"
 #include "mt_product_profile.h"
 #include "sim_bsp.h"
+#include "sim_display_profile.h"
 
 struct sim_panel
 {
     esp_lcd_panel_t base;
 };
 
+static bsp_display_port_t s_display_port;
+
+#ifdef BOARD_LCD_CORNER_RADIUS_UM
+/* Shape the framebuffer with the nominal light-emitting outline. Content
+ * clearance uses the panel tolerance separately. */
+static int _fb_corner_inset(int y)
+{
+    const int radius = (BOARD_LCD_CORNER_RADIUS_UM * SIM_BSP_H_RES +
+                        BOARD_LCD_ACTIVE_WIDTH_UM / 2) / BOARD_LCD_ACTIVE_WIDTH_UM;
+    const int row = y < (int)SIM_BSP_V_RES / 2 ? y : (int)SIM_BSP_V_RES - 1 - y;
+    if (row >= radius)
+    {
+        return 0;
+    }
+    const double dy = radius - row - 0.5;
+    return (int)ceil(radius - sqrt(radius * radius - dy * dy));
+}
+#endif
+
 static struct sim_panel s_panel;
 static uint16_t *s_fb;
 static uint32_t s_blit_count;
 static esp_lcd_touch_t s_touch;
 static unsigned char s_panel_io_token;
-static bsp_display_port_t s_display_port;
 static atomic_bool s_screen_suspended;
 static atomic_bool s_screen_suspend_committed;
 static atomic_uint s_brightness;
@@ -32,6 +52,18 @@ static esp_err_t _panel_draw_bitmap(esp_lcd_panel_t *panel,
                                     int x_start, int y_start,
                                     int x_end, int y_end,
                                     const void *color_data);
+
+bsp_display_metrics_t bsp_display_get_metrics(void)
+{
+    bsp_display_metrics_t metrics = {0};
+    if (s_fb != NULL)
+    {
+        metrics.width = s_display_port.width;
+        metrics.height = s_display_port.height;
+        metrics.outline = s_display_port.outline;
+    }
+    return metrics;
+}
 
 esp_err_t sim_bsp_init(void)
 {
@@ -51,6 +83,15 @@ esp_err_t sim_bsp_init(void)
     memset(&s_display_port, 0, sizeof(s_display_port));
     s_display_port.width = SIM_BSP_H_RES;
     s_display_port.height = SIM_BSP_V_RES;
+#ifdef BOARD_LCD_CORNER_RADIUS_UM
+    s_display_port.outline.active_width_um = BOARD_LCD_ACTIVE_WIDTH_UM;
+    s_display_port.outline.active_height_um = BOARD_LCD_ACTIVE_HEIGHT_UM;
+    s_display_port.outline.corner_radius_tolerance_um = BOARD_LCD_CORNER_TOLERANCE_UM;
+    for (size_t i = 0; i < BSP_DISPLAY_CORNER_COUNT; ++i)
+    {
+        s_display_port.outline.corner_radius_um[i] = BOARD_LCD_CORNER_RADIUS_UM;
+    }
+#endif
     s_display_port.panel = &s_panel.base;
     s_display_port.panel_io = (void *)&s_panel_io_token;
     s_display_port.touch = &s_touch;
@@ -142,10 +183,27 @@ static esp_err_t _panel_draw_bitmap(esp_lcd_panel_t *panel,
     width = x_end - x_start;
     for (y = y_start; y < y_end; y++)
     {
-        uint16_t *dst = s_fb + (y * SIM_BSP_H_RES) + x_start;
+        int copy_start = x_start;
+        int copy_end = x_end;
+#ifdef BOARD_LCD_CORNER_RADIUS_UM
+        const int corner = _fb_corner_inset(y);
+        if (copy_start < corner)
+        {
+            copy_start = corner;
+        }
+        if (copy_end > (int)SIM_BSP_H_RES - corner)
+        {
+            copy_end = (int)SIM_BSP_H_RES - corner;
+        }
+#endif
+        if (copy_end <= copy_start)
+        {
+            continue;
+        }
+        uint16_t *dst = s_fb + (y * SIM_BSP_H_RES) + copy_start;
         const uint16_t *src = (const uint16_t *)color_data;
-        src += (y - y_start) * width;
-        memcpy(dst, src, (size_t)width * sizeof(*dst));
+        src += (y - y_start) * width + (copy_start - x_start);
+        memcpy(dst, src, (size_t)(copy_end - copy_start) * sizeof(*dst));
     }
     s_blit_count++;
     return ESP_OK;

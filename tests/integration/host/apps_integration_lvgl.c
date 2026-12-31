@@ -93,6 +93,8 @@ struct lv_obj_t
     uint8_t flex_grow;
     int32_t pad_top;
     int32_t pad_bottom;
+    int32_t pad_left;
+    int32_t pad_right;
     int32_t pad_row;
     int32_t pad_column;
     int32_t min_height;
@@ -2028,6 +2030,30 @@ int32_t lv_obj_get_style_pad_column(const lv_obj_t *object, lv_part_t part)
     return object == NULL || !object->live ? 0 : object->pad_column;
 }
 
+int32_t lv_obj_get_style_pad_left(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return lv_obj_is_valid(object) ? object->pad_left : 0;
+}
+
+int32_t lv_obj_get_style_pad_right(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return lv_obj_is_valid(object) ? object->pad_right : 0;
+}
+
+int32_t lv_obj_get_style_pad_top(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return lv_obj_is_valid(object) ? object->pad_top : 0;
+}
+
+int32_t lv_obj_get_style_pad_bottom(const lv_obj_t *object, lv_part_t part)
+{
+    (void)part;
+    return lv_obj_is_valid(object) ? object->pad_bottom : 0;
+}
+
 lv_display_t *lv_obj_get_display(const lv_obj_t *object)
 {
     return lv_obj_is_valid(object) ? &s_display : NULL;
@@ -2342,8 +2368,7 @@ void lv_obj_remove_style_all(lv_obj_t *object)
         object->flex_layout = false;
         object->flex_flow = 0;
         object->flex_grow = 0U;
-        object->pad_top = 0;
-        object->pad_bottom = 0;
+        lv_obj_set_style_pad_all(object, 0, LV_PART_MAIN);
         object->pad_row = 0;
         object->min_height = 0;
         object->max_height = 0;
@@ -2574,13 +2599,8 @@ void lv_obj_set_style_pad_column(lv_obj_t *object, int32_t pad, int selector)
 
 void lv_obj_set_style_pad_all(lv_obj_t *object, int32_t pad, int selector)
 {
-    (void)selector;
-    if (object == NULL || !object->live)
-    {
-        return;
-    }
-    object->pad_top = pad;
-    object->pad_bottom = pad;
+    lv_obj_set_style_pad_hor(object, pad, selector);
+    lv_obj_set_style_pad_ver(object, pad, selector);
 }
 
 void lv_obj_set_style_pad_bottom(lv_obj_t *object, int32_t pad, int selector)
@@ -2594,9 +2614,26 @@ void lv_obj_set_style_pad_bottom(lv_obj_t *object, int32_t pad, int selector)
 
 void lv_obj_set_style_pad_hor(lv_obj_t *object, int32_t pad, int selector)
 {
-    (void)object;
-    (void)pad;
+    lv_obj_set_style_pad_left(object, pad, selector);
+    lv_obj_set_style_pad_right(object, pad, selector);
+}
+
+void lv_obj_set_style_pad_left(lv_obj_t *object, int32_t pad, int selector)
+{
     (void)selector;
+    if (lv_obj_is_valid(object))
+    {
+        object->pad_left = pad;
+    }
+}
+
+void lv_obj_set_style_pad_right(lv_obj_t *object, int32_t pad, int selector)
+{
+    (void)selector;
+    if (lv_obj_is_valid(object))
+    {
+        object->pad_right = pad;
+    }
 }
 
 void lv_obj_set_style_pad_row(lv_obj_t *object, int32_t pad, int selector)
