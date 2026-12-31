@@ -329,10 +329,9 @@ include_layers?,visible_only?}`（扁平字段查询，只返回匹配节点的�
 `sim.hit_test {x,y}`（最上层触摸目标）、`sim.query_geometry {x,y}` 或
 `{layer,path}`（坐标、内容区、点击区、滚动和溢出状态）、`sim.touch {action,x,y}`、
 `sim.key {button,action}`
-（press/release/click；此方法与 `--key <name>,<action>` 均使用 `ai`，`boot` 为
-HOME 兼容别名，Mosaico 另有 `F1`，没有软件 `POWER` 或 `F2`；按住满 1000 ms 的
-LVGL 时间产生一次长按，松手时省略单击）、`sim.screen_off`（请求熄屏，之后首次按
-AI 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
+（press/release/click；此方法与 `--key <name>,<action>` 在 Mosaico 上使用 `ai`（F1）
+和 `boot`（F2），在 S3/P4 上使用 `boot`（F1）和 `power`（F2）。按住满 1000 ms 的
+LVGL 时间产生一次长按，松手时省略单击）、`sim.screen_off`（请求熄屏，Mosaico 可按 AI 或 BOOT 键唤醒）、`sim.navigate {app}`（投 mailbox，不阻塞）、`sim.apps`
 （已注册 App 列表，另含 `active_page`、`page_stack_valid`、
 `page_stack_transitioning`、`page_stack_stable` 和完整的保留 `music_pages` 栈；
 普通模式同步查询 UI worker，CI 在每步和 idle 等待后刷新 UI worker 捕获，避免步骤

@@ -3,10 +3,10 @@
     "steps": [
         {"cmd": "set_time", "epoch": 1785888119},
         {"cmd": "wait_text", "text": "欢迎使用 MicroTech"},
-        {"cmd": "key", "button": "boot", "action": "click"},
+        {"cmd": "key", "button": "home", "action": "click"},
         {"cmd": "step", "times": 30},
-        {"cmd": "key", "button": "boot", "action": "click"},
-        {"cmd": "key", "button": "boot", "action": "click"},
+        {"cmd": "key", "button": "home", "action": "click"},
+        {"cmd": "key", "button": "home", "action": "click"},
         {"cmd": "step", "times": 30},
         {"cmd": "assert_result", "method": "sim.switcher", "params": {"get": true}, "expect": {"visible": false}},
         {"cmd": "drag", "x0": 160, "y0": 2, "x1": 160, "y1": 360, "steps": 8, "hold_steps": 1, "settle_ms": 495},

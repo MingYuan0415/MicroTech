@@ -1063,13 +1063,10 @@ class Runner:
             self.call('sim.step', {'ms': int(step.get('settle_ms', 330))})
         elif cmd == 'key':
             button = step['button']
-            if self.product == 'mosaico_reference' and button == 'power':
-                # Shared scenarios request a display toggle or a menu hold.
-                # On Mosaico exercise the PM request and the actual AI wake path.
-                if step['action'] == 'click' and self.call('sim.pm', {'get': True})['pm_state'] < 2:
-                    self.call('sim.screen_off')
-                    return
-                button = 'ai'
+            if button == 'home':
+                button = 'ai' if self.product == 'mosaico_reference' else 'boot'
+            elif self.product == 'mosaico_reference' and button == 'power':
+                button = 'boot'
             self.call('sim.key', {'button': button, 'action': step['action']})
         elif cmd == 'set_power':
             self.call('sim.set_power', {k: step[k] for k in

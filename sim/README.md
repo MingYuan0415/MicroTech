@@ -420,10 +420,10 @@ max_nodes?}` (one path subtree), `sim.hit_test {x,y}` (topmost touch target),
 `sim.query_geometry {x,y}` or `{layer,path}` (coords, content coords, click
 area, scroll and overflow state), `sim.touch {action,x,y}`,
 `sim.key {button,action}` (press/release/click; this and
-`--key <name>,<action>` use `ai` with `boot` as a HOME compatibility alias and
-`F1` on Mosaico, with no software `POWER` or `F2`; holding for 1000 ms of LVGL
+`--key <name>,<action>` use `ai` (F1) and `boot` (F2) on Mosaico,
+`boot` (F1) and `power` (F2) on S3/P4. Holding for 1000 ms of LVGL
 time emits one long press and suppresses the release click),
-`sim.screen_off` (requests display off, then the first AI key wakes),
+`sim.screen_off` (requests display off, then AI or BOOT wakes the display on Mosaico),
 `sim.navigate {app}` (posts to
 the mailbox, does not block), `sim.apps` (the registered App list plus
 `active_page`, `page_stack_valid`, `page_stack_transitioning`,

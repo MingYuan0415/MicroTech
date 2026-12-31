@@ -1377,15 +1377,19 @@ static void _set_console_sleep(bool sleep)
 static void _test_wrist_and_timer_wake(void)
 {
     _test_reset();
-    const uint64_t key = UINT64_C(1) << 7;
+    const uint64_t boot = UINT64_C(1) << 61;
+    const uint64_t key = (UINT64_C(1) << 7) | boot;
     const uint64_t sensor = UINT64_C(1) << 2;
     s_test.wake_descriptor = (bsp_wakeup_descriptor_t)
     {
         .gpio_mask = key | sensor,
         .active_low_mask = key | sensor,
         .wrist_mask = sensor,
+        .digital_mask = boot,
     };
     system_pm_config_t config = _test_build_config(false, true, true, false);
+    assert(config.wake_source_count == 3 && config.wake_sources[2].gpio_num == 61);
+    assert(config.wake_sources[2].digital && !config.wake_sources[1].digital);
     s_test.power_ops.console_active = _console_active;
     s_test.power_ops.set_console_sleep = _set_console_sleep;
     assert(app_runtime_pm_prepare_power(BSP_CAPABILITY_POWER | BSP_CAPABILITY_MOTOR) == ESP_OK);
@@ -1432,10 +1436,14 @@ static void _test_wrist_and_timer_wake(void)
     event.gpio_num = 2;
     config.wake_callback(&event, NULL);
     assert(s_reason == POWER_WAKE_WRIST);
-    event.gpio_wakeup_mask = key;
+    event.gpio_wakeup_mask = UINT64_C(1) << 7;
     event.gpio_num = 7;
     config.wake_callback(&event, NULL);
     assert(s_reason == POWER_WAKE_KEY && s_background == 2 && s_refresh == 4);
+    event.gpio_wakeup_mask = boot;
+    event.gpio_num = 61;
+    config.wake_callback(&event, NULL);
+    assert(s_reason == POWER_WAKE_KEY && s_background == 2 && s_refresh == 5);
     event.reason = SYSTEM_PM_WAKE_REASON_SLEEP_ERROR;
     config.wake_callback(&event, NULL);
     assert(s_reason == POWER_WAKE_FAILED && s_background == 3);
@@ -1448,14 +1456,14 @@ static void _test_wrist_and_timer_wake(void)
     assert(s_reason == POWER_WAKE_FAILED && s_background == 4);
     event.gpio_num = 2;
     config.wake_callback(&event, NULL);
-    assert(s_reason == POWER_WAKE_FAILED && s_background == 4 && s_refresh == 8);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 4 && s_refresh == 9);
     event.gpio_wakeup_mask = 0;
     event.gpio_num = SYSTEM_PM_WAKE_SOURCE_NONE;
     config.wake_callback(&event, NULL);
-    assert(s_reason == POWER_WAKE_FAILED && s_background == 5 && s_refresh == 9);
+    assert(s_reason == POWER_WAKE_FAILED && s_background == 5 && s_refresh == 10);
     const test_call_t wakes[] =
     {
-        TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE,
+        TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE,
         TEST_CALL_SYSTEM_WAKE, TEST_CALL_SYSTEM_WAKE
     };
     _test_expect_trace(wakes, TEST_ARRAY_SIZE(wakes));

@@ -347,17 +347,36 @@ void sim_bsp_poll_keys(void)
     pthread_mutex_unlock(&s_input_lock);
 }
 
+bool sim_bsp_parse_key(const char *name, sim_key_t *key)
+{
+    if (name == NULL || key == NULL)
+    {
+        return false;
+    }
+    if (strcmp(name, MT_PRODUCT_AI_KEY ? "ai" : "boot") == 0)
+    {
+        *key = SIM_KEY_HOME;
+        return true;
+    }
+    if (strcmp(name, MT_PRODUCT_AI_KEY ? "boot" : "power") == 0)
+    {
+        *key = SIM_KEY_POWER;
+        return true;
+    }
+    return false;
+}
+
 esp_err_t sim_bsp_key(sim_key_t key, sim_key_action_t action)
 {
     unsigned int index;
     app_manager_key_t mapped;
 
-    if (key != SIM_KEY_BOOT && (MT_PRODUCT_AI_KEY || key != SIM_KEY_POWER))
+    if (key != SIM_KEY_HOME && key != SIM_KEY_POWER)
     {
         return ESP_ERR_INVALID_ARG;
     }
-    index = (key == SIM_KEY_BOOT) ? 0U : 1U;
-    mapped = (key == SIM_KEY_BOOT) ? APP_MANAGER_KEY_HOME : APP_MANAGER_KEY_POWER;
+    index = (key == SIM_KEY_HOME) ? 0U : 1U;
+    mapped = (key == SIM_KEY_HOME) ? APP_MANAGER_KEY_HOME : APP_MANAGER_KEY_POWER;
 
     pthread_mutex_lock(&s_input_lock);
     if (s_input_cb == NULL)
@@ -375,12 +394,9 @@ esp_err_t sim_bsp_key(sim_key_t key, sim_key_action_t action)
             s_input_cb(mapped, APP_MANAGER_KEY_EVENT_DOWN, s_input_user);
         }
     }
-    else if (action == SIM_KEY_ACTION_RELEASE)
+    else if (action == SIM_KEY_ACTION_RELEASE && s_key_pressed[index])
     {
-        if (s_key_pressed[index])
-        {
-            _sim_bsp_key_check_long(index, lv_tick_get());
-        }
+        _sim_bsp_key_check_long(index, lv_tick_get());
         s_input_cb(mapped, APP_MANAGER_KEY_EVENT_UP, s_input_user);
         if (!s_key_long_sent[index])
         {

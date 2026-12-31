@@ -275,10 +275,10 @@ static void _pump_sdl(const sim_options_t *opt, SDL_Window *window)
             const bool down = event.type == SDL_KEYDOWN;
             if (event.key.keysym.sym == SDLK_F1)
             {
-                (void)sim_bsp_key(SIM_KEY_BOOT, down ? SIM_KEY_ACTION_PRESS
+                (void)sim_bsp_key(SIM_KEY_HOME, down ? SIM_KEY_ACTION_PRESS
                                   : SIM_KEY_ACTION_RELEASE);
             }
-            else if (!MT_PRODUCT_AI_KEY && event.key.keysym.sym == SDLK_F2)
+            else if (event.key.keysym.sym == SDLK_F2)
             {
                 (void)sim_bsp_key(SIM_KEY_POWER, down ? SIM_KEY_ACTION_PRESS
                                   : SIM_KEY_ACTION_RELEASE);
@@ -590,20 +590,19 @@ int main(int argc, char **argv)
         {
             continue;
         }
-        if (strcmp(kname, "boot") != 0 && strcmp(kname, MT_PRODUCT_AI_KEY ? "ai" : "power") != 0)
+        sim_key_t key;
+        if (!sim_bsp_parse_key(kname, &key))
         {
             fprintf(stderr, "sim key unavailable: %s\n", kname);
             rc = EXIT_FAILURE;
             continue;
         }
-        const sim_key_t key = (strcmp(kname, "power") == 0)
-                              ? SIM_KEY_POWER : SIM_KEY_BOOT;
         if (strcmp(kact, "click") == 0)
         {
             (void)sim_bsp_key(key, SIM_KEY_ACTION_PRESS);
             _script_advance(opt.ci, 3);
             (void)sim_bsp_key(key, SIM_KEY_ACTION_RELEASE);
-            if (key == SIM_KEY_BOOT)
+            if (key == SIM_KEY_HOME)
             {
                 /* Single-click home resolves after the double-click window
                  * in real time; wait, then drain the resulting action. */

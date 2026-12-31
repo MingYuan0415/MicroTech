@@ -2673,13 +2673,13 @@
           "name": "power_menu",
           "fresh": true,
           "seed": [
-            {"cmd": "key", "button": "power", "action": "press"},
+            {"cmd": "key", "button": "power", "action": "press", "by_product": {"mosaico_reference": {"button": "ai"}}},
             {"cmd": "step", "times": 45},
-            {"cmd": "key", "button": "power", "action": "release"},
+            {"cmd": "key", "button": "power", "action": "release", "by_product": {"mosaico_reference": {"button": "ai"}}},
             {"cmd": "step", "times": 10}
           ],
           "expect_modal": ["电源菜单", "关机", "重启", "取消"],
-          "expect_absent": ["请松开电源键"],
+          "expect_absent": ["请松开电源键", "请松开 AI 键", "请松开 BOOT 键"],
           "single_line": ["电源菜单", "关机", "重启", "取消"]
         },
         {
@@ -7798,6 +7798,7 @@
             "expect_visible": [
               "按键设置",
               "AI 键",
+              "BOOT 键",
               "单击",
               "双击",
               "长按",
@@ -7811,31 +7812,18 @@
         "settings/keys/power": {
           "replace": {
             "seed": [
-              {
-                "cmd": "tap_text",
-                "text": "长按"
-              },
-              {
-                "cmd": "step",
-                "ms": 330
-              }
+              {"cmd": "tap_text", "text": "BOOT 键"},
+              {"cmd": "step", "ms": 330}
             ],
-            "expect_visible": [
-              "选择动作",
-              "AI 键 · 长按",
-              "电源菜单"
-            ],
-            "single_line": [
-              "AI 键 · 长按",
-              "电源菜单"
-            ]
+            "expect_visible": ["AI 键", "BOOT 键", "开关屏幕", "无操作"],
+            "single_line": ["BOOT 键", "开关屏幕", "无操作"]
           }
         },
         "settings/keys/reset_sheet": {
           "replace": {
             "expect_visible": [
               "恢复默认按键",
-              "AI 键的单击、双击、长按将恢复默认行为。",
+              "AI 键和 BOOT 键的单击、双击、长按将恢复默认行为。",
               "取消"
             ]
           }

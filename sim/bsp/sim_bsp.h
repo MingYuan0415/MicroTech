@@ -24,7 +24,7 @@
 /** @brief Logical keys mirrored from the board contract. */
 typedef enum
 {
-    SIM_KEY_BOOT = 0,
+    SIM_KEY_HOME = 0,
     SIM_KEY_POWER,
 } sim_key_t;
 
@@ -48,6 +48,13 @@ const bsp_display_port_t *sim_bsp_display_port(void);
 const bsp_screen_ops_t *sim_bsp_screen_ops(void);
 /** @brief Bit mask satisfying the app_runtime capability gate. */
 bsp_capabilities_t sim_bsp_capabilities(void);
+/**
+ * @brief Resolve a physical button name for the selected product.
+ * @param name is the CLI or agent button name.
+ * @param key receives the logical key on success.
+ * @return True for a button present on the product.
+ */
+bool sim_bsp_parse_key(const char *name, sim_key_t *key);
 /** @brief Inject one physical key edge into the input bridge. */
 esp_err_t sim_bsp_key(sim_key_t key, sim_key_action_t action);
 /** @brief Register the app-manager input callback bridge (once). */

@@ -112,7 +112,7 @@
   },
   {
    "cmd": "key",
-   "button": "boot",
+   "button": "home",
    "action": "click"
   },
   {"cmd": "wait_text", "text": "应用"},

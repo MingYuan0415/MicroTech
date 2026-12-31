@@ -1175,16 +1175,12 @@ static cJSON *_handle(cJSON *request, bool *ok)
                                   params, "action") : NULL;
         const char *btn = cJSON_GetStringValue(button);
         const char *act = cJSON_GetStringValue(action);
-        const bool valid_button = (btn != NULL) &&
-                                  ((strcmp(btn, "boot") == 0) ||
-                                   (MT_PRODUCT_AI_KEY ? strcmp(btn, "ai") == 0 :
-                                    strcmp(btn, "power") == 0));
+        sim_key_t key;
+        const bool valid_button = sim_bsp_parse_key(btn, &key);
         const bool valid_action = (act != NULL) &&
                                   ((strcmp(act, "press") == 0) ||
                                    (strcmp(act, "release") == 0) ||
                                    (strcmp(act, "click") == 0));
-        const sim_key_t key = ((btn != NULL) && (strcmp(btn, "power") == 0))
-                              ? SIM_KEY_POWER : SIM_KEY_BOOT;
         *ok = valid_button && valid_action;
         if (*ok)
         {

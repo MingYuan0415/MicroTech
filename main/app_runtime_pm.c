@@ -863,6 +863,7 @@ esp_err_t app_runtime_pm_build_system_config(system_pm_config_t *config,
         system_pm_wake_source_t *source =
             &config->wake_sources[config->wake_source_count++];
         source->gpio_num = gpio;
+        source->digital = (descriptor.digital_mask & bit) != 0;
         if (descriptor.wrist_mask & bit)
         {
             source->confirm = _confirm_wrist_wake;

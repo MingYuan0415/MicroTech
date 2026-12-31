@@ -44,9 +44,10 @@ your choice after a restart. Swipe left on any face to see up to four favorite a
 AI on Mosaico or HOME on S3/P4 to return to the watch face. From there,
 click again to open the app grid. Double-click for recent tasks. Long-press
 AI on Mosaico or POWER on S3/P4 for “关机” or “重启”, then confirm.
-Customize these gestures in “系统设置” → “按键设置”. On Mosaico the first
-AI press after screen off wakes the display. POWER is hardware-controlled
-and BOOT is available for download recovery.
+On Mosaico, click BOOT to turn the screen off or wake it. The first AI
+press after screen off only wakes the display. Customize both keys in
+“系统设置” → “按键设置”. Hardware controls POWER. Holding BOOT at power-on
+selects download recovery.
 
 **P4** · Weather, Music and Control Center
 
@@ -101,7 +102,7 @@ can turn off while the CPU stays awake for reconnection. Turning Bluetooth
 off preserves the pairing and allows standby once services are idle. You can
 shut down or restart with the phone connected.
 
-On Mosaico, press AI or raise your wrist to wake the display. “显示与电源”
+On Mosaico, either key or a wrist raise can wake the display. “显示与电源”
 controls wrist wake and face-down screen-off. “声音与触感” controls vibration
 and its intensity. Countdown and focus alerts can vibrate with the screen
 off. An open USB serial console with DTR asserted keeps the CPU awake.
@@ -185,7 +186,7 @@ SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 ```
 
 Choose `1` to launch, `1` for `home`, then `2` for offline mode. Click and drag
-to simulate touch. **F1** acts as AI on Mosaico. On S3 and P4,
+to simulate touch. **F1** and **F2** act as AI and BOOT on Mosaico. On S3 and P4,
 **F1** and **F2** act as HOME and POWER. This session starts
 without the sample forecast. Choose `0` in the terminal to stop the simulator.
 
