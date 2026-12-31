@@ -11,16 +11,22 @@ preemption. The public interface is in
 - `audio_service_acquire(kind, &lease)` establishes the owner and starts DMA only
   on success. The handle remains `audio_service_lease_t { uint32_t token;
   uint32_t generation; }`; both fields must match.
+- `audio_service_acquire_output(output, config, &lease)` uses the same exclusive
+  slot for external PLAYBACK. The service copies the input PCM format and
+  retains the endpoint descriptor for the lease lifetime. Start and stop run
+  under the service lock. Stop also releases resources after a failed start.
+  Gain changes are nonblocking and can overlap a write. A lease owner may
+  poll the optional nonblocking `buffered()` callback before releasing the output.
 - RECORD and MAINTENANCE may read and write; PLAYBACK is write-only. When busy,
   the call returns `ESP_ERR_INVALID_STATE`; it neither queues nor stops an
   existing consumer.
 - `write_leased/read_leased` check initialization, two-field identity, RUNNING,
   admission, and permission inside the same mutex region, and register the
-  in-flight I/O; the BSP is called outside the lock and the reference is returned
+  in-flight I/O. The selected endpoint runs outside the lock and the reference is returned
   afterwards. A stale handle therefore cannot enter a new stream across
   release/reacquire.
 - An I/O rejected by the service zeroes the non-empty transferred output. An
-  admitted BSP call may report partial progress on timeout or another error;
+  admitted endpoint call may report partial progress on timeout or another error;
   consumers must continue from the untransferred tail and must not replay data
   already sent.
 - Only the current owner may release. The owner is cleared only on success; a
@@ -81,6 +87,10 @@ without a second stop; a suspend in READY is a no-op with `resume_required=false
   READY/ERROR has an owner. Uninitialized, SUSPENDING, and ERROR with no owner
   return INVALID_STATE.
 
+A failed external resume calls the endpoint's stop callback and leaves the
+owner suspended in READY. A retry uses its original descriptor, configuration
+and lease. Release from this state clears the owner.
+
 ## Production Consumers and PM
 
 - `main/app_runtime.c` supplies start-up PCM/volume/mute/PA policy and manages
@@ -96,11 +106,15 @@ without a second stop; a suspend in READY is a no-op with `resume_required=false
   be reused only after a successful reap; a failed release keeps the session for
   open/close to retry. Double mute still holds the lease and supplies 20 ms of
   PCM.
-- `music_service`: online playback uses PLAYBACK. It configures the decoded
-  source rate/channel/bit depth before acquire, restores the product default
-  format after release, and keeps the lease independent of music App page
-  lifecycle; playback continues with the screen off while the system PM guard
-  blocks standby.
+- `music_service` uses PLAYBACK independently of the music page. Board playback
+  sets the decoded format and restores the product default after release.
+  A connected Mosaico headset receives music through the external endpoint.
+  Switching routes reopens the lease at the next unwritten PCM frame. Headset
+  loss pauses the current request, even during URL resolution. Manual resume
+  uses the selected route. At a natural track end the decoder waits up to one
+  second for buffered output. Pause, stop and route changes interrupt that
+  wait. Both routes allow screen-off playback while the
+  system PM guard blocks standby.
 - `main/app_runtime_pm.c` is the actual suspend/resume caller. The system drains
   audio before sleep, the lease is retained across suspend, and resume after wake
   or a sleep rollback is called by PM according to the restore marker — not by the

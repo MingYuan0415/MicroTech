@@ -219,6 +219,20 @@ elseif(MT_BOARD_ID STREQUAL "waveshare_esp32_p4_wifi6_touch_lcd_3_5")
             MYNEWT_VAL_BLE_RESTART_PAIR=0)
     endif()
 elseif(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
+    # Bluedroid's default service table omits the LE CoC registration
+    # alongside GATT, AVDTP and AVCTP in the dual-mode build.
+    idf_component_get_property(_bt_component bt COMPONENT_LIB)
+    target_compile_definitions(${_bt_component} PRIVATE BTM_SEC_MAX_SERVICE_RECORDS=8)
+
+    # Serialize LE CoC requests with HCI completions on the BTU queue.
+    idf_component_get_property(_bt_dir bt COMPONENT_DIR)
+    set_property(SOURCE "${_bt_dir}/common/btc/core/btc_task.c" TARGET_DIRECTORY ${_bt_component}
+        APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_btc_dispatch.h")
+    # Keep one manual RX credit per queued SDU, including fragmented writes.
+    set_property(SOURCE "${_bt_dir}/host/bluedroid/stack/l2cap/l2c_main.c"
+        TARGET_DIRECTORY ${_bt_component}
+        APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_coc_credit.h")
+
     # These two translation units allocate the SPI transaction pool and the
     # LVGL bridge read by the completion ISR. Keep all other allocators intact.
     function(mt_mosaico_internal_calloc component source)
@@ -229,13 +243,6 @@ elseif(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
     endfunction()
     mt_mosaico_internal_calloc(esp_lcd spi/esp_lcd_panel_io_spi.c)
     mt_mosaico_internal_calloc(espressif__esp_lvgl_adapter src/display/bridge/v9/lvgl_bridge_v9.c)
-
-    # Keep the same peripheral-only Device Link pairing policy on native BLE.
-    if(CONFIG_BT_NIMBLE_MAX_BONDS EQUAL 1)
-        idf_component_get_property(_bt_component bt COMPONENT_LIB)
-        target_compile_options(${_bt_component} PRIVATE -Wno-array-bounds)
-        target_compile_definitions(${_bt_component} PRIVATE MYNEWT_VAL_BLE_RESTART_PAIR=0)
-    endif()
 else()
     message(FATAL_ERROR "The selected MicroTech board has no root build profile")
 endif()

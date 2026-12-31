@@ -13,6 +13,9 @@
 
 每个 `product.cmake` 声明 `MT_PRODUCT_ID`、`MT_PRODUCT_BOARD`、`MT_PRODUCT_DESIGN_TARGET`、`MT_PRODUCT_SERVICE_CAPABILITIES`、产品 radio 策略字段、`MT_PRODUCT_APPS`、`MT_PRODUCT_REQUIRED_APPS` 与 `MT_PRODUCT_FIRMWARE_REQUIRES`。面板、平台、系统待机和 hosted radio 等板卡事实由所选板卡清单继承，产品清单不再重复声明；解析器会把它们写入生成的产品 profile，并校验板卡事实与 App 需求。产品可以增加 `radio` 这类服务能力，但板卡必须声明 `MT_BOARD_RADIO_SUPPORTED`。SD 与 NAND 共用媒体能力。
 
+`mosaico_reference` 同时声明 `radio` 和 `bt_headset`。解析器生成
+`MT_PRODUCT_HAS_BT_HEADSET`，在固件和模拟器中启用蓝牙耳机页面。
+
 解析器从所选板卡的 `MT_BOARD_DISPLAY_PROFILE` 头文件读取 `BOARD_LCD_HOR_RES`、
 `BOARD_LCD_VER_RES`，以 `MT_PRODUCT_PANEL_WIDTH` 和 `MT_PRODUCT_PANEL_HEIGHT`
 向图片构建流程和模拟器传递实际像素尺寸。`MT_PRODUCT_DEVICE_PANEL` 保留为面板说明文字。

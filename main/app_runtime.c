@@ -28,8 +28,8 @@
 #include "power_service.h"
 #include "battery_service.h"
 #include "app_runtime_battery.h"
-#include "ble_nimble_port.h"
-#include "ble_nimble_port_revoke_journal.h"
+#include "ble_runtime.h"
+#include "ble_revoke_journal.h"
 #include "device_link_file.h"
 #include "device_link_service.h"
 #include "factory_reset_service.h"
@@ -552,6 +552,19 @@ static esp_err_t _app_runtime_stop_active_services(void)
         }
         s_ownership.time_subscription = EVENT_BUS_SUB_HANDLE_INVALID;
     }
+    /* The App Manager has closed its pairing pages. Stop the shared host
+     * and its AVRCP worker before releasing the music and audio services. */
+    if (s_ownership.device_link_attempted)
+    {
+        result = device_link_service_deinit(
+                     DEVICE_LINK_SERVICE_WAIT_FOREVER);
+        if (result != ESP_OK)
+        {
+            return result;
+        }
+        s_ownership.device_link_attempted = false;
+        app_runtime_pm_set_device_link_participant(false);
+    }
     if (s_ownership.music_attempted)
     {
         result = music_service_deinit();
@@ -593,19 +606,6 @@ static esp_err_t _app_runtime_stop_active_services(void)
             return result;
         }
         s_ownership.recorder_attempted = false;
-    }
-    /* Device Link is stopped after the App Manager so pages that own a
-     * Device Link session can still close their windows during teardown. */
-    if (s_ownership.device_link_attempted)
-    {
-        result = device_link_service_deinit(
-                     DEVICE_LINK_SERVICE_WAIT_FOREVER);
-        if (result != ESP_OK)
-        {
-            return result;
-        }
-        s_ownership.device_link_attempted = false;
-        app_runtime_pm_set_device_link_participant(false);
     }
     if (s_ownership.connectivity_owned)
     {
@@ -966,10 +966,10 @@ static esp_err_t _app_runtime_start_foundations(void)
     bool revoke = false;
     if (!s_factory_reset_pending)
     {
-        result = ble_nimble_port_revoke_journal_pending(&revoke);
+        result = ble_revoke_journal_pending(&revoke);
         if (result == ESP_ERR_INVALID_RESPONSE)
         {
-            result = ble_nimble_port_revoke_journal_begin();
+            result = ble_revoke_journal_begin();
             revoke = true;
         }
         if (result != ESP_OK)
@@ -1691,7 +1691,7 @@ static esp_err_t _app_runtime_start_device_link(
     {
         const device_link_file_config_t files =
         {
-#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2
+#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2 && CONFIG_BT_BLE_L2CAP_COC_MAX_CHAN < 2
             .activity = app_network_file_activity,
 #endif
             .wallpaper_info = _app_runtime_wallpaper_info,
@@ -1710,7 +1710,7 @@ static esp_err_t _app_runtime_start_device_link(
         return result;
     }
     s_ownership.network_started = true;
-    device_link.runtime_port = ble_nimble_port_get();
+    device_link.runtime_port = ble_runtime_port_get();
     device_link.startup_mode = s_factory_reset_pending ?
                                DEVICE_LINK_SERVICE_STARTUP_FACTORY_RESET_GATED :
                                DEVICE_LINK_SERVICE_STARTUP_NORMAL;

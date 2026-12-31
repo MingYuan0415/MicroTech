@@ -1,3 +1,6 @@
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+    #include "host_bt_headset.h"
+#endif
 #include "host_device_link_service.h"
 
 #include "device_link_confirmation.h"
@@ -58,6 +61,9 @@ void host_device_link_service_reset(void)
     s_device_link.confirm_count = 0U;
     s_device_link.last_confirmation_token = 0U;
     (void)pthread_mutex_unlock(&s_device_link.lock);
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+    host_bt_headset_set("idle");
+#endif
 }
 
 unsigned host_device_link_service_open_count(void)
@@ -113,6 +119,9 @@ esp_err_t host_device_link_service_publish_status(
     (void)pthread_mutex_lock(&s_device_link.lock);
     s_device_link.status = *status;
     (void)pthread_mutex_unlock(&s_device_link.lock);
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+    host_bt_headset_enable(status->enabled);
+#endif
     return event_bus_publish(
                DEVICE_LINK_SERVICE_MSG,
                DEVICE_LINK_SERVICE_MSG_SUB_TYPE_STATUS_SNAPSHOT,
@@ -183,6 +192,9 @@ esp_err_t device_link_service_set_enabled(bool enabled, uint32_t timeout_ms)
     _host_device_link_next_generation_locked();
     status = s_device_link.status;
     (void)pthread_mutex_unlock(&s_device_link.lock);
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+    host_bt_headset_enable(enabled);
+#endif
     return event_bus_publish(
                DEVICE_LINK_SERVICE_MSG,
                DEVICE_LINK_SERVICE_MSG_SUB_TYPE_STATUS_SNAPSHOT,

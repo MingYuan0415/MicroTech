@@ -30,6 +30,10 @@ that service. The product resolver validates board facts and App
 requirements against the board manifest. SD and NAND share the same media
 capability.
 
+`mosaico_reference` declares `bt_headset` alongside `radio`. The resolver
+emits `MT_PRODUCT_HAS_BT_HEADSET` for the Bluetooth headset page in both
+firmware and the simulator.
+
 For image exports and simulator geometry, the resolver reads
 `BOARD_LCD_HOR_RES` and `BOARD_LCD_VER_RES` from the selected board's
 `MT_BOARD_DISPLAY_PROFILE` header. It passes the pixel dimensions to CMake

@@ -382,10 +382,15 @@ generation；`svc` 同时返回目标路径列表、operation_id/pending/last_er
  `sim.control_center {get?|action: show|hide}`（控制中心可见性/打开/关闭；顶部下拉手势
  也可用 `sim.touch` 的 `down`/`move`/`up` 或 CLI 的 `--swipe` 复现）、
 `sim.set_bluetooth {available?,enabled?,bound?,active?,client_connected?,window_remaining_ms?,
-authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?}`、
+authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?,repair_needed?,headset?}`、
 `sim.offer_pairing {token?,passkey?}`、`sim.exit`。客户端：
 `python3 sim/tools/simctl.py <command>`；查询客户端还接受
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。
+
+在 Mosaico 上，`sim.set_bluetooth` 的 `headset` 支持 `idle`、`scanning`、
+`empty`、`found`、`connecting`、`connected`、`reconnecting`、`failed` 和 `disabled`。
+未绑定手机时可用 `repair_needed` 显示升级提示。
+[耳机场景](ci/scenarios/mosaico_reference/headset.json) 使用模拟设备验证设置页导航和操作。
 
 `sim.set_compass` 模拟 Mosaico 的两颗磁力计。`heading` 为顺时针角度，省略时为 0 度，
 取值必须在 `[0,360)` 内。CLI 命令为

@@ -316,6 +316,11 @@ list(APPEND SIM_APP_SOURCES
     "ports/sim_network_runtime.c"
     "${MIDDLEWARE}/recorder_service/src/recorder_service.c")
 
+if("bt_headset" IN_LIST MT_PRODUCT_SERVICE_CAPABILITIES)
+    list(APPEND SIM_APP_SOURCES "stubs/host_bt_headset.c"
+         "${MIDDLEWARE}/bt_headset_service/src/bt_headset_list.c")
+endif()
+
 # App-private headers, expanded from the same product selection.
 set(SIM_APP_INCLUDE_DIRS ${MT_PRODUCT_APP_INCLUDE_DIRS})
 # Some simulator-only glue includes App-private headers for optional products
@@ -437,6 +442,8 @@ target_include_directories(microtech_sim PRIVATE
     "${MIDDLEWARE}/wifi_service/src"
     "${MIDDLEWARE}/connectivity_manager/src"
     "${MIDDLEWARE}/device_link/include"
+    "${MIDDLEWARE}/bt_headset_service/include"
+    "${MIDDLEWARE}/bt_headset_service/src"
     "${MIDDLEWARE}/device_link_service/include"
     "${MIDDLEWARE}/device_link_service/src"
     "${MIDDLEWARE}/factory_reset_service/include"

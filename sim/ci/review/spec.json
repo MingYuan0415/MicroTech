@@ -1899,6 +1899,13 @@
       "page": "bluetooth",
       "states": [
         {
+          "name": "unbound",
+          "fresh": true,
+          "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": false, "active": false}],
+          "expect_visible": ["未绑定", "配对手机"],
+          "expect_absent": ["解除绑定", "蓝牙耳机"]
+        },
+        {
           "name": "unavailable",
           "pre_seed": [{"cmd": "set_bluetooth", "available": false}],
           "expect_visible": ["不可用", "蓝牙不可用"],
@@ -2136,6 +2143,63 @@
           "allow_disabled": [
             "配对手机"
           ]
+        }
+      ]
+    },
+    {
+      "app": "settings",
+      "page": "headset",
+      "states": [
+        {
+          "name": "scanning",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "scanning"}],
+          "expect_visible": ["蓝牙耳机", "正在搜索附近的耳机"],
+          "allow_disabled": ["0x5780"]
+        },
+        {
+          "name": "empty",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "empty"}],
+          "expect_visible": ["未发现附近的耳机"],
+          "expect_absent": ["我的耳机", "附近设备"]
+        },
+        {
+          "name": "nearby",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "found"}],
+          "expect_visible": ["我的耳机", "Studio Buds", "已配对", "附近设备", "Travel Pods", "点按连接"],
+          "single_line": ["Studio Buds", "Travel Pods"]
+        },
+        {
+          "name": "connecting",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "connecting"}],
+          "expect_visible": ["Studio Buds", "正在连接"],
+          "allow_disabled": ["0x5780"]
+        },
+        {
+          "name": "connected",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "connected"}],
+          "expect_visible": ["我的耳机", "Studio Buds", "已连接 · 音乐输出", "附近设备"]
+        },
+        {
+          "name": "manage",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "connected"}, {"cmd": "step", "ms": 330}, {"cmd": "tap_text", "text": "Studio Buds"}],
+          "expect_visible": ["管理耳机", "断开连接", "忽略此设备", "取消"]
+        },
+        {
+          "name": "reconnecting",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "reconnecting"}],
+          "expect_visible": ["Studio Buds", "正在重连 · 第 2 次"],
+          "allow_disabled": ["0x5780"]
+        },
+        {
+          "name": "failed",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "failed"}],
+          "expect_visible": ["连接失败", "Studio Buds"]
+        },
+        {
+          "name": "disabled",
+          "seed": [{"cmd": "set_bluetooth", "enabled": false, "headset": "disabled"}],
+          "expect_visible": ["请返回蓝牙设置，开启蓝牙"],
+          "allow_disabled": ["0x5780"]
         }
       ]
     },
@@ -7800,6 +7864,13 @@
   "product_overrides": {
     "mosaico_reference": {
       "states": {
+        "settings/bluetooth/unbound": {
+          "replace": {
+            "pre_seed": [{"cmd": "set_bluetooth", "enabled": true, "bound": false, "active": false, "repair_needed": true}],
+            "expect_visible": ["未绑定", "蓝牙耳机", "手机需重新配对", "请先在手机上取消与 MT 的配对", "配对手机"],
+            "expect_absent": ["解除绑定"]
+          }
+        },
         "settings/root/hub": {
           "replace": {
             "expect_visible": ["系统设置", "显示与电源", "电池", "声音与触感", "Wi-Fi", "蓝牙", "连接向导", "按键设置", "设备状态", "关于与维护"]
@@ -8072,6 +8143,7 @@
     },
     "p4_reference": {
       "skip_pages": [
+        "settings/headset",
         "level/root"
       ],
       "states": {
@@ -8087,11 +8159,13 @@
     },
     "s3_reference": {
       "skip_pages": [
+        "settings/headset",
         "camera/preview"
       ]
     },
     "minimal": {
       "skip_pages": [
+        "settings/headset",
         "camera/preview",
         "album/main",
         "album/viewer"

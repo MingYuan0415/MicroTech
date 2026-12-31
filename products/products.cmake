@@ -165,7 +165,7 @@ endfunction()
 
 function(mt_validate_product_capabilities board_capabilities service_capabilities)
     foreach(capability IN LISTS service_capabilities)
-        if(NOT capability STREQUAL "radio")
+        if(NOT capability STREQUAL "radio" AND NOT capability STREQUAL "bt_headset")
             message(FATAL_ERROR
                 "Product ${MT_PRODUCT_ID} declares unsupported service capability '${capability}'")
         endif()
@@ -267,6 +267,9 @@ endfunction()
 
 function(mt_product_write_header output_file)
     set(app_definitions "")
+    if("bt_headset" IN_LIST MT_PRODUCT_SERVICE_CAPABILITIES)
+        string(APPEND app_definitions "#define MT_PRODUCT_HAS_BT_HEADSET 1\n")
+    endif()
     set(app_checks "")
     foreach(app_id IN LISTS MT_PRODUCT_SELECTED_APP_IDS)
         if(app_id STREQUAL "common")

@@ -1105,7 +1105,7 @@ class Runner:
                         'authenticated', 'control_ready', 'recovery_pending',
                         'fast_reconnect', 'activity_flags',
                         'binding_unknown', 'revoke_pending', 'revoke_error',
-                        'window_remaining_ms') if k in step})
+                        'window_remaining_ms', 'headset', 'repair_needed') if k in step})
         elif cmd == 'offer_pairing':
             self.call('sim.offer_pairing',
                       {k: step[k] for k in ('token', 'passkey') if k in step})

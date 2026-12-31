@@ -65,6 +65,9 @@
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     #include "sim_fakes_camera.h"
 #endif
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+    #include "host_bt_headset.h"
+#endif
 #include "host_device_link_service.h"
 #include "host_wifi_port.h"
 #include "connectivity_manager.h"
@@ -1577,6 +1580,7 @@ static cJSON *_handle(cJSON *request, bool *ok)
         const cJSON *policy_error = cJSON_GetObjectItemCaseSensitive(
                                         params, "policy_error");
         const cJSON *bound = cJSON_GetObjectItemCaseSensitive(params, "bound");
+        status.repair_needed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "repair_needed"));
         status.binding_unknown = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "binding_unknown"));
         status.revoke_pending = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "revoke_pending"));
         const cJSON *revoke_error = cJSON_GetObjectItemCaseSensitive(params, "revoke_error");
@@ -1662,6 +1666,13 @@ static cJSON *_handle(cJSON *request, bool *ok)
         status.confirmation_token = 0U;
         status.generation = status.generation + 1U;
         *ok = (host_device_link_service_publish_status(&status) == ESP_OK);
+#if defined(MT_PRODUCT_HAS_BT_HEADSET)
+        const cJSON *headset = cJSON_GetObjectItemCaseSensitive(params, "headset");
+        if (*ok && cJSON_IsString(headset))
+        {
+            *ok = host_bt_headset_set(headset->valuestring);
+        }
+#endif
     }
     else if (strcmp(method, "sim.offer_pairing") == 0)
     {

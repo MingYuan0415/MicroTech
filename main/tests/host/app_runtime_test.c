@@ -13,8 +13,8 @@
 #if defined(MT_PRODUCT_HAS_CAMERA_APP)
     #include "camera_service.h"
 #endif
-#include "ble_nimble_port.h"
-#include "ble_nimble_port_revoke_journal.h"
+#include "ble_runtime.h"
+#include "ble_revoke_journal.h"
 #include "device_link_file.h"
 #include "device_link_network.h"
 #include "network_service.h"
@@ -885,13 +885,13 @@ esp_err_t chore_service_deinit(uint32_t timeout_ms)
     return _test_result(TEST_EVENT_CHORE_DEINIT);
 }
 
-esp_err_t ble_nimble_port_revoke_journal_begin(void)
+esp_err_t ble_revoke_journal_begin(void)
 {
     s_test.revoke_pending = true;
     return ESP_OK;
 }
 
-esp_err_t ble_nimble_port_revoke_journal_pending(bool *pending)
+esp_err_t ble_revoke_journal_pending(bool *pending)
 {
     *pending = s_test.revoke_pending;
     return ESP_OK;
@@ -1565,7 +1565,7 @@ static const ble_runtime_host_port_t s_test_runtime_port =
     .deinit = NULL,
 };
 
-const ble_runtime_host_port_t *ble_nimble_port_get(void)
+const ble_runtime_host_port_t *ble_runtime_port_get(void)
 {
     return &s_test_runtime_port;
 }
@@ -1938,7 +1938,7 @@ static void _test_successful_lifecycle(void)
     assert(!s_test.weather_network_ready);
     s_phone(true, true);
     assert(s_route == NETWORK_ROUTE_PHONE && s_test.weather_network_ready);
-#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2
+#if CONFIG_BT_NIMBLE_L2CAP_COC_MAX_NUM < 2 && CONFIG_BT_BLE_L2CAP_COC_MAX_CHAN < 2
     assert(s_file_activity);
     s_file_activity(true);
     assert(!s_test.weather_network_ready && s_route == NETWORK_ROUTE_PHONE);

@@ -1,0 +1,11 @@
+# ESP-IDF partition table (Mosaico, 16 MB flash)
+# - Single factory app, no OTA
+# - res: read-only resources (fonts/images), mmap assets with FATFS fallback
+# - data: runtime generated files, LittleFS preferred
+# Name,     Type, SubType,   Offset,   Size,    Flags
+nvs,        data, nvs,       0x9000,   24K,
+phy_init,   data, phy,       0x11000,  4K,
+factory,    app,  factory,   0x20000,  5M,
+res,        data, fat,       0x520000, 9M,
+data,       data, littlefs,  0xe20000, 1856K,
+coredump,   data, coredump,  0xff0000, 64K,

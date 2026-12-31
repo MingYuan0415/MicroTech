@@ -171,6 +171,16 @@ target_include_directories(test_cross_layer PRIVATE
     "${MIDDLEWARE}/factory_reset_service/include"
     "${MIDDLEWARE}/ble_runtime/include"
 )
+if("bt_headset" IN_LIST MT_PRODUCT_SERVICE_CAPABILITIES)
+    target_sources(test_cross_layer PRIVATE
+        "${PROJECT_ROOT}/sim/stubs/host_bt_headset.c"
+        "${MIDDLEWARE}/bt_headset_service/src/bt_headset_list.c")
+    target_include_directories(test_cross_layer PRIVATE
+        "${MIDDLEWARE}/bt_headset_service/include"
+        "${MIDDLEWARE}/bt_headset_service/src"
+        "${PROJECT_ROOT}/sim/stubs/include")
+endif()
+
 target_include_directories(test_presentation PRIVATE
     host/include
     "${APP_CORE}/include"

@@ -83,7 +83,8 @@ when the screen turns off.
 | Item | ESP32-S31 · Mosaico | ESP32-S3 | ESP32-P4 |
 | --- | --- | --- | --- |
 | Panel | 480×480 AMOLED | 368×448 AMOLED | 320×480 IPS LCD |
-| Wi-Fi / BLE | Built in | Built in | ESP32-C6 over SDIO |
+| Bluetooth | Bluedroid · BLE, A2DP Source, AVRCP Target | NimBLE · BLE | NimBLE · BLE |
+| Wi-Fi | Built in | Built in | ESP32-C6 over SDIO |
 | Audio | ES8311 | ES8311 | ES8311 |
 | Files | 128 MB SPI NAND | SPI SD | SDMMC |
 | Idle power modes | Screen off and CPU standby | Screen off and CPU standby | Screen off |
@@ -207,8 +208,22 @@ guides. Use the port assigned on your system.
 python3 tools/agent/mt.py device status --port /dev/ttyACM0 --probe
 ```
 
-**First installation replaces the entire 16 MiB NOR**, including the previous
-firmware, settings and data partitions. Use this command only for migration.
+**Updating a Mosaico running the NimBLE build.** Back up your local
+`sdkconfig`, regenerate it from the S31 defaults and reapply your service
+settings. Flash the partition table, app and resources together on the first update.
+The [Mosaico layout](partitions_16m_mosaico.csv) allocates 5 MiB for the app
+and 9 MiB for resources, with NVS and user data at their existing offsets.
+
+```sh
+python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --monitor
+```
+
+If the board was paired, the first Bluetooth start retires its old phone
+binding. Forget MT in the phone’s Bluetooth settings and pair again.
+
+**Installing MicroTech over the factory system.** The following command
+replaces the entire 16 MiB NOR, including the factory firmware, settings and
+data partitions.
 
 ```sh
 python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --initialize-nor --monitor
@@ -283,6 +298,17 @@ When a paired phone reconnects, Bluetooth settings and Control Center show
 and download files on the media volume. With wallpaper support, a client can also apply
 a photo to “照片时钟” or restore the lighthouse.
 
+### Connect Bluetooth headphones on Mosaico
+
+Enable Bluetooth, put the headphones in pairing mode and select them under
+“系统设置” → “蓝牙” → “蓝牙耳机”. Mosaico sends music to one headset and
+keeps the BLE phone connection available. It remembers the last five headsets.
+Select one manually after a restart. Leaving this page stops discovery.
+
+If the headset disconnects, music pauses. Resume manually on the connected
+headset or the onboard speaker. Playback, track and volume controls are
+available on compatible headphones. Recording and games use onboard audio.
+
 ### Optional online services
 
 Weather and Music prefer Wi-Fi. If Wi-Fi disconnects or transfers repeatedly
@@ -308,7 +334,8 @@ from `weather_service`. A separate `recorder_service` keeps writing audio
 to the media volume when you switch apps.
 
 Each build packages the selected fonts and images in `res`. Notes use the
-separate `data` partition in the [16 MB partition table](partitions_16m_single_app_res_data.csv).
+separate `data` partition on [Mosaico](partitions_16m_mosaico.csv) and
+[S3/P4](partitions_16m_single_app_res_data.csv).
 For a compact example, see [`minimal`](products/minimal/product.cmake).
 This S3 test product includes only Home, Menu and Settings, with the radio
 disabled.

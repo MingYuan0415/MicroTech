@@ -48,7 +48,8 @@ MicroTech 是一套基于 ESP-IDF 的触屏固件，适配乐鑫 ESP-Mosaico 和
 | 项目 | ESP32-S31 · Mosaico | ESP32-S3 | ESP32-P4 |
 | --- | --- | --- | --- |
 | 屏幕 | 480×480 AMOLED | 368×448 AMOLED | 320×480 IPS LCD |
-| Wi-Fi / BLE | 内置 | 内置 | 通过 SDIO 连接 ESP32-C6 |
+| 蓝牙 | Bluedroid · BLE、A2DP Source、AVRCP Target | NimBLE · BLE | NimBLE · BLE |
+| Wi-Fi | 内置 | 内置 | 通过 SDIO 连接 ESP32-C6 |
 | 音频 | ES8311 | ES8311 | ES8311 |
 | 文件存储 | 128 MB SPI NAND | SPI SD 卡 | SDMMC |
 | 空闲时的节电方式 | 息屏、CPU 待机 | 息屏、CPU 待机 | 息屏 |
@@ -129,7 +130,15 @@ SIM_MUSIC_BACKEND=fake python3 sim/dev.py
 python3 tools/agent/mt.py device status --port /dev/ttyACM0 --probe
 ```
 
-**首次迁移会覆盖整块 16 MiB NOR，清除原固件、设置和数据分区。** 仅在需要切换到独立 MicroTech 固件时使用以下命令。
+**升级运行 NimBLE 版 MicroTech 的 Mosaico。** 先备份本地 `sdkconfig`，用 S31 默认配置重新生成，恢复各项服务配置后构建。第一次更新需一起烧录分区表、应用和资源。[Mosaico 分区表](partitions_16m_mosaico.csv) 为应用分配 5 MiB、资源分配 9 MiB，沿用原有 NVS 和用户数据分区的地址。
+
+```sh
+python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --monitor
+```
+
+如果升级前已配对，首次开启蓝牙时设备会清理旧的手机绑定。请在手机的蓝牙设置中取消与 MT 的配对，再重新配对。
+
+**从出厂系统首次安装 MicroTech。** 以下命令会覆盖整块 16 MiB NOR，清除出厂固件、设置和数据分区。
 
 ```sh
 python3 tools/agent/mt.py device flash --port /dev/ttyACM0 --yes --initialize-nor --monitor
@@ -165,6 +174,12 @@ idf.py flash monitor
 
 已绑定的手机重新连接时，蓝牙设置页和控制中心会在认证期间显示「正在验证」，自动恢复期间显示「正在恢复」，认证通过后显示「已连接」。支持文件传输的客户端可以上传和下载媒体卷中的文件。若客户端支持壁纸设置，还可以从手机更换「照片时钟」的壁纸或恢复默认的灯塔插画。
 
+### Mosaico 连接蓝牙耳机
+
+开启蓝牙，让耳机进入配对模式，在「系统设置」→「蓝牙」→「蓝牙耳机」中选择耳机。Mosaico 可以向一副耳机播放音乐，同时通过 BLE 连接手机。设备记住最近使用的五副耳机，重启后手动选择。离开此页会停止搜索。
+
+耳机断开后音乐暂停。手动恢复时，音乐通过已连接的耳机或板载扬声器播放。支持遥控的耳机可以控制播放、切歌和音量。录音和游戏使用板载音频。
+
 ### 可选的在线服务
 
 天气和音乐优先使用 Wi-Fi。Wi-Fi 断开或连续传输失败时，若已绑定的手机开启并授权了网络共享，新请求可以通过手机联网。可在「系统设置」→「设备状态」→「联网方式」查看[当前连接方式](assets/readme/p4-phone-route.png)。
@@ -176,7 +191,7 @@ idf.py flash monitor
 
 [架构图](assets/readme/architecture-zh.svg)展示了应用和服务如何连接开发板或模拟器。应用管理器负责导航和页面生命周期。表盘和天气应用从 `weather_service` 读取同一份天气数据。录音由 `recorder_service` 负责，切换应用后仍会继续写入媒体卷。
 
-构建时，所选字体和图片会打包进 `res` 分区。备忘录保存在独立的 `data` 分区，详见 [16 MB 分区表](partitions_16m_single_app_res_data.csv)。想了解如何裁剪应用，可以参考 S3 的测试产品 [`minimal`](products/minimal/product.cmake)。它只包含表盘、应用目录和设置，关闭了无线功能。
+构建时，所选字体和图片会打包进 `res` 分区。备忘录保存在独立的 `data` 分区，详见 [Mosaico 分区表](partitions_16m_mosaico.csv)和 [S3/P4 分区表](partitions_16m_single_app_res_data.csv)。想了解如何裁剪应用，可以参考 S3 的测试产品 [`minimal`](products/minimal/product.cmake)。它只包含表盘、应用目录和设置，关闭了无线功能。
 
 | 想了解的内容 | 阅读入口 |
 | --- | --- |

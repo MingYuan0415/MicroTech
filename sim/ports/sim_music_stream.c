@@ -487,6 +487,21 @@ esp_err_t music_stream_play(const char *url, uint32_t duration_ms,
     return ESP_OK;
 }
 
+bool music_stream_set_output(const struct audio_service_output *output, uint32_t hold_generation)
+{
+    (void)output;
+    if (hold_generation)
+    {
+        music_stream_pause(true);
+    }
+    return false;
+}
+
+void music_stream_release_paused_audio(void)
+{
+    /* The simulator playback worker owns its host lease. */
+}
+
 esp_err_t music_stream_pause(bool pause)
 {
     if (!s_stream.initialized)
