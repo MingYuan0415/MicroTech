@@ -473,6 +473,7 @@ static esp_err_t _test_sd_mount(const bsp_sd_config_t *config)
     assert(config != NULL);
     assert(strcmp(config->mount_point, MT_PRODUCT_INTERNAL_STORAGE ? "/media" : "/sdcard") == 0);
     s_test.format_requested = config->format_if_mount_failed;
+    s_test.sd_mounted = s_test.sd_mount_result == ESP_OK;
     return s_test.sd_mount_result;
 }
 
@@ -2375,7 +2376,6 @@ static void _test_sd_mount_error_exposes_cleanup_handle(void)
         .allocation_unit_size = 16U * 1024U,
     };
     s_test.sd_mount_result = ESP_FAIL;
-    s_test.sd_mounted = false;
     void *handle = NULL;
     assert(s_test.sd_mount_ops.mount(s_test.sd_mount_ops.context,
                                      &config,
@@ -2387,6 +2387,17 @@ static void _test_sd_mount_error_exposes_cleanup_handle(void)
                                            handle));
     assert(s_test.sd_mount_ops.unmount(s_test.sd_mount_ops.context,
                                        handle) == ESP_OK);
+
+    /* A failed NAND refresh can be retried through the normal mount path. */
+    s_test.sd_mount_result = ESP_OK;
+    handle = NULL;
+    assert(s_test.sd_mount_ops.mount(s_test.sd_mount_ops.context, &config,
+                                     SD_STORAGE_SERVICE_MOUNT_NORMAL, &handle) == ESP_OK);
+    assert(!s_test.format_requested);
+    assert(s_test.sd_mount_ops.is_mounted(s_test.sd_mount_ops.context, handle));
+    assert(s_test.sd_mount_ops.unmount(s_test.sd_mount_ops.context, handle) == ESP_OK);
+
+    s_test.sd_mount_result = ESP_FAIL;
     assert(s_test.sd_mount_ops.mount(s_test.sd_mount_ops.context, &config,
                                      SD_STORAGE_SERVICE_MOUNT_RECOVER_FORMAT, &handle) == ESP_FAIL);
     assert(s_test.format_requested);
