@@ -6,6 +6,12 @@ CONFIG_SPIRAM_SPEED_250M=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_320=y
 CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y
 
+# SPI3 (LCD), SPI2 (NAND) and DVP need all three AXI GDMA RX
+# channels. IDF 6.1 hardware AES and SHA retain a shared TX/RX pair
+# after their first DMA transfer.
+CONFIG_MBEDTLS_HARDWARE_AES=n
+CONFIG_MBEDTLS_HARDWARE_SHA=n
+
 # One BLE phone and one BR/EDR audio sink share the native controller.
 CONFIG_BT_NIMBLE_ENABLED=n
 CONFIG_BT_BLUEDROID_ENABLED=y
