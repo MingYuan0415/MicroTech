@@ -66,6 +66,7 @@ typedef struct sim_stream
 } sim_stream_t;
 
 static sim_stream_t s_stream;
+static uint32_t s_hold_generation;
 
 static void _sndfile_close(sim_sndfile_api_t *api)
 {
@@ -104,10 +105,14 @@ static bool _sndfile_open(sim_sndfile_api_t *api)
 static void _set_status(music_playback_state_t state,
                         music_service_failure_t failure)
 {
-    atomic_store_explicit(&s_stream.public_state, (int)state,
-                          memory_order_release);
     if (pthread_mutex_lock(&s_stream.lock) == 0)
     {
+        if ((state == MUSIC_PLAYBACK_BUFFERING || state == MUSIC_PLAYBACK_PLAYING) &&
+                atomic_load(&s_stream.pause))
+        {
+            state = MUSIC_PLAYBACK_PAUSED;
+        }
+        atomic_store(&s_stream.public_state, state);
         s_stream.status.state = state;
         s_stream.status.failure = failure;
         pthread_mutex_unlock(&s_stream.lock);
@@ -426,6 +431,7 @@ esp_err_t music_stream_init(uint32_t priority)
 
 esp_err_t music_stream_deinit(void)
 {
+    s_hold_generation = 0;
     if (!s_stream.initialized)
     {
         return ESP_OK;
@@ -469,10 +475,16 @@ esp_err_t music_stream_play(const char *url, uint32_t duration_ms,
     command->duration_ms = duration_ms;
     command->generation = generation;
     atomic_store_explicit(&s_stream.stop, false, memory_order_release);
-    atomic_store_explicit(&s_stream.pause, false, memory_order_release);
+    const bool paused = s_hold_generation == generation;
+    atomic_store(&s_stream.pause, paused);
     pthread_mutex_lock(&s_stream.lock);
     s_stream.active_generation = generation;
-    s_stream.status.generation = generation;
+    s_stream.status = (music_stream_status_t)
+    {
+        .generation = generation,
+        .state = paused ? MUSIC_PLAYBACK_PAUSED : MUSIC_PLAYBACK_BUFFERING,
+    };
+    atomic_store(&s_stream.public_state, s_stream.status.state);
     pthread_mutex_unlock(&s_stream.lock);
     pthread_t thread;
     if (pthread_create(&thread, NULL, _stream_task, command) != 0)
@@ -492,7 +504,7 @@ bool music_stream_set_output(const struct audio_service_output *output, uint32_t
     (void)output;
     if (hold_generation)
     {
-        music_stream_pause(true);
+        music_stream_set_paused(hold_generation, true);
     }
     return false;
 }
@@ -502,14 +514,24 @@ void music_stream_release_paused_audio(void)
     /* The simulator playback worker owns its host lease. */
 }
 
-esp_err_t music_stream_pause(bool pause)
+bool music_stream_set_paused(uint32_t generation, bool paused)
 {
-    if (!s_stream.initialized)
+    s_hold_generation = paused ? generation : 0;
+    if (s_stream.initialized)
     {
-        return ESP_ERR_INVALID_STATE;
+        pthread_mutex_lock(&s_stream.lock);
+        if (paused || s_stream.active_generation == generation)
+        {
+            atomic_store(&s_stream.pause, paused);
+            if (s_stream.status.state != MUSIC_PLAYBACK_IDLE)
+            {
+                s_stream.status.state = paused ? MUSIC_PLAYBACK_PAUSED : MUSIC_PLAYBACK_BUFFERING;
+                atomic_store(&s_stream.public_state, s_stream.status.state);
+            }
+        }
+        pthread_mutex_unlock(&s_stream.lock);
     }
-    atomic_store_explicit(&s_stream.pause, pause, memory_order_release);
-    return ESP_OK;
+    return false;
 }
 
 esp_err_t music_stream_stop(void)

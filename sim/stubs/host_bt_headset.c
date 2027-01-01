@@ -47,6 +47,7 @@ static void _disconnect(void)
     s_status.avrcp = false;
     s_status.attempt = 0;
     s_status.last_error = ESP_OK;
+    s_status.failed_operation = BT_HEADSET_OP_NONE;
 }
 
 void host_bt_headset_enable(bool enabled)
@@ -69,7 +70,8 @@ bool host_bt_headset_set(const char *state)
 {
     static const char *const modes[] =
     {
-        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed", "cleanup", "disabled", "unsaved",
+        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed",
+        "cleanup", "disabled", "unsaved", "forget_failed", "scan_failed", "media_failed",
     };
     size_t i = 0;
     while (i < sizeof(modes) / sizeof(modes[0]) && strcmp(state, modes[i]))
@@ -91,16 +93,20 @@ bool host_bt_headset_set(const char *state)
         s_status.state = BT_HEADSET_CONNECTED;
         s_status.target = s_peers[0];
         s_status.avrcp = true;
-        s_status.last_error = ESP_FAIL;
+        s_status.failed_operation = BT_HEADSET_OP_SAVE;
     }
     else if (s_status.enabled && strcmp(state, "idle") && strcmp(state, "empty") && !s_status.scanning)
     {
         s_status.saved[s_status.saved_count++] = s_peers[0];
         _discover();
-        if (!strcmp(state, "connected"))
+        if (!strcmp(state, "connected") || !strcmp(state, "media_failed"))
         {
             s_status.state = BT_HEADSET_CONNECTED;
             s_status.avrcp = true;
+            if (!strcmp(state, "media_failed"))
+            {
+                s_status.failed_operation = BT_HEADSET_OP_MEDIA;
+            }
         }
         else if (!strcmp(state, "reconnecting"))
         {
@@ -113,17 +119,30 @@ bool host_bt_headset_set(const char *state)
         }
         else if (!strcmp(state, "failed"))
         {
-            s_status.last_error = ESP_FAIL;
+            s_status.failed_operation = BT_HEADSET_OP_CONNECT;
+        }
+        else if (!strcmp(state, "forget_failed"))
+        {
+            s_status.failed_operation = BT_HEADSET_OP_FORGET;
+        }
+        else if (!strcmp(state, "scan_failed"))
+        {
+            s_status.nearby_count = 0;
+            s_status.failed_operation = BT_HEADSET_OP_SCAN;
         }
         else if (!strcmp(state, "cleanup"))
         {
             s_status.bond_cleanup_pending = true;
-            s_status.last_error = ESP_FAIL;
+            s_status.failed_operation = BT_HEADSET_OP_CLEANUP;
         }
-        if (s_status.state != BT_HEADSET_IDLE || s_status.last_error)
+        if (s_status.state != BT_HEADSET_IDLE || s_status.failed_operation == BT_HEADSET_OP_CONNECT)
         {
             s_status.target = s_peers[0];
         }
+    }
+    if (s_status.failed_operation != BT_HEADSET_OP_NONE)
+    {
+        s_status.last_error = ESP_FAIL;
     }
     _publish();
     return true;
@@ -164,7 +183,11 @@ esp_err_t bt_headset_scan(bool active)
     }
     if (active && !s_status.scanning)
     {
-        s_status.last_error = ESP_OK;
+        if (s_status.failed_operation != BT_HEADSET_OP_SAVE)
+        {
+            s_status.last_error = ESP_OK;
+            s_status.failed_operation = BT_HEADSET_OP_NONE;
+        }
         _discover();
     }
     s_status.scanning = active && s_status.scanning;
@@ -187,6 +210,7 @@ esp_err_t bt_headset_connect(const bt_headset_address_t *address)
     s_status.state = BT_HEADSET_CONNECTED;
     s_status.avrcp = true;
     s_status.last_error = ESP_OK;
+    s_status.failed_operation = BT_HEADSET_OP_NONE;
     bt_headset_remember(&s_status, &s_status.target);
     return _publish();
 }

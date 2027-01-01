@@ -2202,6 +2202,23 @@
           "expect_visible": ["连接失败", "Studio Buds"]
         },
         {
+          "name": "forget_failed",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "forget_failed"}],
+          "expect_visible": ["忽略设备失败，请重试", "Studio Buds", "已配对"],
+          "expect_absent": ["连接失败"]
+        },
+        {
+          "name": "scan_failed",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "scan_failed"}],
+          "expect_visible": ["搜索失败，请重新搜索"],
+          "expect_absent": ["连接失败"]
+        },
+        {
+          "name": "media_failed",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "media_failed"}],
+          "expect_visible": ["耳机播放失败，请重新播放", "已连接 · 音乐输出"]
+        },
+        {
           "name": "cleanup",
           "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "cleanup"}],
           "expect_visible": ["耳机配对信息待清理", "Travel Pods"]

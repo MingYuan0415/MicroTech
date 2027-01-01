@@ -512,7 +512,8 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?,
 
 On Mosaico, `sim.set_bluetooth` accepts `headset` values `idle`, `scanning`,
 `empty`, `found`, `connecting`, `connected`, `unsaved`, `reconnecting`, `failed`,
-`cleanup` and `disabled`. The `unsaved` peer stays connected across scans after
+`forget_failed`, `scan_failed`, `media_failed`, `cleanup` and `disabled`.
+The `unsaved` peer stays connected across scans after
 a failed history write. Use `repair_needed` with an unbound phone to show the upgrade hint.
 The [headset scenario](ci/scenarios/mosaico_reference/headset.json) exercises
 settings navigation and controls with simulated peers.
