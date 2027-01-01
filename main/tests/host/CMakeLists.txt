@@ -205,14 +205,13 @@ set(MAIN_PRODUCT_TEST_INCLUDE_DIRS
     ../../../layers/middleware/components/music_service/include
 )
 
-add_executable(app_runtime_pm_test
+set(APP_RUNTIME_PM_TEST_SOURCES
     app_runtime_pm_test.c
     ../../app_runtime_pm.c
     timer_service_fake.c
     music_service_fake.c
 )
-target_compile_definitions(app_runtime_pm_test PRIVATE MT_PRODUCT_HAS_CAMERA_APP=1)
-target_include_directories(app_runtime_pm_test PRIVATE
+set(APP_RUNTIME_PM_TEST_INCLUDES
     ../../../layers/middleware/components/camera_service/include
     fakes
     ../..
@@ -238,9 +237,21 @@ target_include_directories(app_runtime_pm_test PRIVATE
     ../../../layers/middleware/components/weather_service/include
     ../../../layers/middleware/components/music_service/include
 )
-target_link_libraries(app_runtime_pm_test PRIVATE Threads::Threads)
-configure_main_host_target(app_runtime_pm_test)
-add_main_host_test(app_runtime_pm_test app_runtime_pm_test)
+foreach(target app_runtime_pm_test app_runtime_pm_s31_test)
+    add_executable(${target} ${APP_RUNTIME_PM_TEST_SOURCES})
+    target_compile_definitions(${target} PRIVATE MT_PRODUCT_HAS_CAMERA_APP=1)
+    target_include_directories(${target} PRIVATE ${APP_RUNTIME_PM_TEST_INCLUDES})
+    target_link_libraries(${target} PRIVATE Threads::Threads)
+    configure_main_host_target(${target})
+    add_main_host_test(${target} ${target})
+endforeach()
+target_compile_definitions(app_runtime_pm_s31_test PRIVATE CONFIG_IDF_TARGET_ESP32S31=1)
+target_sources(app_runtime_pm_s31_test PRIVATE
+    ../../../layers/middleware/components/network_service/src/network_service.c)
+target_include_directories(app_runtime_pm_s31_test PRIVATE
+    ../../../layers/middleware/components/network_service/include
+    ../../../layers/middleware/components/sd_storage_service/include
+    ../../../layers/middleware/components/system_pm/tests/host/fakes/include)
 
 add_executable(app_runtime_power_test
     app_runtime_power_test.c

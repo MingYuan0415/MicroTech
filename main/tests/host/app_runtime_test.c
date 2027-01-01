@@ -1063,6 +1063,11 @@ void app_runtime_pm_set_audio_participant(bool enabled)
     s_test.audio_participant = enabled;
 }
 
+void app_runtime_pm_set_battery_participant(bool enabled)
+{
+    (void)enabled;
+}
+
 void app_runtime_pm_set_time_participant(bool enabled)
 {
     s_test.time_participant = enabled;

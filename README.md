@@ -101,16 +101,20 @@ folder in “相册”.
 **Mosaico standby.** After the standby delay, an idle authenticated BLE
 connection or reconnect advertisement allows automatic light sleep. The
 display runs at full CPU frequency. Idle Wi-Fi can pause until a request
-or screen wake restores the saved policy. An active USB host blocks automatic
-light sleep even with the serial console closed. An open serial console with
+needs it or the screen wakes. A phone transfer can keep using BLE while
+Wi-Fi stays paused. An active Wi-Fi connection with unsaved credentials
+or an active USB host blocks timed standby. An open serial console with
 DTR asserted also blocks manual standby. If you connect USB during standby,
 wake the display to let the host enumerate the serial port.
 
 With standby enabled and Bluetooth off or the phone unpaired, Mosaico
 can enter deep sleep after 30 continuous minutes of screen-off time.
-Active work and running or paused countdown, focus and stopwatch sessions
-defer deep sleep. A deep wake starts the firmware again. Use AI or an
-enabled wrist raise. BOOT can wake the display from light sleep.
+Active work and unsaved drafts after a Notes write failure defer deep
+sleep. A running or paused countdown, focus session or stopwatch also
+delays entry. After a failed deep sleep attempt, the minimum retry
+delay increases from 30 seconds to 2 minutes and then 10 minutes. Waking
+the display resets the delay. AI or an enabled wrist raise starts the
+firmware again after deep sleep. BOOT can wake the display from light sleep.
 
 On Mosaico, either key or a wrist raise can wake the display. “显示与电源”
 controls wrist wake and face-down screen-off. “声音与触感” controls vibration

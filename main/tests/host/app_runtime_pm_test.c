@@ -14,6 +14,14 @@
 #include "time_service.h"
 #include "timer_service.h"
 #include "weather_service.h"
+#if CONFIG_IDF_TARGET_ESP32S31
+    #include "app_product_config.h"
+    #include "bsp_mosaico_sleep.h"
+    #include "bsp_usb_console.h"
+    #include "esp_sleep.h"
+    #include "esp_system.h"
+    #include "network_service.h"
+#endif
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -614,9 +622,11 @@ esp_err_t app_manager_haptics_get(bool *enabled, uint8_t *strength)
     return ESP_OK;
 }
 
+static int64_t s_timer_deadline_us = 2345678;
+
 int64_t timer_service_next_deadline_us(void)
 {
-    return 2345678;
+    return s_timer_deadline_us;
 }
 
 void timer_service_notify_wake(void)
@@ -1476,6 +1486,374 @@ static void _test_wrist_and_timer_wake(void)
     _test_expect_trace(resume, TEST_ARRAY_SIZE(resume));
 }
 
+#if CONFIG_IDF_TARGET_ESP32S31
+extern int64_t host_timer_now_us;
+
+static const uint64_t s_ai = UINT64_C(1) << 7;
+static const uint64_t s_boot = UINT64_C(1) << 61;
+static const uint64_t s_sensor = UINT64_C(1) << 2;
+static app_product_config_t s_product;
+static timer_service_snapshot_t s_timers;
+static connectivity_manager_status_snapshot_t s_wifi;
+static device_link_service_status_t s_link;
+static bool s_retention;
+static bool s_usb_host;
+static bool s_automatic;
+static bool s_idle;
+static bool s_wifi_paused;
+static bool s_leased;
+static bool s_held;
+static unsigned s_flushes;
+static unsigned s_windows;
+static esp_err_t s_begin_result;
+static esp_err_t s_end_result;
+static esp_err_t s_flush_result;
+static esp_err_t s_sync_result;
+static esp_err_t s_hold_result;
+
+int esp_reset_reason(void)
+{
+    return ESP_RST_DEEPSLEEP;
+}
+
+uint32_t esp_sleep_get_wakeup_causes(void)
+{
+    return BIT(ESP_SLEEP_WAKEUP_EXT1);
+}
+
+uint64_t esp_sleep_get_ext1_wakeup_status(void)
+{
+    return s_ai;
+}
+
+const app_product_config_t *app_product_config_get(void)
+{
+    return &s_product;
+}
+
+int32_t app_manager_pm_get_standby_delay_ms(void)
+{
+    return 5000;
+}
+
+bool app_manager_pm_can_deep_sleep(void)
+{
+    return !s_retention;
+}
+
+bool bsp_usb_bus_active(void)
+{
+    return s_usb_host;
+}
+
+esp_err_t timer_service_get_snapshot(timer_service_snapshot_t *snapshot)
+{
+    *snapshot = s_timers;
+    return ESP_OK;
+}
+
+time_service_quality_t time_service_get_quality(void)
+{
+    return TIME_SERVICE_QUALITY_INVALID;
+}
+
+esp_err_t battery_service_flush(uint32_t timeout_ms)
+{
+    assert(timeout_ms == 250 && !s_leased);
+    ++s_flushes;
+    return s_flush_result;
+}
+
+static bool _mounted(void)
+{
+    return true;
+}
+
+static esp_err_t _sync_storage(void)
+{
+    assert(s_leased && !s_held);
+    return s_sync_result;
+}
+
+const bsp_media_ops_t *bsp_hal_get_media(void)
+{
+    static const bsp_media_ops_t ops = {.is_mounted = _mounted, .sync = _sync_storage};
+    return &ops;
+}
+
+esp_err_t sd_storage_service_shutdown_acquire(sd_storage_service_usage_t *usage)
+{
+    assert(!s_leased && !usage->token);
+    s_leased = true;
+    usage->token = 25;
+    return ESP_OK;
+}
+
+esp_err_t sd_storage_service_usage_release(const sd_storage_service_usage_t *usage)
+{
+    assert(s_leased && usage->token == 25 && !s_held);
+    s_leased = false;
+    return ESP_OK;
+}
+
+esp_err_t bsp_mosaico_prepare_deep_sleep(uint64_t *mask)
+{
+    assert((*mask & s_ai) && s_leased && !s_held);
+    s_held = s_hold_result == ESP_OK;
+    return s_hold_result;
+}
+
+void bsp_mosaico_abort_deep_sleep(void)
+{
+    assert(s_held);
+    s_held = false;
+}
+
+esp_err_t camera_service_get_status(camera_service_status_t *status)
+{
+    status->state = CAMERA_SERVICE_IDLE;
+    return ESP_OK;
+}
+
+bool device_link_service_can_idle(void)
+{
+    return s_link.bound && !s_link.activity_flags;
+}
+
+esp_err_t device_link_service_get_status(device_link_service_status_t *status)
+{
+    *status = s_link;
+    return ESP_OK;
+}
+
+esp_err_t connectivity_manager_get_status(connectivity_manager_status_snapshot_t *status)
+{
+    *status = s_wifi;
+    return ESP_OK;
+}
+
+void connectivity_manager_set_idle(bool idle)
+{
+    assert(s_wifi_paused != idle);
+    s_wifi_paused = idle;
+}
+
+esp_err_t power_service_get_gauge(power_gauge_snapshot_t *gauge)
+{
+    (void)gauge;
+    return ESP_FAIL;
+}
+
+void power_service_begin_idle(void)
+{
+    assert(s_idle);
+}
+
+void power_service_record_idle(int64_t us)
+{
+    assert(us == 123456 && !s_idle);
+    ++s_windows;
+}
+
+bool system_pm_idle_available(void)
+{
+    return s_automatic;
+}
+
+esp_err_t system_pm_idle_begin(uint64_t pins)
+{
+    assert(s_automatic && !s_idle && s_console_asleep);
+    assert(pins == (s_ai | s_boot | (s_wrist_armed ? s_sensor : 0)));
+    s_idle = s_begin_result == ESP_OK;
+    return s_begin_result;
+}
+
+esp_err_t system_pm_idle_end(system_pm_idle_stats_t *stats)
+{
+    assert(s_idle && s_console_asleep);
+    if (s_end_result == ESP_OK)
+    {
+        s_idle = false;
+        stats->sleep_us = 123456;
+        stats->elapsed_us = 129000;
+    }
+    return s_end_result;
+}
+
+static system_pm_config_t _mosaico_config(void)
+{
+    _test_reset();
+    s_test.wake_descriptor = (bsp_wakeup_descriptor_t)
+    {
+        .gpio_mask = s_ai | s_boot | s_sensor,
+        .active_low_mask = s_ai | s_boot | s_sensor,
+        .wrist_mask = s_sensor,
+        .digital_mask = s_boot,
+    };
+    s_test.power_ops.console_active = _console_active;
+    s_test.power_ops.set_console_sleep = _set_console_sleep;
+    system_pm_config_t config = _test_build_config(false, true, false, false);
+    assert(app_runtime_pm_prepare_power(BSP_CAPABILITY_POWER | BSP_CAPABILITY_MOTOR) == ESP_OK);
+    app_runtime_pm_open_admission();
+    return config;
+}
+
+static void _test_mosaico_connected(void)
+{
+    const system_pm_config_t config = _mosaico_config();
+    const app_manager_pm_callbacks_t cb = app_runtime_pm_get_callbacks();
+    const app_manager_standby_ops_t ops = app_runtime_pm_get_standby_ops();
+    app_runtime_pm_set_connectivity_participant(true);
+    app_runtime_pm_set_device_link_participant(true);
+    cb.state_changed(APP_MANAGER_PM_SCREEN_OFF, true);
+    s_usb_host = true;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!ops.is_standby_allowed() && !config.commit_guard(1, NULL));
+    assert(cb.idle(APP_MANAGER_IDLE_MANUAL) == ESP_OK);
+    assert(ops.is_standby_allowed() && config.commit_guard(1, NULL));
+    s_console_open = true;
+    assert(!ops.is_standby_allowed() && !config.commit_guard(1, NULL));
+    s_console_open = false;
+    s_usb_host = false;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(ops.request_standby() == ESP_OK);
+    s_usb_host = true;
+    assert(!config.commit_guard(1, NULL));
+    s_usb_host = false;
+
+    s_wifi.wifi_enabled = true;
+    s_wifi.ipv4_address = 1;
+    network_service_set_wifi(1);
+    assert(!ops.is_standby_allowed());
+    s_test.device_link_active = true;
+    s_link.bound = true;
+    s_link.authenticated = true;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused);
+    s_automatic = true;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused);
+    assert(network_service_acquire(0).route == NETWORK_ROUTE_WIFI);
+    s_wifi.profile_persisted = true;
+    s_begin_result = ESP_FAIL;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused);
+    s_begin_result = ESP_OK;
+    network_service_set_phone(true, false);
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(s_idle && s_console_asleep && s_wifi_paused);
+    assert(!ops.is_standby_allowed());
+    s_wifi.ipv4_address = 0;
+    network_service_set_wifi(0);
+    const network_status_t phone = network_service_request_begin(0);
+    assert(phone.route == NETWORK_ROUTE_PHONE);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_NETWORK;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && s_console_asleep && s_wifi_paused && s_windows == 1);
+    assert(network_service_get_status().generation == phone.generation);
+    network_service_request_end(phone.route);
+    s_link.activity_flags = 0;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(s_idle && s_console_asleep && s_wifi_paused);
+    s_end_result = ESP_FAIL;
+    assert(cb.idle(APP_MANAGER_IDLE_EXIT) == ESP_FAIL);
+    assert(s_idle && s_console_asleep && s_wifi_paused);
+    s_end_result = ESP_OK;
+    network_service_set_phone(false, false);
+    assert(network_service_request_begin(0).route == NETWORK_ROUTE_OFFLINE);
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 2);
+    host_timer_now_us = 30000000;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(s_idle && s_wifi_paused);
+    assert(cb.idle(APP_MANAGER_IDLE_EXIT) == ESP_OK);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 3);
+    network_service_reset();
+}
+
+static system_pm_wake_plan_t _wake_plan(const system_pm_config_t *config)
+{
+    system_pm_wake_plan_t plan = {.gpio_mask = s_ai | s_boot | s_sensor};
+    config->plan_wake(&plan, config->sleep_hook_context);
+    return plan;
+}
+
+static void _test_mosaico_deep(void)
+{
+    const system_pm_config_t config = _mosaico_config();
+    const app_manager_pm_callbacks_t cb = app_runtime_pm_get_callbacks();
+    app_runtime_pm_set_battery_participant(true);
+    s_product.deep_sleep_after_ms = 1800000;
+    s_haptics = false;
+    host_timer_now_us = 1000000;
+    const int64_t threshold = host_timer_now_us + INT64_C(1800000000);
+    cb.state_changed(APP_MANAGER_PM_SCREEN_OFF, true);
+    assert(_wake_plan(&config).deadline_us == threshold);
+    s_timers.countdown_state = TIMER_SERVICE_RUNNING;
+    s_timer_deadline_us = threshold - 5000000;
+    assert(_wake_plan(&config).deadline_us == threshold);
+    s_haptics = true;
+    assert(_wake_plan(&config).deadline_us == s_timer_deadline_us);
+    s_haptics = false;
+    host_timer_now_us = threshold;
+    s_timer_deadline_us = threshold + 6000000;
+    assert(_wake_plan(&config).deadline_us == s_timer_deadline_us);
+    s_timers.countdown_state = TIMER_SERVICE_IDLE;
+    s_timers.stopwatch_state = TIMER_SERVICE_PAUSED;
+    assert(_test_prepare(&config) == ESP_OK && !s_flushes);
+    assert(!_wake_plan(&config).deadline_us);
+    assert(_test_complete(&config) == ESP_OK);
+    s_timers.stopwatch_state = TIMER_SERVICE_IDLE;
+    s_retention = true;
+    assert(_test_prepare(&config) == ESP_OK && !s_flushes);
+    assert(!_wake_plan(&config).deep_sleep && !_wake_plan(&config).deadline_us);
+    assert(_test_complete(&config) == ESP_OK);
+    s_retention = false;
+
+    const int delays[] = {30, 120, 600, 600, 600};
+    for (unsigned i = 0; i < TEST_ARRAY_SIZE(delays); ++i)
+    {
+        _test_clear_trace();
+        s_flush_result = i == 0 ? ESP_ERR_TIMEOUT : ESP_OK;
+        s_sync_result = i == 1 ? ESP_FAIL : ESP_OK;
+        s_hold_result = i == 2 ? ESP_ERR_INVALID_STATE : ESP_OK;
+        if (i == 3)
+        {
+            _test_fail_once(TEST_CALL_CHORE_SUSPEND, ESP_FAIL);
+        }
+        if (i < 4)
+        {
+            assert(_test_prepare(&config) != ESP_OK);
+        }
+        else
+        {
+            assert(_test_prepare(&config) == ESP_OK && s_leased && s_held);
+            assert(_wake_plan(&config).deep_sleep);
+            s_timers.focus_state = TIMER_SERVICE_RUNNING;
+            assert(!config.commit_guard(2, NULL));
+            s_timers.focus_state = TIMER_SERVICE_IDLE;
+        }
+        assert(_test_complete(&config) == ESP_OK && !s_held && !s_leased);
+        cb.state_changed(APP_MANAGER_PM_SCREEN_OFF, true);
+        const int64_t retry = host_timer_now_us + delays[i] * INT64_C(1000000);
+        host_timer_now_us += 5000000;
+        assert(_test_prepare(&config) == ESP_OK && s_flushes == i + 1);
+        assert(!_wake_plan(&config).deep_sleep && _wake_plan(&config).deadline_us == retry);
+        assert(_test_complete(&config) == ESP_OK);
+        host_timer_now_us = retry;
+    }
+    cb.state_changed(APP_MANAGER_PM_ACTIVE, true);
+    cb.state_changed(APP_MANAGER_PM_SCREEN_OFF, true);
+    assert(_wake_plan(&config).deadline_us == host_timer_now_us + INT64_C(1800000000));
+    host_timer_now_us = _wake_plan(&config).deadline_us;
+    app_runtime_pm_set_battery_participant(false);
+    assert(_test_prepare(&config) == ESP_OK && s_flushes == TEST_ARRAY_SIZE(delays));
+    assert(_wake_plan(&config).deep_sleep && config.commit_guard(4, NULL));
+    assert(_test_complete(&config) == ESP_OK && !s_held && !s_leased);
+    assert(_wake_plan(&config).deadline_us == host_timer_now_us + 30000000);
+}
+#endif
+
 static void _test_standby_policy(void)
 {
     timer_service_snapshot_t snapshot = {0};
@@ -1559,6 +1937,10 @@ int main(void)
     _test_pending_recovery_before_prepare();
     _test_device_link_standby_participant();
     _test_wrist_and_timer_wake();
+#if CONFIG_IDF_TARGET_ESP32S31
+    _test_mosaico_connected();
+    _test_mosaico_deep();
+#endif
     app_runtime_pm_close_admission();
     app_runtime_pm_reset();
     return 0;

@@ -233,6 +233,8 @@ static void _test_wifi_probe_and_pinned_request(void)
 static void _test_request_pause_and_idle_grace(void)
 {
     network_service_reset();
+    assert(!network_service_wifi_parked());
+    assert(!network_service_request_wifi(1000));
     network_service_set_phone(true, false);
     network_service_set_wifi(0x0A000001U);
     const int64_t now = 1000LL;
@@ -250,15 +252,19 @@ static void _test_request_pause_and_idle_grace(void)
 
     network_status_t fallback = network_service_request_begin(now);
     assert(fallback.route == NETWORK_ROUTE_PHONE);
+    assert(!network_service_wifi_parked());
+    assert(!network_service_request_wifi(now));
     network_service_request_end(fallback.route);
     assert(network_service_wifi_idle(true, now));
 
     const int64_t demand_time = 2000LL;
     network_service_set_phone(false, false);
+    assert(network_service_wifi_parked());
     network_status_t offline = network_service_request_begin(demand_time);
     assert(offline.route == NETWORK_ROUTE_OFFLINE);
     network_service_request_end(offline.route);
     assert(!network_service_wifi_idle(true, demand_time + 29999LL));
+    assert(!network_service_wifi_parked());
     assert(network_service_wifi_idle(true, demand_time + 30000LL));
 
     network_service_wifi_idle(false, demand_time + 30000LL);

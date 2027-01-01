@@ -2753,6 +2753,13 @@ static bool _test_unsaved_link_profile_changes(void)
     CHECK(connectivity_manager_get_status(&status) == ESP_OK);
     CHECK(status.state == CONNECTIVITY_MANAGER_STATE_IP_READY && strcmp(status.connected_ssid, "Guest") == 0);
     CHECK(host_wifi_port_call_count(HOST_WIFI_PORT_STOP) == stops);
+    /* Without a saved profile the running station is the only copy of Guest. */
+    connectivity_manager_set_idle(true);
+    CHECK(!host_wifi_port_wait_calls(HOST_WIFI_PORT_STOP, stops + 1U, 100U));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.state == CONNECTIVITY_MANAGER_STATE_IP_READY && !status.profile_persisted);
+    CHECK(status.ipv4_address == UINT32_C(0x0100000a) && strcmp(status.connected_ssid, "Guest") == 0);
+    connectivity_manager_set_idle(false);
     CHECK(_submit_event(WIFI_SERVICE_PORT_EVENT_STA_DISCONNECTED,
                         WIFI_SERVICE_FAILURE_LINK_LOST, 0U) == ESP_OK);
     CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));

@@ -108,6 +108,9 @@ void app_runtime_pm_set_audio_participant(bool enabled);
 /** @brief Set whether RTC polling participates in sleep transactions. */
 void app_runtime_pm_set_time_participant(bool enabled);
 
+/** @brief Include battery history in the cold-sleep flush after successful startup. */
+void app_runtime_pm_set_battery_participant(bool enabled);
+
 /** @brief Set whether weather acquisition participates in standby. */
 void app_runtime_pm_set_weather_participant(bool enabled);
 

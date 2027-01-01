@@ -141,9 +141,11 @@ esp_err_t onboarding_service_get_state(onboarding_service_state_t *state)
     return ESP_OK;
 }
 
+int64_t host_timer_now_us;
+
 int64_t esp_timer_get_time(void)
 {
-    return 0;
+    return host_timer_now_us;
 }
 
 esp_err_t timer_service_init(const timer_service_config_t *config)

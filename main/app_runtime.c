@@ -771,6 +771,7 @@ static esp_err_t _app_runtime_stop_platform_services(void)
             return result;
         }
         s_ownership.battery_started = false;
+        app_runtime_pm_set_battery_participant(false);
     }
     if (s_ownership.chore_attempted)
     {
@@ -1165,6 +1166,7 @@ static esp_err_t _app_runtime_start_platform(
     if (result == ESP_OK)
     {
         s_ownership.battery_started = true;
+        app_runtime_pm_set_battery_participant(true);
     }
     else
     {

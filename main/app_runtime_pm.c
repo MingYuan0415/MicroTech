@@ -55,6 +55,7 @@ typedef struct app_runtime_sleep_context
     bool imu_participant;
     bool audio_participant;
     bool time_participant;
+    bool battery_participant;
     bool weather_participant;
     bool file_participant;
     bool chore_resume_required;
@@ -71,7 +72,11 @@ typedef struct app_runtime_sleep_context
     bool file_resume_required;
 #if CONFIG_IDF_TARGET_ESP32S31
     int64_t deep_deadline_us;
+    uint8_t deep_failures;
     bool deep_pending;
+    bool manual_standby;
+    bool connected_idle;
+    bool wifi_paused;
     uint64_t deep_inputs;
     sd_storage_service_usage_t storage;
 #endif
@@ -88,13 +93,21 @@ static void *s_app_input_context;
 
 static bool _board_busy(void)
 {
+#if CONFIG_IDF_TARGET_ESP32S31
+    /* An enumerated host may leave DTR low. Only an explicit request can
+     * detach that host, and an open console still blocks both paths. */
+    if (!s_sleep_context.manual_standby && bsp_usb_bus_active())
+    {
+        return true;
+    }
+#endif
     return (s_bsp_power && s_bsp_power->console_active && s_bsp_power->console_active()) ||
            power_service_haptic_busy();
 }
 
 static void _set_console_sleep(bool sleep)
 {
-    if (s_bsp_power && s_bsp_power->set_console_sleep)
+    if (s_sleep_context.console_resume_required != sleep && s_bsp_power && s_bsp_power->set_console_sleep)
     {
         s_bsp_power->set_console_sleep(sleep);
         s_sleep_context.console_resume_required = sleep;
@@ -104,7 +117,6 @@ static void _set_console_sleep(bool sleep)
 #if CONFIG_IDF_TARGET_ESP32S31
 static RTC_DATA_ATTR time_t s_sleep_epoch;
 static RTC_DATA_ATTR bool s_clock_valid;
-static bool s_connected_idle;
 
 bool app_runtime_pm_retained_clock(void)
 {
@@ -119,10 +131,25 @@ bool app_runtime_pm_retained_clock(void)
     return s_clock_valid;
 }
 
+static void _defer_deep_sleep(app_runtime_sleep_context_t *sleep)
+{
+    /* Background wakes preserve the next attempt. Only turning the screen
+     * back on resets the delay and the failure count. */
+    static const uint16_t retry_seconds[] = {30, 120, 600};
+    const unsigned seconds = retry_seconds[sleep->deep_failures];
+    if (sleep->deep_failures + 1U < sizeof(retry_seconds) / sizeof(retry_seconds[0]))
+    {
+        ++sleep->deep_failures;
+    }
+    sleep->deep_deadline_us = esp_timer_get_time() + seconds * INT64_C(1000000);
+    LOG_W("deep sleep deferred for %u s", seconds);
+}
+
 static bool _deep_due(void)
 {
     timer_service_snapshot_t timers;
-    return timer_service_get_snapshot(&timers) == ESP_OK &&
+    return app_manager_pm_can_deep_sleep() &&
+           timer_service_get_snapshot(&timers) == ESP_OK &&
            app_standby_deep_allowed(s_sleep_context.deep_deadline_us, esp_timer_get_time(), &timers);
 }
 
@@ -137,12 +164,22 @@ static uint64_t _wake_inputs(void)
     return pins;
 }
 
-static const char *_idle_blocker(void)
+static bool _connected_idle_active(void)
+{
+    return s_sleep_context.connected_idle || s_sleep_context.wifi_paused ||
+           s_sleep_context.console_resume_required;
+}
+
+static const char *_idle_blocker(bool *phone_transfer)
 {
     if (!s_system_pm_available || !atomic_load(&s_standby_admitted) ||
             !s_sleep_context.device_link_participant)
     {
         return "startup";
+    }
+    if (!system_pm_idle_available())
+    {
+        return "automatic disabled";
     }
     if (bsp_usb_bus_active())
     {
@@ -150,6 +187,11 @@ static const char *_idle_blocker(void)
     }
     if (!device_link_service_can_idle())
     {
+        device_link_service_status_t status;
+        if (_connected_idle_active() && device_link_service_get_status(&status) == ESP_OK)
+        {
+            *phone_transfer = status.authenticated && (status.activity_flags & BLE_RUNTIME_ACTIVITY_NETWORK);
+        }
         return "link";
     }
     if (power_service_haptic_busy() || recorder_service_is_busy() || music_service_is_playing() ||
@@ -166,6 +208,49 @@ static const char *_idle_blocker(void)
         return "camera";
     }
 #endif
+    return NULL;
+}
+
+static bool _wifi_temporary(const connectivity_manager_status_snapshot_t *status)
+{
+    return status->ipv4_address && !status->profile_persisted;
+}
+
+static void _release_wifi(void)
+{
+    if (s_sleep_context.wifi_paused)
+    {
+        network_service_wifi_idle(false, 0);
+        connectivity_manager_set_idle(false);
+        s_sleep_context.wifi_paused = false;
+    }
+}
+
+static const char *_pause_wifi(void)
+{
+    if (!s_sleep_context.connectivity_participant)
+    {
+        return NULL;
+    }
+    connectivity_manager_status_snapshot_t status;
+    if (connectivity_manager_get_status(&status) != ESP_OK || _wifi_temporary(&status))
+    {
+        return "wifi";
+    }
+    if (!status.wifi_enabled)
+    {
+        _release_wifi();
+        return NULL;
+    }
+    if (!network_service_wifi_idle(true, esp_timer_get_time() / 1000))
+    {
+        return "network";
+    }
+    if (!s_sleep_context.wifi_paused)
+    {
+        connectivity_manager_set_idle(true);
+        s_sleep_context.wifi_paused = true;
+    }
     return NULL;
 }
 
@@ -186,49 +271,63 @@ static void _record_idle(const system_pm_idle_stats_t *window)
     }
 }
 
-static void _app_runtime_pm_idle(bool due)
+static esp_err_t _app_runtime_pm_idle(app_manager_idle_request_t request)
 {
     static const char *previous;
-    const char *blocker = due ? _idle_blocker() : NULL;
-    bool idle = due && !blocker;
-    if (s_sleep_context.connectivity_participant && (idle || s_connected_idle))
+    const bool was_idle = s_sleep_context.connected_idle;
+    const bool due = request != APP_MANAGER_IDLE_EXIT;
+    s_sleep_context.manual_standby = request == APP_MANAGER_IDLE_MANUAL;
+    bool phone_transfer = false;
+    const char *blocker = due ? _idle_blocker(&phone_transfer) : NULL;
+    /* A phone socket needs the CPU but already owns its route. Keep the
+     * radio and CDC parked unless a real Wi-Fi request needs association. */
+    if (due && (!blocker || phone_transfer))
     {
-        const bool pause = network_service_wifi_idle(idle, esp_timer_get_time() / 1000);
-        connectivity_manager_set_idle(pause);
-        if (idle && !pause)
+        const char *wifi = _pause_wifi();
+        if (wifi)
         {
-            blocker = "network";
-            idle = false;
+            blocker = wifi;
+            phone_transfer = false;
         }
     }
-    if (idle && !s_connected_idle)
+    bool idle = due && !blocker;
+    if (idle && !was_idle)
     {
         /* A cable plugged in during tickless sleep can start enumeration
          * mid-cycle. Expose the controller again after the window ends. */
         _set_console_sleep(true);
         idle = system_pm_idle_begin(_wake_inputs()) == ESP_OK;
-        if (!idle)
+        if (idle)
         {
-            _set_console_sleep(false);
+            power_service_begin_idle();
+        }
+        else
+        {
             blocker = "wake pins";
-            network_service_wifi_idle(false, 0);
-            connectivity_manager_set_idle(false);
         }
     }
-    if (!idle && s_connected_idle)
+    if (!idle)
     {
         system_pm_idle_stats_t window = {0};
-        if (system_pm_idle_end(&window) != ESP_OK)
+        if (was_idle)
         {
-            return;
+            const esp_err_t result = system_pm_idle_end(&window);
+            if (result != ESP_OK)
+            {
+                return result;
+            }
         }
-        _set_console_sleep(false);
-        if (window.elapsed_us)
+        if (!phone_transfer)
+        {
+            _release_wifi();
+            _set_console_sleep(false);
+        }
+        if (was_idle)
         {
             _record_idle(&window);
         }
     }
-    if (due && (previous != blocker || idle != s_connected_idle))
+    if (due && (previous != blocker || idle != was_idle))
     {
         device_link_service_status_t status = {0};
         device_link_service_get_status(&status);
@@ -237,16 +336,25 @@ static void _app_runtime_pm_idle(bool due)
               status.authenticated, status.activity_flags);
     }
     previous = blocker;
-    s_connected_idle = idle;
+    s_sleep_context.connected_idle = idle;
+    return ESP_OK;
 }
 #endif
 
 static bool _app_runtime_pm_is_standby_allowed(void)
 {
 #if CONFIG_IDF_TARGET_ESP32S31
-    if (s_connected_idle)
+    if (_connected_idle_active())
     {
         return false;
+    }
+    if (s_sleep_context.connectivity_participant && !s_sleep_context.manual_standby)
+    {
+        connectivity_manager_status_snapshot_t status;
+        if (connectivity_manager_get_status(&status) != ESP_OK || _wifi_temporary(&status))
+        {
+            return false;
+        }
     }
 #endif
     if (!s_system_pm_available || _board_busy())
@@ -725,41 +833,55 @@ rollback:
     return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
 }
 
-static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms, void *context)
-{
 #if CONFIG_IDF_TARGET_ESP32S31
-    app_runtime_sleep_context_t *sleep = context;
-    const bool deep = _deep_due();
-    if (deep && battery_service_flush(250) != ESP_OK)
-    {
-        return ESP_ERR_INVALID_STATE;
-    }
-    esp_err_t result = _app_runtime_pm_prepare_services(timeout_ms, sleep, 0);
-    if (result != ESP_OK || !deep)
-    {
-        return result;
-    }
+static esp_err_t _prepare_deep_sleep(app_runtime_sleep_context_t *sleep)
+{
     const bsp_media_ops_t *media = bsp_hal_get_media();
     if (media)
     {
-        result = sd_storage_service_shutdown_acquire(&sleep->storage);
+        esp_err_t result = sd_storage_service_shutdown_acquire(&sleep->storage);
         if (result == ESP_OK && media->is_mounted() && media->sync)
         {
             result = media->sync();
         }
         if (result != ESP_OK)
         {
-            return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+            return result;
         }
     }
     sleep->deep_inputs = _wake_inputs();
-    result = bsp_mosaico_prepare_deep_sleep(&sleep->deep_inputs);
-    if (result != ESP_OK)
+    return bsp_mosaico_prepare_deep_sleep(&sleep->deep_inputs);
+}
+#endif
+
+static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms, void *context)
+{
+#if CONFIG_IDF_TARGET_ESP32S31
+    app_runtime_sleep_context_t *sleep = context;
+    const bool deep = _deep_due();
+    esp_err_t result = ESP_OK;
+    if (deep && sleep->battery_participant)
     {
-        return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+        result = battery_service_flush(250);
     }
-    sleep->deep_pending = true;
-    return ESP_OK;
+    if (result == ESP_OK)
+    {
+        result = _app_runtime_pm_prepare_services(timeout_ms, sleep, 0);
+    }
+    if (deep && result == ESP_OK)
+    {
+        result = _prepare_deep_sleep(sleep);
+        sleep->deep_pending = result == ESP_OK;
+        if (!sleep->deep_pending)
+        {
+            result = _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+        }
+    }
+    if (deep && result != ESP_OK)
+    {
+        _defer_deep_sleep(sleep);
+    }
+    return result;
 #else
     return _app_runtime_pm_prepare_services(timeout_ms, context, 0);
 #endif
@@ -790,8 +912,10 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
 #if CONFIG_IDF_TARGET_ESP32S31
     if (sleep->deep_pending)
     {
+        /* A successful deep entry cold boots and never reaches completion. */
         bsp_mosaico_abort_deep_sleep();
         sleep->deep_pending = false;
+        _defer_deep_sleep(sleep);
     }
     if (sleep->storage.token)
     {
@@ -800,10 +924,7 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
     }
 #endif
 
-    if (sleep->console_resume_required)
-    {
-        _set_console_sleep(false);
-    }
+    _set_console_sleep(false);
     if (sleep->input_resume_required)
     {
         const esp_err_t result = sleep->input->complete_sleep(timeout_ms);
@@ -922,6 +1043,7 @@ static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool w
     if (!off)
     {
         s_sleep_context.deep_deadline_us = 0;
+        s_sleep_context.deep_failures = 0;
     }
     else if (delay_ms && !s_sleep_context.deep_deadline_us)
     {
@@ -997,14 +1119,32 @@ static void _app_runtime_pm_plan_wake(system_pm_wake_plan_t *plan, void *context
         plan->deadline_us = timer_service_next_deadline_us();
     }
 #if CONFIG_IDF_TARGET_ESP32S31
-    if (sleep->deep_deadline_us)
+    if (sleep->deep_deadline_us && app_manager_pm_can_deep_sleep())
     {
         const int64_t now = esp_timer_get_time();
-        plan->deadline_us = app_standby_deadline(sleep->deep_deadline_us,
-            timer_service_next_deadline_us(), now);
+        int64_t deep = sleep->deep_deadline_us;
+        timer_service_snapshot_t timers;
+        if (timer_service_get_snapshot(&timers) != ESP_OK ||
+                app_standby_timer_active(timers.focus_state) ||
+                app_standby_timer_active(timers.stopwatch_state) ||
+                timers.countdown_state == TIMER_SERVICE_PAUSED)
+        {
+            return;
+        }
+        if (timers.countdown_state == TIMER_SERVICE_RUNNING)
+        {
+            /* A silent countdown needs no early alert. It can make a cold
+             * boot safe once it expires, unlike a repeating focus session. */
+            const int64_t end = timer_service_next_deadline_us();
+            if (end > deep)
+            {
+                deep = end;
+            }
+        }
+        plan->deadline_us = app_standby_deadline(deep, plan->deadline_us, now);
         /* Crossing the threshold during preparation requires another pass
          * through the flush and storage guards before a cold wake is safe. */
-        if (_deep_due())
+        if (deep <= now)
         {
             plan->deadline_us = now;
         }
@@ -1248,6 +1388,11 @@ void app_runtime_pm_set_audio_participant(bool enabled)
 void app_runtime_pm_set_time_participant(bool enabled)
 {
     s_sleep_context.time_participant = enabled;
+}
+
+void app_runtime_pm_set_battery_participant(bool enabled)
+{
+    s_sleep_context.battery_participant = enabled;
 }
 
 void app_runtime_pm_set_weather_participant(bool enabled)
