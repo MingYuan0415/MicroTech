@@ -190,7 +190,8 @@ static const char *_idle_blocker(bool *phone_transfer)
         device_link_service_status_t status;
         if (_connected_idle_active() && device_link_service_get_status(&status) == ESP_OK)
         {
-            *phone_transfer = status.authenticated && (status.activity_flags & BLE_RUNTIME_ACTIVITY_NETWORK);
+            *phone_transfer = status.authenticated &&
+                              (status.activity_flags & (BLE_RUNTIME_ACTIVITY_FILE | BLE_RUNTIME_ACTIVITY_NETWORK));
         }
         return "link";
     }
@@ -279,8 +280,8 @@ static esp_err_t _app_runtime_pm_idle(app_manager_idle_request_t request)
     s_sleep_context.manual_standby = request == APP_MANAGER_IDLE_MANUAL;
     bool phone_transfer = false;
     const char *blocker = due ? _idle_blocker(&phone_transfer) : NULL;
-    /* A phone socket needs the CPU but already owns its route. Keep the
-     * radio and CDC parked unless a real Wi-Fi request needs association. */
+    /* BLE file and phone network traffic need the CPU. Leave Wi-Fi and
+     * CDC parked unless a Wi-Fi request needs association. */
     if (due && (!blocker || phone_transfer))
     {
         const char *wifi = _pause_wifi();

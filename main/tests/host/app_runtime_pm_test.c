@@ -1751,7 +1751,19 @@ static void _test_mosaico_connected(void)
     assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
     assert(!s_idle && s_console_asleep && s_wifi_paused && s_windows == 1);
     assert(network_service_get_status().generation == phone.generation);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_FILE | BLE_RUNTIME_ACTIVITY_NETWORK;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && s_console_asleep && s_wifi_paused && s_windows == 1);
     network_service_request_end(phone.route);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_FILE;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && s_console_asleep && s_wifi_paused && s_windows == 1);
+    s_link.activity_flags = 0;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(s_idle && s_console_asleep && s_wifi_paused);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_FILE;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && s_console_asleep && s_wifi_paused && s_windows == 2);
     s_link.activity_flags = 0;
     assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
     assert(s_idle && s_console_asleep && s_wifi_paused);
@@ -1760,14 +1772,20 @@ static void _test_mosaico_connected(void)
     assert(s_idle && s_console_asleep && s_wifi_paused);
     s_end_result = ESP_OK;
     network_service_set_phone(false, false);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_FILE;
     assert(network_service_request_begin(0).route == NETWORK_ROUTE_OFFLINE);
     assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
-    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 2);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 3);
+    s_link.activity_flags = 0;
     host_timer_now_us = 30000000;
     assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
     assert(s_idle && s_wifi_paused);
+    s_link.activity_flags = BLE_RUNTIME_ACTIVITY_FILE;
+    assert(cb.idle(APP_MANAGER_IDLE_TIMED) == ESP_OK);
+    assert(!s_idle && s_console_asleep && s_wifi_paused);
     assert(cb.idle(APP_MANAGER_IDLE_EXIT) == ESP_OK);
-    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 3);
+    assert(!s_idle && !s_console_asleep && !s_wifi_paused && s_windows == 4);
+    s_link.activity_flags = 0;
     network_service_reset();
 }
 
