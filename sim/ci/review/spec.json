@@ -2180,6 +2180,12 @@
           "expect_visible": ["我的耳机", "Studio Buds", "已连接 · 音乐输出", "附近设备"]
         },
         {
+          "name": "unsaved",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "unsaved"}],
+          "expect_visible": ["保存失败，断开后需重新配对"],
+          "expect_rows": [["Studio Buds", "已连接 · 未保存"]]
+        },
+        {
           "name": "manage",
           "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "connected"}, {"cmd": "step", "ms": 330}, {"cmd": "tap_text", "text": "Studio Buds"}],
           "expect_visible": ["管理耳机", "断开连接", "忽略此设备", "取消"]

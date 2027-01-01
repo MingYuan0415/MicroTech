@@ -20,6 +20,11 @@ static void _discover(void)
 {
     for (size_t i = 0; i < sizeof(s_peers) / sizeof(s_peers[0]); ++i)
     {
+        if (s_status.state == BT_HEADSET_CONNECTED &&
+                bt_headset_address_equal(&s_peers[i].address, &s_status.target.address))
+        {
+            continue;
+        }
         bt_headset_discover(&s_status, &s_peers[i]);
     }
 }
@@ -64,7 +69,7 @@ bool host_bt_headset_set(const char *state)
 {
     static const char *const modes[] =
     {
-        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed", "cleanup", "disabled",
+        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed", "cleanup", "disabled", "unsaved",
     };
     size_t i = 0;
     while (i < sizeof(modes) / sizeof(modes[0]) && strcmp(state, modes[i]))
@@ -81,7 +86,14 @@ bool host_bt_headset_set(const char *state)
         .generation = s_status.generation, .enabled = strcmp(state, "disabled") != 0
     };
     s_status.scanning = !strcmp(state, "scanning");
-    if (s_status.enabled && strcmp(state, "idle") && strcmp(state, "empty") && !s_status.scanning)
+    if (!strcmp(state, "unsaved"))
+    {
+        s_status.state = BT_HEADSET_CONNECTED;
+        s_status.target = s_peers[0];
+        s_status.avrcp = true;
+        s_status.last_error = ESP_FAIL;
+    }
+    else if (s_status.enabled && strcmp(state, "idle") && strcmp(state, "empty") && !s_status.scanning)
     {
         s_status.saved[s_status.saved_count++] = s_peers[0];
         _discover();
@@ -144,6 +156,11 @@ esp_err_t bt_headset_scan(bool active)
     {
         pthread_mutex_unlock(&s_lock);
         return ESP_ERR_INVALID_STATE;
+    }
+    if (!active && !s_status.scanning)
+    {
+        pthread_mutex_unlock(&s_lock);
+        return ESP_OK;
     }
     if (active && !s_status.scanning)
     {
