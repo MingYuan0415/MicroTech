@@ -2196,6 +2196,11 @@
           "expect_visible": ["连接失败", "Studio Buds"]
         },
         {
+          "name": "cleanup",
+          "seed": [{"cmd": "set_bluetooth", "enabled": true, "headset": "cleanup"}],
+          "expect_visible": ["耳机配对信息待清理", "Travel Pods"]
+        },
+        {
           "name": "disabled",
           "seed": [{"cmd": "set_bluetooth", "enabled": false, "headset": "disabled"}],
           "expect_visible": ["请返回蓝牙设置，开启蓝牙"],

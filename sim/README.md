@@ -511,7 +511,7 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?,
 `simctl find`, `simctl inspect`, `simctl hit-test`, and `simctl query-geometry`.
 
 On Mosaico, `sim.set_bluetooth` accepts `headset` values `idle`, `scanning`,
-`empty`, `found`, `connecting`, `connected`, `reconnecting`, `failed` and
+`empty`, `found`, `connecting`, `connected`, `reconnecting`, `failed`, `cleanup` and
 `disabled`. Use `repair_needed` with an unbound phone to show the upgrade hint.
 The [headset scenario](ci/scenarios/mosaico_reference/headset.json) exercises
 settings navigation and controls with simulated peers.

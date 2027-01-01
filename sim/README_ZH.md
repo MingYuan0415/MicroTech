@@ -388,7 +388,7 @@ authenticated?,control_ready?,recovery_pending?,fast_reconnect?,activity_flags?,
 `simctl find`、`simctl inspect`、`simctl hit-test` 和 `simctl query-geometry`。
 
 在 Mosaico 上，`sim.set_bluetooth` 的 `headset` 支持 `idle`、`scanning`、
-`empty`、`found`、`connecting`、`connected`、`reconnecting`、`failed` 和 `disabled`。
+`empty`、`found`、`connecting`、`connected`、`reconnecting`、`failed`、`cleanup` 和 `disabled`。
 未绑定手机时可用 `repair_needed` 显示升级提示。
 [耳机场景](ci/scenarios/mosaico_reference/headset.json) 使用模拟设备验证设置页导航和操作。
 

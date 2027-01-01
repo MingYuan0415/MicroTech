@@ -54,6 +54,7 @@ void host_bt_headset_enable(bool enabled)
     }
     _disconnect();
     s_status.enabled = enabled;
+    s_status.bond_cleanup_pending = false;
     s_status.scanning = false;
     s_status.nearby_count = 0;
     _publish();
@@ -63,7 +64,7 @@ bool host_bt_headset_set(const char *state)
 {
     static const char *const modes[] =
     {
-        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed", "disabled",
+        "idle", "scanning", "empty", "found", "connecting", "connected", "reconnecting", "failed", "cleanup", "disabled",
     };
     size_t i = 0;
     while (i < sizeof(modes) / sizeof(modes[0]) && strcmp(state, modes[i]))
@@ -100,6 +101,11 @@ bool host_bt_headset_set(const char *state)
         }
         else if (!strcmp(state, "failed"))
         {
+            s_status.last_error = ESP_FAIL;
+        }
+        else if (!strcmp(state, "cleanup"))
+        {
+            s_status.bond_cleanup_pending = true;
             s_status.last_error = ESP_FAIL;
         }
         if (s_status.state != BT_HEADSET_IDLE || s_status.last_error)
@@ -153,7 +159,8 @@ esp_err_t bt_headset_connect(const bt_headset_address_t *address)
     pthread_mutex_lock(&s_lock);
     int saved = bt_headset_find(s_status.saved, s_status.saved_count, address);
     int nearby = bt_headset_find(s_status.nearby, s_status.nearby_count, address);
-    if (!s_status.enabled || s_status.state != BT_HEADSET_IDLE || (saved < 0 && nearby < 0))
+    if (!s_status.enabled || s_status.state != BT_HEADSET_IDLE ||
+            (saved < 0 && (nearby < 0 || s_status.bond_cleanup_pending)))
     {
         pthread_mutex_unlock(&s_lock);
         return ESP_ERR_INVALID_STATE;
