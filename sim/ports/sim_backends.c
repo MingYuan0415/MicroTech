@@ -20,6 +20,7 @@
 #if SIM_MOSAICO
     #include "sim_fakes_compass.h"
     #define SIM_GAUGE_DESIGN_MAH 65U
+    #define SIM_GAUGE_INITIAL_FCC_MAH 75U
 #endif
 
 /* ------------------------------------------------------------ power (PMU) */
@@ -70,7 +71,7 @@ static esp_err_t _sim_gauge_read(power_gauge_metric_t metric, int32_t *value)
     }
     const char *profile = getenv("SIM_BATTERY_PROFILE");
     const bool unmatched = profile && strcmp(profile, "default") == 0;
-    const int full = unmatched ? 3000 : SIM_GAUGE_DESIGN_MAH;
+    const int full = unmatched ? 3000 : SIM_GAUGE_INITIAL_FCC_MAH;
     const int32_t readings[POWER_GAUGE_COUNT] =
     {
         [POWER_GAUGE_REMAINING_MAH] = (info.battery_percent * full + 50) / 100,
@@ -82,7 +83,7 @@ static esp_err_t _sim_gauge_read(power_gauge_metric_t metric, int32_t *value)
         [POWER_GAUGE_INTERNAL_DECIC] = 284,
         [POWER_GAUGE_CYCLES] = 17,
         [POWER_GAUGE_HEALTH_PERCENT] = 100,
-        [POWER_GAUGE_DESIGN_MAH] = full,
+        [POWER_GAUGE_DESIGN_MAH] = unmatched ? 3000 : SIM_GAUGE_DESIGN_MAH,
     };
     *value = readings[metric];
     return ESP_OK;

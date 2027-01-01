@@ -379,9 +379,9 @@ check data preservation. Mosaico rejects direct `sim.sd` format requests.
 
 `SIM_BATTERY_HISTORY=demo` seeds seven days of dated history in an empty
 battery store. Use `SIM_BATTERY_HISTORY=offline` for an earlier undated
-recording. The Mosaico simulator uses 65 mAh for both design and full
-capacity. It rounds remaining capacity to the nearest mAh, so 82% gives
-53 mAh. `SIM_BATTERY_PROFILE=default` simulates the unmatched 3000 mAh
+recording. The Mosaico simulator uses a 65 mAh design capacity and a
+75 mAh initial full charge capacity. It rounds remaining capacity to the
+nearest mAh, so 82% gives 62 mAh. `SIM_BATTERY_PROFILE=default` simulates the unmatched 3000 mAh
 factory gauge. The scenario runner uses a separate data directory for each
 scenario.
 
