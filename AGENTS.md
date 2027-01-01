@@ -52,7 +52,7 @@ The full standard — document tiers, routing, templates, the skill package cont
 
 ## Commits
 
-Header `<type>(<scope>): <subject>`, body describes the change and its verifiable effect, trailer `Refs:` or `BREAKING CHANGE:`. The diff and tracked sources should explain the message without the conversation, a local path, a test run or a particular device. Pair gitlink updates with the related parent integration changes, such as a consumer or regression test; pointer-only bumps are forbidden. A PR lists changes, test coverage and resource impact. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
+Header `<type>(<scope>): <subject>`, body describes the change and its verifiable effect, trailer `Refs:` or `BREAKING CHANGE:`. The diff and tracked sources should explain the message without the conversation, a local path, a test run or a particular device. A PR lists changes, test coverage and resource impact. See the commit/acceptance tier in [`doc/verification.md`](doc/verification.md).
 
 ## Skills
 
