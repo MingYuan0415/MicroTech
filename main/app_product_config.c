@@ -126,6 +126,9 @@ static const app_product_config_t s_product_config =
     .radio_enabled = MT_PRODUCT_RADIO_ENABLED,
     .radio_optional = MT_PRODUCT_RADIO_OPTIONAL,
     .system_pm_supported = MT_PRODUCT_SYSTEM_PM_SUPPORTED,
+#if CONFIG_IDF_TARGET_ESP32S31
+    .deep_sleep_after_ms = 30U * 60U * 1000U,
+#endif
     .connectivity = {
         .task_priority = APP_PRODUCT_CONNECTIVITY_TASK_PRIORITY,
         .wifi_task_priority = APP_PRODUCT_WIFI_TASK_PRIORITY,

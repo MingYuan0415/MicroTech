@@ -39,6 +39,7 @@ typedef struct app_product_config
     bool radio_enabled;                /**< Whether radio services may start. */
     bool radio_optional;               /**< Whether radio failure may degrade to local UI. */
     bool system_pm_supported;          /**< Whether CPU light sleep is required. */
+    uint32_t deep_sleep_after_ms;       /**< Continuous screen-off delay, zero disables cold wake. */
     connectivity_manager_config_t connectivity; /**< Wi-Fi policy workers. */
     device_link_service_config_t device_link; /**< Device Link BLE policy. */
     uint32_t system_pm_task_priority;  /**< System standby worker priority. */

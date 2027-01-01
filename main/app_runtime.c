@@ -1120,7 +1120,11 @@ static esp_err_t _app_runtime_start_platform(
     {
         LOG_W("RTC unavailable; time quality starts INVALID");
     }
-    result = time_service_init(&context->product->time);
+    time_service_config_t time_config = context->product->time;
+#if CONFIG_IDF_TARGET_ESP32S31
+    time_config.restore_retained_clock = app_runtime_pm_retained_clock();
+#endif
+    result = time_service_init(&time_config);
     if (result != ESP_OK)
     {
         return result;
@@ -1870,6 +1874,12 @@ static esp_err_t _app_runtime_start_initial_app(
     /* The BSP keeps SH8601 hidden after cold init. Build and fence the first
      * LVGL frame before committing display-on and the physical touch IRQ. */
     result = app_manager_display_commit_initial();
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (result == ESP_OK)
+    {
+        LOG_I("initial display committed at %lld ms", (long long)(esp_timer_get_time() / 1000));
+    }
+#endif
     return result;
 }
 

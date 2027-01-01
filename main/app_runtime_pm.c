@@ -21,6 +21,18 @@
 #include "timer_service.h"
 #include "weather_service.h"
 #include "music_service.h"
+#if CONFIG_IDF_TARGET_ESP32S31
+    #include "app_product_config.h"
+    #include "app_standby_policy.h"
+    #include "bsp_mosaico_sleep.h"
+    #include "bsp_usb_console.h"
+    #include "esp_attr.h"
+    #include "esp_sleep.h"
+    #include "esp_system.h"
+    #include "network_service.h"
+    #include "sd_storage_service.h"
+    #include <time.h>
+#endif
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -57,6 +69,12 @@ typedef struct app_runtime_sleep_context
     bool input_resume_required;
     bool console_resume_required;
     bool file_resume_required;
+#if CONFIG_IDF_TARGET_ESP32S31
+    int64_t deep_deadline_us;
+    bool deep_pending;
+    uint64_t deep_inputs;
+    sd_storage_service_usage_t storage;
+#endif
 } app_runtime_sleep_context_t;
 
 static atomic_bool s_standby_admitted = false;
@@ -74,8 +92,163 @@ static bool _board_busy(void)
            power_service_haptic_busy();
 }
 
+static void _set_console_sleep(bool sleep)
+{
+    if (s_bsp_power && s_bsp_power->set_console_sleep)
+    {
+        s_bsp_power->set_console_sleep(sleep);
+        s_sleep_context.console_resume_required = sleep;
+    }
+}
+
+#if CONFIG_IDF_TARGET_ESP32S31
+static RTC_DATA_ATTR time_t s_sleep_epoch;
+static RTC_DATA_ATTR bool s_clock_valid;
+static bool s_connected_idle;
+
+bool app_runtime_pm_retained_clock(void)
+{
+    if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
+    {
+        return false;
+    }
+    LOG_I("deep wake causes=0x%lx pins=0x%llx elapsed_s=%lld clock_valid=%u",
+          (unsigned long)esp_sleep_get_wakeup_causes(),
+          (unsigned long long)esp_sleep_get_ext1_wakeup_status(),
+          (long long)(time(NULL) - s_sleep_epoch), (unsigned)s_clock_valid);
+    return s_clock_valid;
+}
+
+static bool _deep_due(void)
+{
+    timer_service_snapshot_t timers;
+    return timer_service_get_snapshot(&timers) == ESP_OK &&
+           app_standby_deep_allowed(s_sleep_context.deep_deadline_us, esp_timer_get_time(), &timers);
+}
+
+static uint64_t _wake_inputs(void)
+{
+    uint64_t pins = s_sleep_context.key_mask;
+    imu_service_motion_t motion;
+    if (s_sleep_context.wrist_mask && imu_service_get_motion(&motion) == ESP_OK && motion.wrist_armed)
+    {
+        pins |= s_sleep_context.wrist_mask;
+    }
+    return pins;
+}
+
+static const char *_idle_blocker(void)
+{
+    if (!s_system_pm_available || !atomic_load(&s_standby_admitted) ||
+            !s_sleep_context.device_link_participant)
+    {
+        return "startup";
+    }
+    if (bsp_usb_bus_active())
+    {
+        return "usb";
+    }
+    if (!device_link_service_can_idle())
+    {
+        return "link";
+    }
+    if (power_service_haptic_busy() || recorder_service_is_busy() || music_service_is_playing() ||
+            (s_sleep_context.file_participant && file_service_is_busy()))
+    {
+        return "busy";
+    }
+#if defined(MT_PRODUCT_HAS_CAMERA_APP)
+    camera_service_status_t camera;
+    if (s_sleep_context.camera_participant &&
+            (camera_service_get_status(&camera) != ESP_OK || camera.state == CAMERA_SERVICE_STARTING ||
+             camera.state == CAMERA_SERVICE_STREAMING))
+    {
+        return "camera";
+    }
+#endif
+    return NULL;
+}
+
+static void _record_idle(const system_pm_idle_stats_t *window)
+{
+    battery_service_sleep(window->sleep_us);
+    power_service_record_idle(window->sleep_us);
+    power_gauge_snapshot_t gauge;
+    LOG_I("connected idle window_ms=%lld sleep_ms=%lld cycles=%lu",
+          (long long)(window->elapsed_us / 1000), (long long)(window->sleep_us / 1000),
+          (unsigned long)window->cycles);
+    if (power_service_get_gauge(&gauge) == ESP_OK &&
+            power_gauge_valid(&gauge, POWER_GAUGE_REMAINING_MAH) &&
+            power_gauge_valid(&gauge, POWER_GAUGE_AVERAGE_MA))
+    {
+        LOG_I("BQ27220 remaining_mAh=%ld average_mA=%ld",
+              (long)gauge.values[POWER_GAUGE_REMAINING_MAH], (long)gauge.values[POWER_GAUGE_AVERAGE_MA]);
+    }
+}
+
+static void _app_runtime_pm_idle(bool due)
+{
+    static const char *previous;
+    const char *blocker = due ? _idle_blocker() : NULL;
+    bool idle = due && !blocker;
+    if (s_sleep_context.connectivity_participant && (idle || s_connected_idle))
+    {
+        const bool pause = network_service_wifi_idle(idle, esp_timer_get_time() / 1000);
+        connectivity_manager_set_idle(pause);
+        if (idle && !pause)
+        {
+            blocker = "network";
+            idle = false;
+        }
+    }
+    if (idle && !s_connected_idle)
+    {
+        /* A cable plugged in during tickless sleep can start enumeration
+         * mid-cycle. Expose the controller again after the window ends. */
+        _set_console_sleep(true);
+        idle = system_pm_idle_begin(_wake_inputs()) == ESP_OK;
+        if (!idle)
+        {
+            _set_console_sleep(false);
+            blocker = "wake pins";
+            network_service_wifi_idle(false, 0);
+            connectivity_manager_set_idle(false);
+        }
+    }
+    if (!idle && s_connected_idle)
+    {
+        system_pm_idle_stats_t window = {0};
+        if (system_pm_idle_end(&window) != ESP_OK)
+        {
+            return;
+        }
+        _set_console_sleep(false);
+        if (window.elapsed_us)
+        {
+            _record_idle(&window);
+        }
+    }
+    if (due && (previous != blocker || idle != s_connected_idle))
+    {
+        device_link_service_status_t status = {0};
+        device_link_service_get_status(&status);
+        LOG_I("connected idle=%s bound=%u acl=%u auth=%u activity=0x%x",
+              blocker ? blocker : "allowed", status.bound, status.client_connected,
+              status.authenticated, status.activity_flags);
+    }
+    previous = blocker;
+    s_connected_idle = idle;
+}
+#endif
+
 static bool _app_runtime_pm_is_standby_allowed(void)
 {
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (s_connected_idle)
+    {
+        return false;
+    }
+#endif
     if (!s_system_pm_available || _board_busy())
     {
         return false;
@@ -117,6 +290,12 @@ static void _app_runtime_pm_record_first_error(esp_err_t *first_error,
 static bool _app_runtime_pm_commit_guard(uint32_t generation, void *context)
 {
     (void)context;
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (s_sleep_context.deep_pending && !_deep_due())
+    {
+        return false;
+    }
+#endif
     /* Last gate before light sleep. The tick-time admission check and this
      * commit are separated by the whole prepare sequence, so a recording or
      * playback admitted in that window would otherwise be put to sleep under
@@ -133,11 +312,14 @@ static void _app_runtime_pm_commit_callback(uint32_t generation, void *context)
 {
     (void)context;
     app_manager_pm_standby_commit_callback(generation, NULL);
-    if (s_bsp_power && s_bsp_power->set_console_sleep)
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (s_sleep_context.deep_pending)
     {
-        s_bsp_power->set_console_sleep(true);
-        s_sleep_context.console_resume_required = true;
+        s_clock_valid = time_service_get_quality() != TIME_SERVICE_QUALITY_INVALID;
+        s_sleep_epoch = time(NULL);
     }
+#endif
+    _set_console_sleep(true);
 }
 
 static bool _app_runtime_pm_standby_request_begin(void)
@@ -545,7 +727,42 @@ rollback:
 
 static esp_err_t _app_runtime_pm_prepare_sleep(uint32_t timeout_ms, void *context)
 {
+#if CONFIG_IDF_TARGET_ESP32S31
+    app_runtime_sleep_context_t *sleep = context;
+    const bool deep = _deep_due();
+    if (deep && battery_service_flush(250) != ESP_OK)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+    esp_err_t result = _app_runtime_pm_prepare_services(timeout_ms, sleep, 0);
+    if (result != ESP_OK || !deep)
+    {
+        return result;
+    }
+    const bsp_media_ops_t *media = bsp_hal_get_media();
+    if (media)
+    {
+        result = sd_storage_service_shutdown_acquire(&sleep->storage);
+        if (result == ESP_OK && media->is_mounted() && media->sync)
+        {
+            result = media->sync();
+        }
+        if (result != ESP_OK)
+        {
+            return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+        }
+    }
+    sleep->deep_inputs = _wake_inputs();
+    result = bsp_mosaico_prepare_deep_sleep(&sleep->deep_inputs);
+    if (result != ESP_OK)
+    {
+        return _app_runtime_pm_prepare_failed(sleep, timeout_ms, result);
+    }
+    sleep->deep_pending = true;
+    return ESP_OK;
+#else
     return _app_runtime_pm_prepare_services(timeout_ms, context, 0);
+#endif
 }
 
 esp_err_t app_runtime_pm_prepare_shutdown(int64_t deadline_us)
@@ -570,11 +787,22 @@ static esp_err_t _app_runtime_pm_complete_sleep(uint32_t timeout_ms,
 {
     app_runtime_sleep_context_t *sleep = context;
     esp_err_t first_error = ESP_OK;
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (sleep->deep_pending)
+    {
+        bsp_mosaico_abort_deep_sleep();
+        sleep->deep_pending = false;
+    }
+    if (sleep->storage.token)
+    {
+        first_error = sd_storage_service_usage_release(&sleep->storage);
+        sleep->storage.token = 0;
+    }
+#endif
 
     if (sleep->console_resume_required)
     {
-        s_bsp_power->set_console_sleep(false);
-        sleep->console_resume_required = false;
+        _set_console_sleep(false);
     }
     if (sleep->input_resume_required)
     {
@@ -689,6 +917,19 @@ static void _app_runtime_pm_display_changed(app_manager_pm_state_t state, bool w
         return;
     }
     const bool off = state == APP_MANAGER_PM_SCREEN_OFF;
+#if CONFIG_IDF_TARGET_ESP32S31
+    const uint32_t delay_ms = app_product_config_get()->deep_sleep_after_ms;
+    if (!off)
+    {
+        s_sleep_context.deep_deadline_us = 0;
+    }
+    else if (delay_ms && !s_sleep_context.deep_deadline_us)
+    {
+        /* A timer-only wake returns to SCREEN_OFF without turning on the display. */
+        s_sleep_context.deep_deadline_us = esp_timer_get_time() + (int64_t)delay_ms * 1000;
+        LOG_I("screen off standby_ms=%ld wrist=%u", (long)app_manager_pm_get_standby_delay_ms(), wrist_wake);
+    }
+#endif
     battery_service_display(off ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE);
     power_service_set_display_mode(off ? POWER_MODE_SCREEN_OFF : POWER_MODE_ACTIVE);
     if (!s_sleep_context.wrist_mask || !s_sleep_context.imu_participant)
@@ -727,6 +968,9 @@ app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void)
     {
         .state_changed = _app_runtime_pm_display_changed,
         .saving = battery_service_saving,
+#if CONFIG_IDF_TARGET_ESP32S31
+        .idle = _app_runtime_pm_idle,
+#endif
         .take_motion = s_sleep_context.wrist_mask ? imu_service_take_motion : NULL,
     };
 }
@@ -734,6 +978,14 @@ app_manager_pm_callbacks_t app_runtime_pm_get_callbacks(void)
 static void _app_runtime_pm_plan_wake(system_pm_wake_plan_t *plan, void *context)
 {
     const app_runtime_sleep_context_t *sleep = context;
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (sleep->deep_pending)
+    {
+        plan->deep_sleep = true;
+        plan->gpio_mask &= sleep->deep_inputs;
+        return;
+    }
+#endif
     imu_service_motion_t motion;
     if (sleep->wrist_mask && (imu_service_get_motion(&motion) != ESP_OK || !motion.wrist_armed))
     {
@@ -744,6 +996,20 @@ static void _app_runtime_pm_plan_wake(system_pm_wake_plan_t *plan, void *context
     {
         plan->deadline_us = timer_service_next_deadline_us();
     }
+#if CONFIG_IDF_TARGET_ESP32S31
+    if (sleep->deep_deadline_us)
+    {
+        const int64_t now = esp_timer_get_time();
+        plan->deadline_us = app_standby_deadline(sleep->deep_deadline_us,
+            timer_service_next_deadline_us(), now);
+        /* Crossing the threshold during preparation requires another pass
+         * through the flush and storage guards before a cold wake is safe. */
+        if (_deep_due())
+        {
+            plan->deadline_us = now;
+        }
+    }
+#endif
 }
 
 static bool _confirm_wrist_wake(void)

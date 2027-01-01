@@ -17,6 +17,11 @@ extern "C" {
  */
 void app_runtime_pm_reset(void);
 
+#if CONFIG_IDF_TARGET_ESP32S31
+/** @brief Check the retained time quality on cold wake before time-service startup. */
+bool app_runtime_pm_retained_clock(void);
+#endif
+
 /**
  * @brief Close standby admission and wait for admitted requests to leave.
  */

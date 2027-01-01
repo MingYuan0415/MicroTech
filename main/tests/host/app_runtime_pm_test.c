@@ -1,4 +1,5 @@
 #include "app_runtime_pm.h"
+#include "app_standby_policy.h"
 
 #include "app_manager.h"
 #include "audio_service.h"
@@ -1475,6 +1476,35 @@ static void _test_wrist_and_timer_wake(void)
     _test_expect_trace(resume, TEST_ARRAY_SIZE(resume));
 }
 
+static void _test_standby_policy(void)
+{
+    timer_service_snapshot_t snapshot = {0};
+    const int64_t exact = INT64_C(30) * 60 * INT64_C(1000000);
+    assert(!app_standby_deep_allowed(0, exact, &snapshot));
+    assert(!app_standby_deep_allowed(exact, exact - 1, &snapshot));
+    assert(app_standby_deep_allowed(exact, exact, &snapshot));
+    assert(!app_standby_deep_allowed(exact, exact, NULL));
+    timer_service_state_t *kinds[] =
+    {
+        &snapshot.countdown_state, &snapshot.focus_state, &snapshot.stopwatch_state
+    };
+    for (size_t i = 0; i < TEST_ARRAY_SIZE(kinds); ++i)
+    {
+        *kinds[i] = TIMER_SERVICE_RUNNING;
+        assert(!app_standby_deep_allowed(exact, exact, &snapshot));
+        *kinds[i] = TIMER_SERVICE_PAUSED;
+        assert(!app_standby_deep_allowed(exact, exact, &snapshot));
+        *kinds[i] = TIMER_SERVICE_COMPLETED;
+        assert(app_standby_deep_allowed(exact, exact, &snapshot));
+    }
+    assert(app_standby_deadline(500, 300, 100) == 300);
+    assert(app_standby_deadline(300, 500, 100) == 300);
+    assert(app_standby_deadline(500, 0, 100) == 500);
+    assert(app_standby_deadline(100, 0, 100) == 0);
+    assert(app_standby_deadline(50, 0, 100) == 0);
+    assert(app_standby_deadline(50, 300, 100) == 300);
+}
+
 int main(void)
 {
     /* A P4 shutdown drains the same services without requiring a sleep
@@ -1517,6 +1547,7 @@ int main(void)
     assert(app_runtime_pm_restore_shutdown() == ESP_OK);
     _test_expect_trace(shutdown, TEST_ARRAY_SIZE(shutdown));
     _test_config_and_bridges();
+    _test_standby_policy();
     _test_standby_admission();
     _test_standby_race();
     _test_sleep_order();

@@ -230,6 +230,43 @@ static void _test_wifi_probe_and_pinned_request(void)
     assert(promoted_request.generation == wifi_generation);
 }
 
+static void _test_request_pause_and_idle_grace(void)
+{
+    network_service_reset();
+    network_service_set_phone(true, false);
+    network_service_set_wifi(0x0A000001U);
+    const int64_t now = 1000LL;
+
+    network_status_t first = network_service_request_begin(now);
+    assert(first.route == NETWORK_ROUTE_WIFI);
+    assert(!network_service_wifi_idle(true, now));
+
+    network_status_t second = network_service_request_begin(now);
+    assert(second.route == NETWORK_ROUTE_WIFI);
+    network_service_request_end(first.route);
+    assert(!network_service_wifi_idle(true, now));
+    network_service_request_end(second.route);
+    assert(network_service_wifi_idle(true, now));
+
+    network_status_t fallback = network_service_request_begin(now);
+    assert(fallback.route == NETWORK_ROUTE_PHONE);
+    network_service_request_end(fallback.route);
+    assert(network_service_wifi_idle(true, now));
+
+    const int64_t demand_time = 2000LL;
+    network_service_set_phone(false, false);
+    network_status_t offline = network_service_request_begin(demand_time);
+    assert(offline.route == NETWORK_ROUTE_OFFLINE);
+    network_service_request_end(offline.route);
+    assert(!network_service_wifi_idle(true, demand_time + 29999LL));
+    assert(network_service_wifi_idle(true, demand_time + 30000LL));
+
+    network_service_wifi_idle(false, demand_time + 30000LL);
+    network_status_t resumed = network_service_request_begin(demand_time + 30000LL);
+    assert(resumed.route == NETWORK_ROUTE_WIFI);
+    network_service_request_end(resumed.route);
+}
+
 int main(void)
 {
     _test_offline_phone_wifi();
@@ -238,5 +275,6 @@ int main(void)
     _test_wifi_down_fallback_and_phone_loss();
     _test_failure_streak_and_fallback();
     _test_wifi_probe_and_pinned_request();
+    _test_request_pause_and_idle_grace();
     return 0;
 }

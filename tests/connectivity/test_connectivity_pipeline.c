@@ -1032,6 +1032,49 @@ static bool _test_idle_window_suspend_resume(void)
     return true;
 }
 
+static bool _test_idle_parking_ownership(void)
+{
+    host_nv_storage_reset();
+    host_wifi_port_reset();
+    _terminal_observer_reset();
+    connectivity_manager_config_t config = s_manager_config;
+    config.no_profile_radio_window_ms = 0U;
+    CHECK(connectivity_manager_init(&config) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, NULL));
+
+    connectivity_manager_operation_id_t power = 0U;
+    CHECK(connectivity_manager_request_wifi_power_on(&power) == ESP_OK);
+    CHECK(_wait_terminal(power, ESP_OK, false));
+
+    connectivity_manager_set_idle(true);
+    connectivity_manager_status_snapshot_t status;
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SUSPENDED, &status));
+    CHECK(status.wifi_enabled && !status.saved_profile);
+
+    connectivity_manager_set_idle(false);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
+    CHECK(status.wifi_enabled && status.radio_available);
+    CHECK(host_wifi_port_state() == WIFI_SERVICE_PORT_STATE_STARTED);
+
+    connectivity_manager_set_idle(true);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_SUSPENDED, NULL));
+    CHECK(connectivity_manager_suspend(TEST_TIMEOUT_MS) == ESP_OK);
+    connectivity_manager_set_idle(false);
+    CHECK(host_freertos_wait_queues_empty(TEST_TIMEOUT_MS));
+    CHECK(connectivity_manager_get_status(&status) == ESP_OK);
+    CHECK(status.state == CONNECTIVITY_MANAGER_STATE_SUSPENDED);
+    CHECK(status.wifi_enabled);
+    CHECK(host_wifi_port_state() == WIFI_SERVICE_PORT_STATE_STOPPED);
+
+    CHECK(connectivity_manager_resume(TEST_TIMEOUT_MS) == ESP_OK);
+    CHECK(_wait_status(CONNECTIVITY_MANAGER_STATE_IDLE, &status));
+    CHECK(status.wifi_enabled && status.radio_available);
+    CHECK(connectivity_manager_deinit(
+              CONNECTIVITY_MANAGER_WAIT_FOREVER) == ESP_OK);
+    CHECK(host_wifi_port_is_clean_snapshot());
+    return true;
+}
+
 static bool _test_scan_with_policy_off_stops_radio(void)
 {
     host_nv_storage_reset();
@@ -3929,6 +3972,7 @@ static bool _run_pipeline(void)
     CHECK(_test_power_on_with_profile());
     CHECK(_test_idle_window_activity_refresh());
     CHECK(_test_idle_window_suspend_resume());
+    CHECK(_test_idle_parking_ownership());
     CHECK(_test_scan_with_policy_off_stops_radio());
     CHECK(_test_scan_suspend_resume());
     CHECK(_test_active_radio_failure_terminal());

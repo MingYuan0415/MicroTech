@@ -87,7 +87,7 @@ when the screen turns off.
 | Wi-Fi | Built in | Built in | ESP32-C6 over SDIO |
 | Audio | ES8311 | ES8311 | ES8311 |
 | Files | 128 MB SPI NAND | SPI SD | SDMMC |
-| Idle power modes | Screen off and CPU standby | Screen off and CPU standby | Screen off |
+| Idle power modes | Screen off, connected light sleep and offline deep sleep | Screen off and CPU standby | Screen off |
 | Camera | Optional OV3640 or SC101IOT on left H2 | — | Optional OV5647 |
 | IMU / external RTC | Yes / No | Yes / Yes | No / No |
 | Compass | Two BMM150 magnetometers | — | — |
@@ -98,15 +98,28 @@ Camera saves a PNG in the mounted volume's `DCIM/` folder, 480×480 on
 Mosaico NAND and 320×480 on P4 SD. All three products can browse this
 folder in “相册”.
 
-**Mosaico and S3 standby.** With Bluetooth on and a phone paired, the screen
-can turn off while the CPU stays awake for reconnection. Turning Bluetooth
-off preserves the pairing and allows standby once services are idle. You can
-shut down or restart with the phone connected.
+**Mosaico standby.** After the standby delay, an idle authenticated BLE
+connection or reconnect advertisement allows automatic light sleep. The
+display runs at full CPU frequency. Idle Wi-Fi can pause until a request
+or screen wake restores the saved policy. An active USB host blocks automatic
+light sleep even with the serial console closed. An open serial console with
+DTR asserted also blocks manual standby. If you connect USB during standby,
+wake the display to let the host enumerate the serial port.
+
+With standby enabled and Bluetooth off or the phone unpaired, Mosaico
+can enter deep sleep after 30 continuous minutes of screen-off time.
+Active work and running or paused countdown, focus and stopwatch sessions
+defer deep sleep. A deep wake starts the firmware again. Use AI or an
+enabled wrist raise. BOOT can wake the display from light sleep.
 
 On Mosaico, either key or a wrist raise can wake the display. “显示与电源”
 controls wrist wake and face-down screen-off. “声音与触感” controls vibration
 and its intensity. Countdown and focus alerts can vibrate with the screen
-off. An open USB serial console with DTR asserted keeps the CPU awake.
+off.
+
+On S3, the CPU stays awake for reconnection while Bluetooth is on and a
+phone is paired. Both boards keep the pairing when Bluetooth is turned off
+and support shutdown or restart with the phone connected.
 
 **Check the P4 chip revision before building.** The
 [P4 defaults](sdkconfig.defaults.esp32p4) target ESP32-P4 revision **1.x**.
