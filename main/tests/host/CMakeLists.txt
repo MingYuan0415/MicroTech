@@ -159,8 +159,10 @@ target_include_directories(app_runtime_hosted_test PRIVATE
     ../../../layers/middleware/components/weather_service/tests/host/port_include)
 target_compile_definitions(app_runtime_hosted_test PRIVATE CONFIG_BLE_RUNTIME_STREAM_DIAGNOSTICS=1)
 
-add_executable(mosaico_btc_dispatch_test mosaico_btc_dispatch_test.c)
-target_include_directories(mosaico_btc_dispatch_test PRIVATE fakes)
+add_executable(mosaico_btc_dispatch_test mosaico_btc_dispatch_test.c ../../mosaico_btc_transfer.c)
+target_include_directories(mosaico_btc_dispatch_test PRIVATE
+    fakes "${MT_ROOT}/layers/middleware/components/ble_runtime/tests/host/fakes/bluedroid")
+target_compile_definitions(mosaico_btc_dispatch_test PRIVATE CONFIG_BT_BLE_L2CAP_COC_MAX_CHAN=2)
 configure_main_host_target(mosaico_btc_dispatch_test)
 add_main_host_test(mosaico_btc_dispatch_test mosaico_btc_dispatch_test)
 
@@ -168,6 +170,12 @@ add_executable(mosaico_coc_credit_test mosaico_coc_credit_test.c)
 target_include_directories(mosaico_coc_credit_test PRIVATE fakes)
 configure_main_host_target(mosaico_coc_credit_test)
 add_main_host_test(mosaico_coc_credit_test mosaico_coc_credit_test)
+
+add_executable(mosaico_coc_tx_test mosaico_coc_tx_test.c)
+target_include_directories(mosaico_coc_tx_test PRIVATE
+    fakes "${MT_ROOT}/layers/middleware/components/ble_runtime/tests/host/fakes/bluedroid")
+configure_main_host_target(mosaico_coc_tx_test)
+add_main_host_test(mosaico_coc_tx_test mosaico_coc_tx_test)
 
 add_executable(mosaico_display_memory_test mosaico_display_memory_test.c)
 target_include_directories(mosaico_display_memory_test PRIVATE fakes)

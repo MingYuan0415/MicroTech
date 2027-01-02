@@ -228,10 +228,26 @@ elseif(MT_BOARD_ID STREQUAL "espressif_esp_mosaico")
     idf_component_get_property(_bt_dir bt COMPONENT_DIR)
     set_property(SOURCE "${_bt_dir}/common/btc/core/btc_task.c" TARGET_DIRECTORY ${_bt_component}
         APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_btc_dispatch.h")
+    # Preserve the GATT and CoC lifecycle on BTC under heap pressure.
+    target_sources(${_bt_component} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_btc_transfer.c")
+    set_property(SOURCE "${_bt_dir}/host/bluedroid/btc/profile/std/gatt/btc_gatts.c"
+        "${_bt_dir}/host/bluedroid/btc/profile/std/ble_l2cap/btc_ble_l2cap.c"
+        "${_bt_dir}/host/bluedroid/api/esp_gatts_api.c"
+        TARGET_DIRECTORY ${_bt_component}
+        APPEND PROPERTY COMPILE_DEFINITIONS "btc_transfer_context=mosaico_btc_transfer")
+    # Allow the owner to retry if HCI never accepted the LE disconnect.
+    set_property(SOURCE "${_bt_dir}/host/bluedroid/stack/l2cap/l2c_api.c"
+        TARGET_DIRECTORY ${_bt_component}
+        APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_ble_disconnect.h")
     # Keep one manual RX credit per queued SDU, including fragmented writes.
     set_property(SOURCE "${_bt_dir}/host/bluedroid/stack/l2cap/l2c_main.c"
         TARGET_DIRECTORY ${_bt_component}
         APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_coc_credit.h")
+    # Retire the CoC if a frame or a credit grant cannot enter the ACL queue.
+    set_property(SOURCE "${_bt_dir}/host/bluedroid/stack/l2cap/l2c_ble.c"
+        "${_bt_dir}/host/bluedroid/stack/l2cap/l2c_link.c"
+        TARGET_DIRECTORY ${_bt_component}
+        APPEND PROPERTY COMPILE_OPTIONS "-include${CMAKE_CURRENT_SOURCE_DIR}/main/mosaico_coc_tx.h")
 
     # These two translation units allocate the SPI transaction pool and the
     # LVGL bridge read by the completion ISR. Keep all other allocators intact.
